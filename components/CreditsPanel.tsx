@@ -11,7 +11,7 @@ const link = "underline decoration-current/30 underline-offset-2 hover:decoratio
 function ScrollArea({ children }: { children: React.ReactNode }) {
   const { scrollRef, fadeStyle } = useScrollFade();
   return (
-    <div ref={scrollRef} style={fadeStyle} className="max-h-[min(38vh,15rem)] overflow-y-auto overscroll-contain">
+    <div ref={scrollRef} style={fadeStyle} className="panel-scroll max-h-[min(38vh,15rem)] overflow-y-auto overscroll-contain">
       {children}
     </div>
   );

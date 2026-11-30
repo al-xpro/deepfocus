@@ -294,7 +294,50 @@ body {
   min-height: 100vh;
   background-color: var(--color-ink);
   color: var(--color-text);
-  overflow-x: hidden;
+  /* Clip, not hidden: hidden on both made the body a scroll container that never
+     scrolls, and nothing on the page could stick (the field guide's contents). */
+  overflow-x: clip;
+}
+
+/* ── Scrolling inside a panel: a thin scrollbar in the glass's own ink ────── */
+
+.panel-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--glass-fg) 28%, transparent) transparent;
+}
+
+/* A divider line that fades out at both ends (the field guide): drawn as a
+   background, so it works on any element, a table row or a sticky bar included.
+   `rule-strong` for the lines under titles. */
+@utility rule-t {
+  background-image: linear-gradient(90deg, transparent, var(--rule, rgb(255 255 255 / 0.14)) 18%, var(--rule, rgb(255 255 255 / 0.14)) 82%, transparent);
+  background-repeat: no-repeat;
+  background-size: 100% 1px;
+  background-position: top;
+}
+@utility rule-b {
+  background-image: linear-gradient(90deg, transparent, var(--rule, rgb(255 255 255 / 0.14)) 18%, var(--rule, rgb(255 255 255 / 0.14)) 82%, transparent);
+  background-repeat: no-repeat;
+  background-size: 100% 1px;
+  background-position: bottom;
+}
+@utility rule-strong {
+  --rule: rgb(255 255 255 / 0.3);
+}
+
+/* A row or column that scrolls without a scrollbar: its fades say there's more. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* The field guide's links to its chapters glide there, unless motion is reduced. */
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.field-guide) {
+    scroll-behavior: smooth;
+  }
 }
 
 /* ── The time scrubber: a 24-hour track colored like the sky ──────────────── */
@@ -341,8 +384,62 @@ body {
 .time-range:focus-visible::-moz-range-thumb {
   box-shadow: 0 0 0 2px var(--color-accent);
 }
+
+/* ── The album's progress line: played in the text color, the rest a faint well ── */
+
+.album-progress {
+  appearance: none;
+  height: 20px;
+  background: transparent;
+  --album-track: linear-gradient(
+    to right,
+    currentColor var(--progress, 0%),
+    color-mix(in srgb, currentColor 22%, transparent) var(--progress, 0%)
+  );
+}
+.album-progress::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 9999px;
+  background: var(--album-track);
+}
+.album-progress::-moz-range-track {
+  height: 3px;
+  border-radius: 9999px;
+  background: var(--album-track);
+}
+.album-progress::-webkit-slider-thumb {
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  margin-top: -4px;
+  border-radius: 9999px;
+  background: currentColor;
+}
+.album-progress::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border: 0;
+  border-radius: 9999px;
+  background: currentColor;
+}
+.album-progress:disabled::-webkit-slider-thumb {
+  opacity: 0;
+}
+.album-progress:disabled::-moz-range-thumb {
+  opacity: 0;
+}
+.album-progress:focus-visible {
+  outline: none;
+}
+.album-progress:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 2px var(--color-accent);
+}
+.album-progress:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 2px var(--color-accent);
+}
 :root {
-  /* Night, dawn at 05:00, day, dusk at 18:00, night: the scene's own hours. */
+  /* Until the panel knows the day: the reference sky (dawn at 05:00, dusk at 18:00).
+     The time panel sets the real one from the place and the date (timeTrack.ts). */
   --time-track: linear-gradient(
     90deg,
     #1c2a4d 0%,

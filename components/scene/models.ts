@@ -24,6 +24,76 @@ export interface MaterialTuning {
   matte?: boolean;
   /** Multiplies the base color: shifts a model's palette. */
   tint?: string;
+  /** Weather on the land: snow settles on its upward faces while it snows, rain and fog darken it (wet rock). */
+  snow?: boolean;
+}
+
+/**
+ * Adds a change to a material's shader, after any it already has. Each change
+ * names itself in the program's cache key: two materials whose patches read
+ * alike in source but differ in what they chain to never share a program.
+ */
+export function extendShader(
+  material: THREE.Material,
+  name: string,
+  patch: (shader: THREE.WebGLProgramParametersWithUniforms) => void
+) {
+  if (material.userData[name]) return;
+  material.userData[name] = true;
+  const previous = material.onBeforeCompile.bind(material);
+  const previousKey = material.customProgramCacheKey();
+  material.onBeforeCompile = (shader, renderer) => {
+    previous(shader, renderer);
+    patch(shader);
+  };
+  material.customProgramCacheKey = () => `${previousKey}|${name}`;
+  material.needsUpdate = true;
+}
+
+/** How much snow lies on the land, 0 … 1 (set each frame from the weather). */
+export const landSnow = { value: 0 };
+/**
+ * How wet the land is, 0 … 1 (rain, storms, hail, fog, falling snow): wet rock
+ * is darker. The rocks' colors are lifted for a sunny day (they face away from
+ * the sun), and under a storm sky they stood out pale and bright.
+ */
+export const landWet = { value: 0 };
+
+/**
+ * Weather on the land: wet rock darkens; snow on faces that look up turns them
+ * white and matte, the flatter the whiter, settling first on the lighter parts
+ * of the texture.
+ */
+export function addSnow(material: THREE.MeshStandardMaterial) {
+  extendShader(material, "snow", (shader) => {
+    shader.uniforms.uLandSnow = landSnow;
+    shader.uniforms.uLandWet = landWet;
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform float uLandSnow;\nuniform float uLandWet;")
+      .replace(
+        "#include <normal_fragment_maps>",
+        `#include <normal_fragment_maps>
+        diffuseColor.rgb *= 1.0 - 0.5 * uLandWet;
+        if ( uLandSnow > 0.001 ) {
+          float up = inverseTransformDirection( normal, viewMatrix ).y;
+          // Lighter, flatter patches of the texture take the snow first.
+          float speckle = clamp( dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ), 0.0, 1.0 );
+          float settled = smoothstep( 0.8 - 0.45 * uLandSnow, 0.95 - 0.35 * uLandSnow, up + speckle * 0.12 ) * smoothstep( 0.0, 0.35, uLandSnow );
+          diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.86, 0.89, 0.93 ), settled );
+          roughnessFactor = mix( roughnessFactor, 0.9, settled );
+        }`
+      );
+  });
+}
+
+/** Wet leaves and bark darken too (for models without the snow patch: the palms). */
+export function addWetness(material: THREE.Material) {
+  extendShader(material, "wet", (shader) => {
+    shader.uniforms.uLandWet = landWet;
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform float uLandWet;")
+      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\ndiffuseColor.rgb *= 1.0 - 0.5 * uLandWet;");
+  });
 }
 
 function enhanceMaterials(model: THREE.Object3D, tuning: MaterialTuning) {
@@ -47,6 +117,7 @@ function enhanceMaterials(model: THREE.Object3D, tuning: MaterialTuning) {
       if (tuning.aoIntensity !== undefined) material.aoMapIntensity = tuning.aoIntensity;
       if (tuning.matte) material.roughnessMap = null;
       if (tuning.tint !== undefined) material.color.multiply(new THREE.Color(tuning.tint));
+      if (tuning.snow) addSnow(material);
       material.needsUpdate = true;
     }
   });

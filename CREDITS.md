@@ -10,8 +10,9 @@ All from [Sketchfab](https://sketchfab.com). Changes to every model, made by
 `scripts/optimize-models.mjs` (glTF-Transform and meshoptimizer): simplified to a triangle
 budget, geometry compressed with meshopt, textures resized and converted to WebP; then
 scaled and placed in the scene, with material color, roughness and environment intensity
-adjusted at runtime. Further changes: the reef has its texture baked into vertex colors (no
-texture); the promontory's scan pieces are joined and their near-identical vertices snapped
+adjusted at runtime. Further changes: the beach's material is made lit (the scan ships
+unlit, its light baked in) and recentered on its footprint, its sand tinted a little
+warmer; the promontory's scan pieces are joined and their near-identical vertices snapped
 together before simplifying (closing the gaps between scan patches), its emissive color is
 removed and it's drawn double-sided; the volcano is recentered and its emissive color
 removed; the palms' fronds are alpha-tested instead of blended; the palms' fronds and
@@ -21,7 +22,7 @@ tucked, lowered) on top of its own animation.
 | File | Model | Author | License |
 | --- | --- | --- | --- |
 | `public/models/promontory.glb` | ["Rock, reef, promontory, mountain, coast, seaside"](https://sketchfab.com/3d-models/rock-reef-promontory-mountain-coast-seaside-545fb84cd03b48bc8823475a0c620b8d) | [Metazeon](https://sketchfab.com/Metazeon) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| `public/models/rock_reef.glb` | ["Rock, reef, beaches, seaside, small island"](https://sketchfab.com/3d-models/rock-reef-beaches-seaside-small-island-414de6175f2d4a1d8e2cb5e7d11ca2d7) | [Metazeon](https://sketchfab.com/Metazeon) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `public/models/beach.glb` | ["Beach 003"](https://sketchfab.com/3d-models/beach-003-64d8bce9b0c44075ad58c597ed5feb79) | [DEEP C](https://sketchfab.com/deepc326) | [Sketchfab Standard](https://sketchfab.com/licenses) |
 | `public/models/cliff_rock.glb` | ["Free_cliff_rock"](https://sketchfab.com/3d-models/free-cliff-rock-75fb6b34dc0d46259dedc8c7cd94e7b7) | [Kwinto](https://sketchfab.com/kwinto) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | `public/models/group_of_cliff_1.glb` | ["Cliffs"](https://sketchfab.com/3d-models/cliffs-14fe5023840146179c8515093e88fae0) | [DJMaesen](https://sketchfab.com/bumstrum) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | `public/models/group_of_cliff_2.glb` | ["Cliff"](https://sketchfab.com/3d-models/cliff-082da1166a814c6e9c9e6c1b38159e4e) | [DJMaesen](https://sketchfab.com/bumstrum) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
@@ -35,8 +36,13 @@ concept (no ads, sales or sign-ups). The seagull's license is also ShareAlike: t
 copy in this repository, `public/models/seagull.glb`, is shared under the same license,
 CC BY-NC-SA 4.0.
 
-The water effects (spray, foam, ripples) and the volcano's plume and crater glow are built
-in code for this project.
+The beach is under the Sketchfab Standard license, chosen by the maintainer: it's used in
+the scene, not offered on its own or for reuse. Its author asks that it not be used to
+train AI models (NoAI); it isn't: it's only placed and shown here.
+
+The water effects (spray, foam, ripples), the volcano's plume and crater glow, the
+blossoms, seaweed, leaves and floes, the foam lines, the bioluminescence, the heat
+shimmer, the rainbow and the aurora are built in code for this project.
 
 ## Data
 
@@ -52,11 +58,16 @@ in code for this project.
 
 ## Sound
 
-- `public/audio/ocean.m4a`: ["Small Waves Back to the Ocean"](https://bigsoundbank.com/small-waves-back-to-the-ocean-s1047.html)
-  by Joseph Sardin, [BigSoundBank](https://bigsoundbank.com),
-  [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Changes: cut to an 80-second
-  seamless loop (the last 6 seconds crossfaded into the start), raised by 7 dB, encoded
-  as AAC. The bell at the end of a focus session is synthesized in the browser.
+- The album "Oceanic Stillness" (13 tracks, streamed from Vercel Blob, not in this
+  repository): created by AlxPro in collaboration with ElevenLabs, generated with
+  [Eleven Music](https://elevenlabs.io) on the Starter plan, under the
+  [ElevenLabs Music Terms](https://elevenlabs.io/eleven-music-model-specific-terms)
+  (not a Creative Commons license; attribution isn't required on that plan). Changes: each
+  track extended to about ten minutes in DaVinci Resolve by looping its refrains, with
+  4-second crossfades at the loop points, and its level matched to about −16 LUFS; the
+  first, second, third and fifth tracks retitled so none repeats the album's title; encoded
+  as AAC at about 130 kbps.
+- The bell at the start and the end of a focus session is synthesized in the browser.
 
 ## Code
 

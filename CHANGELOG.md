@@ -7,6 +7,214 @@ All notable changes to this project, newest first. Versions follow
 
 ### Added
 
+- Each album track is downloaded once per visitor: a service worker (`public/sw.js`)
+  downloads it in full on its first play, streaming it to the player as it arrives,
+  keeps it, and answers every later request (seeks, replays, next visits) from it.
+- A beach in place of the rock reef: DEEP C's "Beach 003" (Sketchfab Standard), a scan of
+  sand with tide pools, simplified from 365K to 20K triangles (12 MB to 0.38 MB), made lit
+  and set at the waterline, its lower parts under it like a shore; four palms stand on it.
+  It's dark at night.
+- The field guide's Open Graph image: its cover, with its title and lead.
+- An album in the dock, "Oceanic Stillness": thirteen calm pieces of about ten minutes
+  each, made with Eleven Music, streamed from Vercel Blob (AAC, 9–10 MB a track) only
+  when the visitor picks one, with the system's media controls.
+- The field guide as Markdown for agents (`/guide/llms.txt`): "For agents" on the guide
+  opens it, and `llms.txt` lists it.
+- Seasons (v1.3): the date and the place's latitude set a season. A cold winter cools
+  the light and turns the sea steel grey; a warm sea turns turquoise. Each season adds
+  its own on the water, a few of each around the viewer (the ocean stays clear): spring,
+  blossoms of cherry, plum, frangipani and hibiscus floating in loose rafts, with petals
+  blowing in the wind; summer, a few strands of kelp and clumps of sargassum and long,
+  broken lines of foam along the current;
+  fall, maple, birch, oak and ginkgo leaves drifting down and floating; winter, a frozen
+  bay behind the starting view (pack ice breaking into floes toward its edge, drawn in the
+  water's shader), whatever the weather, and a few clear pancakes, floes and growlers
+  of ice adrift nearer, the color of the water. Snow settles on the land while it snows. The dolphins and the gulls keep
+  off the ice. The time panel previews any
+  season (spring, summer, fall, winter): its solstice or equinox for the place's
+  hemisphere. Snow can be previewed only in winter, hail only in summer, and fog in any
+  season but summer.
+- A rainbow when rain clears with the sun under 42°: one bow, opposite the sun,
+  lingering a minute or two.
+- The aurora on clear winter nights: curtains of green and violet low over the pole,
+  strongest at high latitudes, faint at mid ones, none in the tropics, behind the clouds.
+- Summer's heat shimmer: on sunny summer days everything far off wavers (the promontory,
+  the reef and its palms, the volcano, the far ocean) in a milkier haze, while the rocks
+  near the viewer stay still.
+- Summer's bioluminescence: on dark summer nights the water lights up blue where it
+  moves: sparks on the crests, the surf around the rocks, a little in the rain's rings.
+- A field guide (`/guide`, linked from the footer): a travel guide to the ocean as a photo
+  essay, one entry per thing it can show, each with a picture taken in the scene from
+  somewhere other than the visitor's spot, and when it's best seen. Photo mode
+  (`?camera=`, `?drift=`) takes the pictures.
+- Hail (v1.3), a summer weather: a dark sky, a little rain, white stones falling fast
+  that hop once off the sea, rings on the water, now and then distant thunder. Live
+  weather with hail (WMO 96, 99) shows it too.
+- Snow falls as snowflakes: small six-armed crystals turning as they fall (a soft dot
+  when only a few pixels across); snowflakes and hailstones are translucent, in the air's
+  own color.
+- Stars and constellations hide behind the clouds, and clouds show at night (faintly lit
+  by skyglow, more by the moon): in a partly cloudy night they drift across the stars and
+  cover about half of them; under overcast or in fog no star shows. A partly cloudy sky
+  has more cloud, overhead too.
+- The gulls and the dolphins leave when the sky turns (cloudy, fog, rain, storm, snow,
+  hail) and as the sun sets: resting gulls take off, arriving ones turn away, the pod
+  dives out of sight. They come back with calm weather by day.
+- A zen bell rings as a focus session starts and as it ends, with or without the ocean
+  sound (which dips under it); the end bell is set on the audio clock, so it rings on
+  time in a background tab. Sessions can also be 5 minutes.
+- "Save this sky" (v1.3): a dock button saves the scene as it is, without the interface,
+  with a small DeepFocus mark in the corner, at the screen's size, a phone's (1290 ×
+  2796), a desktop's (2880 × 1800) or 4K; one frame rendered on demand, so the drawing
+  buffer is never kept. Phones get the share sheet.
+- A haze for the whole scene in the color of the sky's own horizon, measured from the
+  sky shader in eight directions whenever the sky changes and mixed in before tone
+  mapping; each island takes the haze of the sky behind it. In fog the islands and rocks
+  stay faint and the sea's horizon disappears into the lower sky.
+- Rain and snow on the water: tiny rings near the viewer.
+- Gulls preen on the rocks (the head turned back into a wing, nibbling); gliding, their
+  wings open and close a little and their tips flutter faintly in the wind, and gusts rock
+  the body.
+- `?life=perch`, `?life=feed` or `?life=fly` shows only that kind of gull episode, for
+  review.
+
+### Changed
+
+- The field guide, redesigned: four chapters (the setting, life on the water, the sky,
+  the seasons), a contents list that stays beside the text on large screens and a bar of
+  chapters at the top on small ones, both scrolling inside with fades when they don't
+  fit. Six captioned pictures instead of nineteen; the setting is a plan of the bay
+  (you at the centre, each landmark at its bearing and distance), life on the water a
+  drawing (the pod on its arcs, the gulls passing, feeding and resting), the weathers a
+  table by season, the night sky the constellations all the way round. The text keeps a
+  reading width while pictures and drawings take the whole column; on phones they run
+  edge to edge. Dividers fade out at both ends; captions are centered. A new cover with
+  the sun's disc on the sea (at least 450 px tall), the main page's footer, and 320 px
+  wide at the least.
+- Weathers that don't belong to the chosen season show a not-allowed cursor.
+- The field guide, a second pass: the text in one column with pictures and drawings a
+  little wider, the contents in the right margin on wide screens; a line above each
+  chapter's title, none between entries; the dolphins and the gulls each drawn; the
+  night sky taller, with the landmarks on its horizon; the seasons one after another,
+  with what each sets adrift in a row of four, bioluminescence and heat shimmer for
+  summer, the frozen bay and the aurora for winter; pictures come into focus as they
+  load; a centered button back to the ocean.
+- The clock is on 12 hours everywhere (the dock, the time panel, its presets).
+- The time scrubber is colored by the day it shows, for the place and the season: a
+  winter day is mostly blue night, a summer day mostly light, and it changes with the
+  season and with Live. Sunrise and sunset are marked on it, each with its own icon,
+  where they fall, instead of "06" and "18".
+- The palms read green by day: their textures were far darker than leaves and bark;
+  each is raised to a leaf's or bark's brightness, light shines through the fronds
+  against the sun, and far off they're never darker than about half their sky.
+- Panels never reach past the visible window (measured against the dynamic viewport,
+  for a phone held sideways), and their scrollbar stays inside the glass, short of the
+  rounded corners.
+- "For agents" opens in a new tab.
+- The ocean sound and its button are gone: the album replaces them. The focus bell
+  stays, synthesized in the browser.
+
+- The time panel: "Live" at the top brings back the live time, season and weather at
+  once (the season's "Today" and the weather's "Live" are gone); while everything is
+  live, today's season and the live weather are ringed in their rows. The place and
+  "Use my location" are at the top. Hail sits between rain and storm. A preview that
+  doesn't belong to a newly chosen season becomes the weather outside (or clear), shown
+  as chosen. On a short window every panel (and the phone's sheet) scrolls inside,
+  fading at the edge that has more.
+- The focus bar keeps one width while choosing, running and done: starting or stopping
+  a session no longer makes it jump.
+- Fog is thick and lasting: the rocks nearby faint, the islands barely there, the sky
+  closed down to the sea; the near sea fogs over as the rocks do.
+- Wet rock: in rain, storms, hail, fog and snow the rocks darken (they stood out pale
+  and bright under a storm sky), and the light from the viewer's side dims.
+- The volcano is farther out (18,500 units).
+- Storms are a downpour, not stronger rain: more than three times the drops, longer and
+  faster, slanting in gusts, in curtains that sweep past. Rain is lighter and straighter.
+- Snow is bad weather: a dark, windy sky and dense flakes driven sideways.
+- Gulls at rest fold their wings along the back instead of holding them raised; they glide
+  on level wings, and the wingbeat dies away into the glide (and swells out of it) instead
+  of stopping dead; they take off the way they face and fly on with only a gentle bend,
+  instead of turning on the spot or looping back; they perch only on the flat tops of the
+  rocks (on steep ledges they stood half in the air), feet on the rock (measured from the
+  posed model; they stood a little above it); a flock passing beside the viewer flies on
+  into the haze behind instead of vanishing in view; they never land on ice.
+- A dolphin's leap leaves rings that spread, lengthen and ebb away with the swell, and
+  foam that breaks up as it fades.
+- The sea stacks and the reef are lit from the viewer's side, more when the view faces
+  the sun: by day they read as light rock instead of dark shapes.
+- The volcano is dark basalt in the haze: a silhouette at every hour, never a bright cone.
+  It's never brighter than about 60% of the sky behind it (a low sun lit its face at
+  sunrise and sunset, and all day in winter), nor white in winter (snow lies on the land
+  only while it snows).
+- Dusk lasts: the sky keeps its light through civil twilight (it went black within
+  minutes of sunset), with a deep blue glow away from the sun.
+
+### Fixed
+
+- The frozen bay was black at night: the ice now keeps a dim grey-blue of its own.
+- At sunrise and sunset the sea stacks turned a flat, glowing orange-brown with no
+  relief: the night look's cap set every lit face to the same brightness, and the light
+  from the viewer's side lit them head-on in the sunset's orange. The cap is a soft knee
+  that keeps the relief, the night look is half its color, and in twilight the
+  viewer-side light is weaker and closer to white.
+- The field guide's pictures looked soft and jagged: retaken at twice the size and
+  scaled down, and served sharper.
+- The sea stacks went completely black for the hour around sunset in bad weather: the
+  sky behind them tone-mapped to exactly zero, and a cap meant for the palms and the
+  volcano ("never brighter than the sky behind") multiplied them by it. Rocks without
+  a cap skip it, a cap never goes below about 6/255, and under a dark sky the land's
+  night look starts while the sun is still up.
+
+- At night the promontory, the rocks, the reef, the palms and the volcano were pure black
+  while their reflections kept their color: the night's exposure put them under the toe
+  of the tone curve, which maps the darkest values to zero, and the palms and the volcano
+  were capped to a black sky. They now keep a dark version of their own color, and their
+  reflections are unchanged. The volcano, 18.5 km out, stays a silhouette just off black
+  (fainter still in fog, rain, snow and storms).
+- In development (`npm run dev`) the volcano was bright at sunrise and sunset, and the
+  haze was a hand-tuned table rather than the sky: React runs each memo twice there, and
+  the scene the horizon is measured in lost its sky to the second run, so the probe read
+  an empty sky. The volcano is now about a third as bright as the sky behind it around
+  sunrise and sunset.
+- Shooting stars crossed in front of the clouds: they now pass behind them, like the
+  stars.
+- Nothing on the page could stick to the top while scrolling (`overflow-x: hidden` on
+  both the root and the body made the body a scroll container that never scrolls).
+
+- A previewed season fell back to the one before from midnight to 1 a.m. east of
+  Greenwich (the aurora and the ice vanished in a winter preview in Rome): the day was
+  counted in UTC, and the preview shows the season's first day.
+- The volcano glowed orange at sunrise and sunset, and stood out as a lit brown or pale
+  cone for hours after sunrise and before sunset: its haze came from eight directions
+  blended over half the horizon (which carried the sun's red glow round to it), its
+  crater glow came on with the sun's height rather than the dark, and its "never brighter
+  than its sky" cap was set before tone mapping, which squeezed it up to nearly the sky's
+  own brightness on a bright day. It now takes the sky measured right behind it, is drawn
+  in that sky's color, about half as bright as its sky at every hour, its steam never
+  brighter than the sky, and it glows only after dusk.
+- The palms glowed, washed out, at night: their colors were lifted on the model's shared
+  materials, so the lift compounded on every mount (twice in development, again on each
+  hot reload). They now have their own materials and the model's own colors, are never
+  brighter than the sky behind them, and turn white only where snow settles on them.
+- Winter's floating ice flickered: it bobbed by more than it stood above the water.
+- Floating blossoms and leaves flickered, half hidden, and seemed to hover: they rocked
+  through the water's surface and were mirrored in the sea right under themselves. They
+  now lie just above the water, barely rocking, and stay out of the reflection; there are
+  fewer of them, and none in the foreground.
+- The moon was drawn on the sea after it had set; it now sets, and the islands pass in
+  front of it. The sun's disc no longer shows under the horizon either.
+- Red streaks on the sea at dusk and a maroon cast at night (three's water squared the
+  sunset color; the night sky took the color of the air's extinction).
+- The promontory and the volcano turned white in fog, rain, storms, snow and under cloud
+  (a fixed haze color was mixed in after tone mapping, brighter than the dark sky).
+- The puff of mist when a dolphin surfaced looked like a gas flame: removed.
+- Dolphins leapt among gulls floating on the water: the pod now keeps away from them.
+- The reef's palms turned into white ghosts in fog and storms (they took the average
+  haze, not the sky behind the reef).
+- A seam in thick fog where the horizon's measured colors met (they're now joined by a
+  smooth curve).
+- Stars for a real place follow its sun, not a fixed evening schedule.
+
 - A real sky (v1.3): the sun, the moon and its phase for the visitor's place, and the
   weather there now (clouds, an overcast deck, fog, rain, storms with lightning, snow),
   fading in over a few seconds. The place comes from the connection (no prompt), the
@@ -18,7 +226,7 @@ All notable changes to this project, newest first. Versions follow
 - A living sea (v1.2, #31, #32, #34, #38): dolphins driven by a pure, tested behavior
   module (ballistic leaps, porpoising, breaches, breathing, formation by steering, active
   by day) that leap together, facing the way they move, in the water the visitor is
-  looking at; spray, foam and breath where they meet the water, and ripples in the water
+  looking at; spray and foam where they meet the water, and ripples in the water
   itself (they bend its reflection, so they stay transparent and take its color);
   seagulls, from sunrise to sunset: a flock of eight to twelve passing high over the sea,
   and ones to threes landing on the water to feed or standing on the rocks, all coming

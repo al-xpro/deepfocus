@@ -55,8 +55,15 @@ export function sceneMinutes(override: number | null, now: Date | null): number 
   return now.getHours() * 60 + now.getMinutes();
 }
 
-export function formatMinutes(minutes: number) {
-  const h = Math.floor(minutes / 60);
+/** A time on the 12-hour clock, in parts: "7:05" and "PM". */
+export function clockParts(minutes: number) {
+  const h = Math.floor(minutes / 60) % 24;
   const m = minutes % 60;
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+  return { time: `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, "0")}`, period: h < 12 ? "AM" : "PM" };
+}
+
+/** A time on the 12-hour clock: "7:05 PM", "12:00 AM" for midnight. */
+export function formatMinutes(minutes: number) {
+  const { time, period } = clockParts(minutes);
+  return `${time} ${period}`;
 }

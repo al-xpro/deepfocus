@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { ringBell } from "./ambience";
+import { cancelBell, finishBell, ringBell, scheduleBell } from "./bell";
 import Digits from "./Digits";
 
 // Focus sessions: a length, an end time, kept in localStorage so a session
-// survives a reload. Nothing leaves the browser.
+// survives a reload. Nothing leaves the browser. A bell rings as a session
+// starts and as it ends (bell.ts).
 
 const KEY = "deepfocus:session";
-const LENGTHS = [15, 30, 60];
+const LENGTHS = [5, 15, 30, 60];
 
 interface Session {
   endsAt: number;
@@ -64,7 +65,9 @@ export function useSession(): Session | null {
   }, [value]);
 }
 
+/** Ends the session early: no bell. */
 export function stopSession() {
+  cancelBell();
   writeSession(null);
 }
 
@@ -81,7 +84,9 @@ const COUNTDOWN_FADES_AFTER = 3500; // ms
  * The focus bar, bottom center in focus mode: pick a length and start a
  * session, then just a progress bar. The countdown shows for a moment when a
  * session starts, then fades; hovering the bar brings it back. Screen readers
- * get the time left from the progress bar's value.
+ * get the time left from the progress bar's value. The bar keeps one width in
+ * every state (choosing, running, done), so starting and stopping never makes
+ * it jump: the left part changes, the button on the right stays put.
  */
 export default function FocusBar({ onExit, onComplete }: { onExit: () => void; onComplete: () => void }) {
   const session = useSession();
@@ -103,9 +108,9 @@ export default function FocusBar({ onExit, onComplete }: { onExit: () => void; o
       setNow(t);
       if (t >= session.endsAt) {
         onComplete();
-        stopSession();
+        finishBell();
+        writeSession(null);
         setDone(true);
-        ringBell();
       }
     };
     const first = window.setTimeout(tick, 0);
@@ -133,11 +138,14 @@ export default function FocusBar({ onExit, onComplete }: { onExit: () => void; o
     setCountdownShown(true);
     setLength(minutes);
     writeSession({ endsAt: Date.now() + minutes * 60_000, minutes });
+    // The start bell now (this click allows the sound), the end bell set on the audio clock.
+    ringBell();
+    scheduleBell(minutes * 60);
   };
 
   const remaining = session ? (now ? session.endsAt - now : session.minutes * 60_000) : 0;
   const progress = session && now ? Math.min(1, Math.max(0, 1 - remaining / (session.minutes * 60_000))) : 0;
-  const pill = "h-10 cursor-pointer rounded-full px-4 text-sm font-normal transition-colors duration-(--duration-fast)";
+  const pill = "h-10 w-[4.5rem] cursor-pointer rounded-full text-sm font-normal transition-colors duration-(--duration-fast)";
   const fade = "transition-opacity duration-700 ease-(--ease-glass)";
 
   return (
@@ -146,72 +154,75 @@ export default function FocusBar({ onExit, onComplete }: { onExit: () => void; o
       role="group"
       aria-label="Focus session"
     >
-      {session ? (
-        <>
-          {/* One fixed slot: the countdown and the progress bar cross-fade in it. */}
-          <div
-            className="relative flex h-10 w-32 items-center justify-center"
-            role="progressbar"
-            aria-label="Session progress"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(progress * 100)}
-            aria-valuetext={`${formatRemaining(remaining)} left`}
-          >
-            <span
-              className={`absolute inset-x-4 top-1/2 h-0.5 -translate-y-1/2 overflow-hidden rounded-full bg-current/15 ${fade} ${
-                countdownShown ? "opacity-0" : "opacity-100 group-hover:opacity-0"
-              }`}
+      {/* One width for every state: the four lengths and Start. */}
+      <div className="grid w-[16.125rem] grid-cols-[1fr_4.5rem] items-center gap-1">
+        {session ? (
+          <>
+            {/* One slot: the countdown and the progress bar cross-fade in it. */}
+            <div
+              className="relative flex h-10 items-center justify-center"
+              role="progressbar"
+              aria-label="Session progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(progress * 100)}
+              aria-valuetext={`${formatRemaining(remaining)} left`}
             >
               <span
-                className="block h-full origin-left rounded-full bg-accent transition-transform duration-1000 ease-linear"
-                style={{ transform: `scaleX(${progress})` }}
-              />
-            </span>
-            <span
-              className={`select-none text-sm font-light ${fade} ${
-                countdownShown ? "opacity-100" : "opacity-0 group-hover:opacity-100"
-              }`}
-            >
-              <Digits value={formatRemaining(remaining)} />
-            </span>
-          </div>
-          <button ref={primaryRef} type="button" onClick={stopSession} className={`${pill} glass-control`}>
-            Stop
-          </button>
-        </>
-      ) : done ? (
-        <>
-          <span className="select-none px-3 text-sm font-light" role="status">
-            Session done
-          </span>
-          <button ref={primaryRef} type="button" onClick={() => start(length)} className={`${pill} glass-selected`}>
-            Again
-          </button>
-        </>
-      ) : (
-        <>
-          <div role="group" aria-label="Session length" className="flex gap-0.5">
-            {LENGTHS.map((minutes) => (
-              <button
-                key={minutes}
-                type="button"
-                aria-pressed={length === minutes}
-                onClick={() => setLength(minutes)}
-                className={`h-10 w-11 cursor-pointer rounded-full text-sm font-light transition-colors duration-(--duration-fast) ${
-                  length === minutes ? "bg-(--glass-well) font-normal" : "glass-control text-on-glass-muted"
+                className={`absolute inset-x-4 top-1/2 h-0.5 -translate-y-1/2 overflow-hidden rounded-full bg-current/15 ${fade} ${
+                  countdownShown ? "opacity-0" : "opacity-100 group-hover:opacity-0"
                 }`}
               >
-                {minutes}
-                <span className="sr-only"> minutes</span>
-              </button>
-            ))}
-          </div>
-          <button ref={primaryRef} type="button" onClick={() => start(length)} className={`${pill} glass-selected`}>
-            Start
-          </button>
-        </>
-      )}
+                <span
+                  className="block h-full origin-left rounded-full bg-accent transition-transform duration-1000 ease-linear"
+                  style={{ transform: `scaleX(${progress})` }}
+                />
+              </span>
+              <span
+                className={`select-none text-sm font-light ${fade} ${
+                  countdownShown ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+                }`}
+              >
+                <Digits value={formatRemaining(remaining)} />
+              </span>
+            </div>
+            <button ref={primaryRef} type="button" onClick={stopSession} className={`${pill} glass-control`}>
+              Stop
+            </button>
+          </>
+        ) : done ? (
+          <>
+            <span className="select-none text-center text-sm font-light" role="status">
+              Session done
+            </span>
+            <button ref={primaryRef} type="button" onClick={() => start(length)} className={`${pill} glass-selected`}>
+              Again
+            </button>
+          </>
+        ) : (
+          <>
+            <div role="group" aria-label="Session length" className="flex gap-0.5">
+              {LENGTHS.map((minutes) => (
+                <button
+                  key={minutes}
+                  type="button"
+                  aria-pressed={length === minutes}
+                  onClick={() => setLength(minutes)}
+                  className={`h-10 w-11 cursor-pointer rounded-full text-sm font-light transition-colors duration-(--duration-fast) ${
+                    length === minutes ? "bg-(--glass-well) font-normal" : "glass-control text-on-glass-muted"
+                  }`}
+                >
+                  {minutes}
+                  <span className="sr-only"> minutes</span>
+                </button>
+              ))}
+            </div>
+            <button ref={primaryRef} type="button" onClick={() => start(length)} className={`${pill} glass-selected`}>
+              Start
+            </button>
+          </>
+        )}
+      </div>
       <button
         type="button"
         onClick={onExit}

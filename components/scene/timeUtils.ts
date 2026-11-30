@@ -274,10 +274,19 @@ export function getMoonIllumination(date: Date): { fraction: number; phase: numb
  * midnight (null when the sun doesn't rise or set that day). Found by stepping
  * through the day, not from a closed formula: simple, and exact to a minute.
  */
-export function getSunTimes(day: Date, location: SceneLocation) {
+/**
+ * The sun's elevation in degrees at a moment: the place's real sun, or the
+ * reference day (up at 05:00, down at 18:00) where the place isn't known.
+ */
+export function sunElevationAt(date: Date, location: SceneLocation | null) {
+  return location ? getSolarPosition(date, location).elevation : getReferenceSunPosition(getHours(date)).elevation;
+}
+
+/** Sunrise, solar noon and sunset in minutes after midnight (null: the sun doesn't rise or set that day). */
+export function getSunTimes(day: Date, location: SceneLocation | null) {
   const start = new Date(day);
   start.setHours(0, 0, 0, 0);
-  const at = (minute: number) => getSolarPosition(new Date(start.getTime() + minute * 60_000), location).elevation;
+  const at = (minute: number) => sunElevationAt(new Date(start.getTime() + minute * 60_000), location);
   let sunrise: number | null = null;
   let sunset: number | null = null;
   let noon = 0;
@@ -390,14 +399,21 @@ export function getSceneSnapshot(
     nightFactor
   );
 
-  const exposure = blendScalar(
-    sceneConfig.exposure.day,
-    sceneConfig.exposure.twilight,
-    sceneConfig.exposure.night,
-    noonFactor,
-    twilightFactor,
-    nightFactor
-  );
+  // After sunset the sky's light ebbs through civil twilight and the eye adapts
+  // to it: the exposure lifts from just before sunset, is fullest while the sun
+  // is 2–5° below the horizon, and eases back by −11°. Without it the scene
+  // went black minutes after sunset (and stayed dark until sunrise).
+  const dusk = smoothstep(3, -2, sun.elevation) * (1 - smoothstep(-5, -11, sun.elevation));
+  const exposure =
+    blendScalar(
+      sceneConfig.exposure.day,
+      sceneConfig.exposure.twilight,
+      sceneConfig.exposure.night,
+      noonFactor,
+      twilightFactor,
+      nightFactor
+    ) *
+    (1 + 1.6 * dusk);
 
   const waterDistortionScale = blendScalar(
     sceneConfig.water.dayDistortionScale,
@@ -482,7 +498,8 @@ export function getSceneSnapshot(
     nightFactor
   );
 
-  const scheduledStarsVisibility = getStarScheduleVisibility(hours);
+  // The reference sky keeps its fixed star schedule; a real place's stars follow its own sun.
+  const scheduledStarsVisibility = location ? 1 : getStarScheduleVisibility(hours);
   const starsOpacity = clamp(nightFactor * 1.55 * scheduledStarsVisibility, 0, 1);
   const moonOpacity = clamp(
     (0.08 + nightFactor * 1.15 + twilightFactor * 0.1) * Math.max(0.2, scheduledStarsVisibility),

@@ -4,21 +4,29 @@ import { Suspense, useCallback, useRef, useState, type ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { vecFromSpherical } from "./timeUtils";
-import { getFrameSnapshot, getWeather, lightning } from "./sceneFrame";
-import { addSolidCore, Landmark, PLACEMENTS, ReefPalms, Volcano } from "./landscape";
+import { frozen, getFrameSnapshot, getWeather, lightning, view } from "./sceneFrame";
+import { addSolidCore, BeachPalms, Landmark, landNight, PLACEMENTS, Volcano } from "./landscape";
+import { landSnow, landWet } from "./models";
 import Dolphins from "./dolphins/Dolphins";
 import WaterFx from "./fx/WaterFx";
 import Precipitation from "./fx/Precipitation";
+import SeasonDrift from "./fx/SeasonDrift";
 import Gulls from "./life/Gulls";
 
 // Everything that lives in the scene besides the sky and the sea: the light,
 // the landscape, and the life. Each model loads on its own boundary; the
 // loading panel covers the wait.
 
+/** The viewer-side light's color in twilight, mixed into the sunset's (allocated once). */
+const FILL_NEUTRAL = new THREE.Color(0xdde4f0);
+
+/** How much the land's own lit color is raised at night, as the eye adapts. */
+const NIGHT_GAIN = 7;
+
 function EncounterLightRig() {
   const sunLightRef = useRef<THREE.DirectionalLight>(null);
   const glareLightRef = useRef<THREE.DirectionalLight>(null);
-  const fillLightRef = useRef<THREE.DirectionalLight>(null);
+  const fillLightRef = useRef<THREE.PointLight>(null);
   const moonLightRef = useRef<THREE.DirectionalLight>(null);
   const hemiLightRef = useRef<THREE.HemisphereLight>(null);
   const ambientLightRef = useRef<THREE.AmbientLight>(null);
@@ -26,6 +34,7 @@ function EncounterLightRig() {
   const _sunVector = useRef(new THREE.Vector3());
   const _moonVector = useRef(new THREE.Vector3());
   const _glareOffset = useRef(new THREE.Vector3());
+  const _sunFlat = useRef(new THREE.Vector3());
 
   useFrame(() => {
     if (
@@ -40,10 +49,34 @@ function EncounterLightRig() {
       return;
 
     const scene = getFrameSnapshot();
+    landSnow.value = frozen.snowCover;
+    const weather = getWeather();
+    // The land at night: its own color, dark (landscape.tsx), from the end of civil
+    // twilight. Under a dark sky (a deck, rain, storms, hail, fog, snow) the light
+    // fails sooner: the night look starts while the sun is still up, by 8° (the wet
+    // stacks went black for the hour around sunset).
+    const gloom = Math.min(
+      1,
+      Math.max(
+        THREE.MathUtils.smoothstep(weather.cloud, 0.5, 1),
+        2 * weather.rain,
+        weather.storm,
+        1.5 * weather.fog,
+        2 * weather.hail,
+        1.5 * weather.snow
+      )
+    );
+    const night = Math.max(
+      THREE.MathUtils.smoothstep(-scene.sunElev, 1, 9),
+      gloom * THREE.MathUtils.smoothstep(-scene.sunElev, -8, 1)
+    );
+    landNight.gain.value = 1 + (NIGHT_GAIN - 1) * night;
     // Direct sunlight fades as the sun reaches the horizon: in twilight the
     // models are lit by the sky, not by a sun that has already set.
     // Clouds take the sun's direct light and spread it into the sky's.
-    const weather = getWeather();
+    // Bad weather: wet rock, and a darker sky behind the viewer.
+    const wet = Math.min(1, Math.max(THREE.MathUtils.smoothstep(weather.rain + weather.hail, 0, 0.45), 0.6 * weather.fog, 0.6 * weather.snow));
+    landWet.value = wet;
     const sunUp = THREE.MathUtils.smoothstep(scene.sunElev, -3, 6) * (1 - 0.82 * weather.cloud);
 
     vecFromSpherical(Math.max(scene.sunElev, 4), scene.sunAz, _sunVector.current);
@@ -61,20 +94,34 @@ function EncounterLightRig() {
     glareLightRef.current.color.setHex(scene.sunColorHex);
     glareLightRef.current.intensity = THREE.MathUtils.lerp(0.05, 0.94 * sunUp, 1 - scene.nightFactor);
 
-    fillLightRef.current.position.set(220, 145, 260);
-    fillLightRef.current.target = targetRef.current;
-    fillLightRef.current.color.setHex(scene.lightColorHex);
+    // The sky behind the viewer: a soft light from where the viewer stands, so
+    // whatever the view turns to (the stacks and the beach behind the starting
+    // view too) has its visible side lit by the open sky, not only its far side.
+    // Stronger when the view faces the sun and everything ahead is backlit, as
+    // the eye (or a camera) opens up for a scene against the light.
+    vecFromSpherical(0, scene.sunAz, _sunFlat.current);
+    const towardSun = Math.sin(view.bearing) * _sunFlat.current.x - Math.cos(view.bearing) * _sunFlat.current.z;
+    const backlit = THREE.MathUtils.smoothstep(towardSun, -0.3, 0.9) * sunUp;
+    // In twilight it's weaker and closer to white: lit head-on in the sunset's orange,
+    // the stacks glowed a flat orange with no relief; the low sun's grazing light,
+    // not this one, gives them their shape then.
+    fillLightRef.current.color.setHex(scene.lightColorHex).lerp(FILL_NEUTRAL, 0.6 * scene.twilightFactor);
     fillLightRef.current.intensity =
-      THREE.MathUtils.lerp(0.18, 0.92 * (0.35 + 0.65 * sunUp), 1 - scene.nightFactor) * (1 - 0.3 * weather.cloud);
+      THREE.MathUtils.lerp(0.16, 1.05 * (0.4 + 0.6 * sunUp) * (0.85 + 0.85 * backlit), 1 - scene.nightFactor) *
+      (1 + 0.15 * weather.cloud) *
+      (1 - 0.45 * wet) *
+      (1 - 0.4 * scene.twilightFactor);
 
+    // Moonlight, while the moon is up: brighter near full, hidden by clouds.
+    const moonUp = THREE.MathUtils.smoothstep(scene.moonElev, -1, 5) * (0.35 + 0.65 * scene.moonFraction) * (1 - 0.8 * weather.cloud);
     vecFromSpherical(Math.max(scene.moonElev, 6), scene.moonAz, _moonVector.current);
     moonLightRef.current.position.copy(_moonVector.current).multiplyScalar(340);
     moonLightRef.current.target = targetRef.current;
     moonLightRef.current.color.setHex(0xbfd6ff);
-    moonLightRef.current.intensity = THREE.MathUtils.lerp(0.06, 0.46, scene.nightFactor);
+    moonLightRef.current.intensity = THREE.MathUtils.lerp(0.06, 0.08 + 0.4 * moonUp, scene.nightFactor);
 
     hemiLightRef.current.intensity =
-      THREE.MathUtils.lerp(0.24, 0.54, 1 - scene.nightFactor * 0.5) * (1 + 0.35 * weather.cloud) + lightning.flash * 2.5;
+      THREE.MathUtils.lerp(0.24, 0.54, 1 - scene.nightFactor * 0.5) * (1 + 0.35 * weather.cloud * (1 - wet)) + lightning.flash * 2.5;
     hemiLightRef.current.color.setHex(0xe1ecff);
     hemiLightRef.current.groundColor.setHex(0x092236);
 
@@ -88,7 +135,7 @@ function EncounterLightRig() {
       <object3D ref={targetRef} position={[0, 8, -110]} />
       <directionalLight ref={sunLightRef} intensity={1} color="#f7fbff" />
       <directionalLight ref={glareLightRef} intensity={0.7} color="#ffd0a4" />
-      <directionalLight ref={fillLightRef} intensity={0.4} color="#e6efff" />
+      <pointLight ref={fillLightRef} position={[0, 70, 0]} decay={0} intensity={0.4} color="#e6efff" />
       <directionalLight ref={moonLightRef} intensity={0.4} color="#bfd6ff" />
       <hemisphereLight ref={hemiLightRef} intensity={0.45} color="#e1ecff" groundColor="#092236" />
       <ambientLight ref={ambientLightRef} intensity={0.2} color="#edf4ff" />
@@ -101,7 +148,7 @@ function Arrival({ children }: { children: ReactNode }) {
 }
 
 export default function SceneEncounters() {
-  const [reef, setReef] = useState<THREE.Object3D | null>(null);
+  const [beach, setBeach] = useState<THREE.Object3D | null>(null);
   // The rocks gulls can perch on, as they arrive.
   const [rocks, setRocks] = useState<THREE.Object3D[]>([]);
   const addRock = useCallback((rock: THREE.Object3D) => {
@@ -116,8 +163,8 @@ export default function SceneEncounters() {
         <Landmark placement={PLACEMENTS.promontory} onModel={addSolidCore} />
       </Arrival>
       <Arrival>
-        <Landmark placement={PLACEMENTS.reef} onModel={setReef}>
-          <ReefPalms reef={reef} />
+        <Landmark placement={PLACEMENTS.beach} onModel={setBeach}>
+          <BeachPalms beach={beach} />
         </Landmark>
       </Arrival>
       <Arrival>
@@ -140,6 +187,7 @@ export default function SceneEncounters() {
         <Gulls rocks={rocks} />
       </Arrival>
       <WaterFx />
+      <SeasonDrift />
       <Precipitation />
     </>
   );
