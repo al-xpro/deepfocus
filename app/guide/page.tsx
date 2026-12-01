@@ -179,7 +179,7 @@ export default function GuidePage() {
 
       <TocBar chapters={CONTENTS} />
 
-      <div className={`${GUTTER} xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,52rem)_minmax(0,1fr)] xl:gap-x-10`}>
+      <div className={`${GUTTER} xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,52rem)_minmax(0,1fr)] xl:gap-x-10 max-w-350 mx-auto`}>
         <main className="min-w-0 xl:col-start-2">
           <p className={`${BODY} pt-[clamp(4rem,9vw,7rem)] text-[clamp(1.25rem,2.4vw,1.5rem)] font-extralight leading-snug text-white/85`}>
             {GUIDE_VISIT}

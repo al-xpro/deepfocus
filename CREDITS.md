@@ -12,7 +12,8 @@ budget, geometry compressed with meshopt, textures resized and converted to WebP
 scaled and placed in the scene, with material color, roughness and environment intensity
 adjusted at runtime. Further changes: the beach's material is made lit (the scan ships
 unlit, its light baked in) and recentered on its footprint, its sand tinted a little
-warmer; the promontory's scan pieces are joined and their near-identical vertices snapped
+warmer, and in the scene its hollows are lifted above the sea and its edge lowered under
+it, like a shore; the promontory's scan pieces are joined and their near-identical vertices snapped
 together before simplifying (closing the gaps between scan patches), its emissive color is
 removed and it's drawn double-sided; the volcano is recentered and its emissive color
 removed; the palms' fronds are alpha-tested instead of blended; the palms' fronds and

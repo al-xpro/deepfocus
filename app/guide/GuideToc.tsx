@@ -145,7 +145,7 @@ export function TocAside({ chapters }: { chapters: TocChapter[] }) {
           setElement(node);
         }}
         style={fadeStyle}
-        className="no-scrollbar min-h-0 overflow-y-auto overscroll-contain py-1"
+        className="no-scrollbar min-h-0 overflow-y-auto overscroll-contain p-1"
       >
         <ol className="flex flex-col gap-6">
           {chapters.map((item) => (

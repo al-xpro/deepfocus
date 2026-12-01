@@ -54,7 +54,7 @@ export default function WallpaperPanel() {
         </button>
       }
     >
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4 mt-1">
         <div role="group" aria-label="Image size" className="grid grid-cols-2 gap-1.5">
           {sizes.map((size) => {
             const active = size.id === selected?.id;

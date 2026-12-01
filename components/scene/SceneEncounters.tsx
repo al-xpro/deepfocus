@@ -5,7 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { vecFromSpherical } from "./timeUtils";
 import { frozen, getFrameSnapshot, getWeather, lightning, view } from "./sceneFrame";
-import { addSolidCore, BeachPalms, Landmark, landNight, PLACEMENTS, Volcano } from "./landscape";
+import { addSolidCore, BeachPalms, Landmark, landNight, PLACEMENTS, shapeBeach, Volcano } from "./landscape";
 import { landSnow, landWet } from "./models";
 import Dolphins from "./dolphins/Dolphins";
 import WaterFx from "./fx/WaterFx";
@@ -149,6 +149,11 @@ function Arrival({ children }: { children: ReactNode }) {
 
 export default function SceneEncounters() {
   const [beach, setBeach] = useState<THREE.Object3D | null>(null);
+  // Its sand shaped into a shore first: the palms stand on the shaped sand.
+  const onBeach = useCallback((model: THREE.Object3D) => {
+    shapeBeach(model);
+    setBeach(model);
+  }, []);
   // The rocks gulls can perch on, as they arrive.
   const [rocks, setRocks] = useState<THREE.Object3D[]>([]);
   const addRock = useCallback((rock: THREE.Object3D) => {
@@ -163,7 +168,7 @@ export default function SceneEncounters() {
         <Landmark placement={PLACEMENTS.promontory} onModel={addSolidCore} />
       </Arrival>
       <Arrival>
-        <Landmark placement={PLACEMENTS.beach} onModel={setBeach}>
+        <Landmark placement={PLACEMENTS.beach} onModel={onBeach}>
           <BeachPalms beach={beach} />
         </Landmark>
       </Arrival>

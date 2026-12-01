@@ -186,20 +186,87 @@
 
 /* ── Panels (Radix): a popover on desktop, a sheet on phones ──────────────── */
 
-@keyframes popIn { from { opacity: 0; transform: translateY(-6px) scale(0.98) } to { opacity: 1; transform: none } }
-@keyframes popOut { from { opacity: 1 } to { opacity: 0; transform: translateY(-4px) scale(0.98) } }
+@keyframes popIn { from { transform: translateY(-6px) scale(0.98) } to { transform: none } }
+@keyframes popOut { to { transform: translateY(-4px) scale(0.98) } }
+@keyframes popFadeIn { from { opacity: 0 } }
+@keyframes popFadeOut { to { opacity: 0 } }
 @keyframes sheetIn { from { transform: translateY(100%) } to { transform: none } }
 @keyframes sheetOut { from { opacity: 1 } to { opacity: 0; transform: translateY(24px) } }
 @keyframes overlayIn { from { opacity: 0 } to { opacity: 1 } }
 @keyframes overlayOut { from { opacity: 1 } to { opacity: 0 } }
 
 @layer components {
+  /* The panel moves as one; its glass layers fade each on its own (a parent
+     fading through opacity would stop their blur reaching the scene). */
   .popover[data-state="open"] { animation: popIn 220ms var(--ease-glass); transform-origin: var(--radix-popover-content-transform-origin); }
   .popover[data-state="closed"] { animation: popOut 160ms var(--ease-glass); }
+  .popover[data-state="open"] .pop-fade { animation: popFadeIn 220ms var(--ease-glass); }
+  .popover[data-state="closed"] .pop-fade { animation: popFadeOut 160ms var(--ease-glass) forwards; }
   .sheet[data-state="open"] { animation: sheetIn 420ms cubic-bezier(0.22, 1, 0.36, 1); }
   .sheet[data-state="closed"] { animation: sheetOut 200ms var(--ease-glass); }
   .sheet-overlay[data-state="open"] { animation: overlayIn 300ms var(--ease-glass); }
   .sheet-overlay[data-state="closed"] { animation: overlayOut 200ms var(--ease-glass); }
+}
+
+/* The panel's surface and its caret (GlassPanel). Unlayered, to override the
+   glass utility. The caret is drawn pointing down (Radix turns it for a panel
+   below its trigger): a band 2px into the panel, where the surface's rim opens,
+   then the triangle, its two edges in the rim's light. */
+.panel-surface {
+  --caret-y: 0;
+  --surface-shadow: inset 0 1px 0 0 var(--glass-rim), inset 0 -1px 0 0 var(--glass-rim-low);
+  -webkit-mask:
+    linear-gradient(#000 0 0) var(--caret-x, -40px) var(--caret-y) / 20px 2px no-repeat,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) var(--caret-x, -40px) var(--caret-y) / 20px 2px no-repeat exclude,
+    linear-gradient(#000 0 0);
+}
+/* The surface's drop shadow, on the panel: a mask would cut it off. */
+.popover:has(> .panel-surface) {
+  box-shadow: 0 10px 30px -16px rgb(0 0 0 / 0.3);
+}
+.panel-caret {
+  position: relative;
+  display: block;
+  height: 10px;
+}
+.panel-caret > span,
+.panel-caret > svg {
+  position: absolute;
+  inset: -2px 0 0;
+  width: 100%;
+  height: 12px;
+}
+.panel-caret > span {
+  clip-path: polygon(0 0, 100% 0, 100% 2px, 50% 100%, 0 2px);
+  /* The top of the panel: its base, and the light the glass catches up there. */
+  background:
+    linear-gradient(rgb(255 255 255 / 0.06), rgb(255 255 255 / 0.06)),
+    color-mix(in oklab, var(--glass-base), var(--scene-tint) var(--glass-tint-amount));
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
+}
+.panel-caret > svg {
+  overflow: visible;
+  fill: none;
+  stroke: var(--glass-rim);
+  stroke-width: 1px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+/* A panel above its trigger: the caret at its foot, in the lower rim's light. */
+.popover[data-side="top"] .panel-surface { --caret-y: 100%; }
+.popover[data-side="top"] .panel-caret > span {
+  background: color-mix(in oklab, var(--glass-base), var(--scene-tint) var(--glass-tint-amount));
+}
+.popover[data-side="top"] .panel-caret > svg { stroke: var(--glass-rim-low); }
+@media (prefers-reduced-transparency: reduce) {
+  .panel-caret > span {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 /* ── Focus ───────────────────────────────────────────────────────────────────

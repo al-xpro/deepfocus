@@ -33,6 +33,16 @@ const COLUMNS_TUNING: MaterialTuning = { envMapIntensity: 1.15, roughness: 0.92,
 const VOLCANO_TUNING: MaterialTuning = { envMapIntensity: 0.6, roughness: 0.95, metalness: 0, colorBoost: 0.42, tint: "#8f9a8c", snow: true };
 
 /**
+ * The stacks in the low sun: lit head-on by its deep orange (the sun behind the
+ * viewer as they face them at sunset), their texture (raised up to 6.5× for the
+ * day) went a flat, glowing orange-brown, saturation 0.68 against 0.09 at noon,
+ * and lost its light and dark. Their own lit color is held under this saturation
+ * (in linear light; about 0.4 as seen): still warm, the rock's detail kept. By
+ * day they're far under it.
+ */
+const ROCK_CHROMA = 0.4;
+
+/**
  * `radius` and `angle` place a model on the water (0° straight ahead of the
  * starting view, 90° to its right). `halfExtent` is half the model's widest
  * horizontal size at scale 1 (measured), so the dolphins' obstacles come from
@@ -50,18 +60,22 @@ export interface Placement {
   rotationY: number;
   halfExtent: number;
   night?: number;
+  /** The most saturated its own lit color may be (LocalHazeOptions.chroma). */
+  chroma?: number;
 }
 
 export const PLACEMENTS = {
   promontory: { url: "/models/promontory.glb", tuning: PROMONTORY_TUNING, radius: 2000, angle: 20, y: -14, scale: 2, rotationY: -0.2, halfExtent: 190, night: 0.5 },
-  // DEEP C's "Beach 003": a round scan 0.69 units across, about 260 m here. Its sand
-  // lies 6.9 m above its lowest point (± 1.9 m of ripples), its rim as high as its
-  // middle: sunk so the rim meets the water (lower parts of it go under, like a
-  // shore). Its pale sand is kept darker than the rocks at night.
-  beach: { url: "/models/beach.glb", tuning: BEACH_TUNING, radius: 900, angle: 150, y: -6.6, scale: 380, rotationY: 1, halfExtent: 0.35, night: 0.3 },
-  cliffRock: { url: "/models/cliff_rock.glb", tuning: CLIFF_TUNING, radius: 200, angle: 200, y: -2, scale: 1, rotationY: 0, halfExtent: 12 },
-  seaStacks: { url: "/models/group_of_cliff_1.glb", tuning: SMALL_STACK_TUNING, radius: 170, angle: 210, y: 0, scale: 0.01, rotationY: 0, halfExtent: 1200 },
-  seaStacksSmall: { url: "/models/group_of_cliff_2.glb", tuning: COLUMNS_TUNING, radius: 230, angle: 180, y: 0, scale: 0.01, rotationY: 1, halfExtent: 1370 },
+  // DEEP C's "Beach 003": a round scan 0.69 units across, about 175 m here. A bare
+  // sheet of sand (no sides), its dunes 0.008–0.026 above its lowest point, its rim
+  // as high as its middle: shapeBeach lifts its hollows out of the sea and runs its
+  // edge down under it. `y` puts the sea at BEACH_WATERLINE on it. Its pale sand is
+  // kept darker than the rocks at night.
+  beach: { url: "/models/beach.glb", tuning: BEACH_TUNING, radius: 900, angle: 150, y: -2.75, scale: 250, rotationY: 1, halfExtent: 0.35, night: 0.3 },
+  // The stacks near the viewer: their color held back in the low sun (ROCK_CHROMA).
+  cliffRock: { url: "/models/cliff_rock.glb", tuning: CLIFF_TUNING, radius: 200, angle: 200, y: -2, scale: 1, rotationY: 0, halfExtent: 12, chroma: ROCK_CHROMA },
+  seaStacks: { url: "/models/group_of_cliff_1.glb", tuning: SMALL_STACK_TUNING, radius: 170, angle: 210, y: 0, scale: 0.01, rotationY: 0, halfExtent: 1200, chroma: ROCK_CHROMA },
+  seaStacksSmall: { url: "/models/group_of_cliff_2.glb", tuning: COLUMNS_TUNING, radius: 230, angle: 180, y: 0, scale: 0.01, rotationY: 1, halfExtent: 1370, chroma: ROCK_CHROMA },
   // An active volcano very far out, a small silhouette in the haze (the camera sees 20,000 units).
   volcano: { url: "/models/volcano.glb", tuning: VOLCANO_TUNING, radius: 18500, angle: 275, y: -2, scale: 22, rotationY: 0.6, halfExtent: 50, night: 60 },
 } satisfies Record<string, Placement>;
@@ -94,6 +108,7 @@ const NO_SILHOUETTE = { value: 0 };
 const FULL_NIGHT = { value: 1 };
 const NO_FLOOR = { value: 0 };
 const NIGHT_CAP = { value: 0.012 };
+const ANY_CHROMA = { value: 1 };
 
 /**
  * A landmark takes the haze of the sky behind it (the haze ring), not the
@@ -128,10 +143,15 @@ export interface LocalHazeOptions {
    * eye. The palms, backlit on the beach, read as black cut-outs without it.
    */
   floor?: { value: number };
+  /**
+   * The most saturated its own lit color may be, before the haze (linear light:
+   * (max − min) / max of its channels). 1 leaves it as it is.
+   */
+  chroma?: { value: number };
 }
 
 export function addLocalHaze(model: THREE.Object3D, haze: { value: THREE.Color }, options: LocalHazeOptions = {}) {
-  const { cap = NO_CAP, ceiling = NO_CEILING, silhouette = NO_SILHOUETTE, night = FULL_NIGHT, floor = NO_FLOOR, nightCap = NIGHT_CAP } = options;
+  const { cap = NO_CAP, ceiling = NO_CEILING, silhouette = NO_SILHOUETTE, night = FULL_NIGHT, floor = NO_FLOOR, nightCap = NIGHT_CAP, chroma = ANY_CHROMA } = options;
   model.traverse((child) => {
     const mesh = child as THREE.Mesh;
     if (!mesh.isMesh) return;
@@ -145,14 +165,26 @@ export function addLocalHaze(model: THREE.Object3D, haze: { value: THREE.Color }
       shader.uniforms.uNightHaze = landNight.haze;
       shader.uniforms.uNightScale = night;
       shader.uniforms.uNightCap = nightCap;
+      shader.uniforms.uChroma = chroma;
       shader.fragmentShader = shader.fragmentShader
         .replace(
           "#include <common>",
-          "#include <common>\nuniform vec3 uLocalHaze;\nuniform float uHazeCap;\nuniform float uHazeCeiling;\nuniform float uHazeFloor;\nuniform float uSilhouette;\nuniform float uNightGain;\nuniform float uNightHaze;\nuniform float uNightScale;\nuniform float uNightCap;"
+          "#include <common>\nuniform vec3 uLocalHaze;\nuniform float uHazeCap;\nuniform float uHazeCeiling;\nuniform float uHazeFloor;\nuniform float uSilhouette;\nuniform float uNightGain;\nuniform float uNightHaze;\nuniform float uNightScale;\nuniform float uNightCap;\nuniform float uChroma;"
         )
         .replace(
           "#include <tonemapping_fragment>",
-          `vec3 litHere = gl_FragColor.rgb;
+          `if ( uChroma < 1.0 ) {
+            // Toward its own luminance, just enough to bring its saturation down to uChroma.
+            vec3 own = gl_FragColor.rgb;
+            float luma = dot( own, vec3( 0.2126, 0.7152, 0.0722 ) );
+            float most = max( own.r, max( own.g, own.b ) );
+            float least = min( own.r, min( own.g, own.b ) );
+            if ( most > 1e-6 && ( most - least ) > uChroma * most ) {
+              float keep = uChroma * luma / max( ( most - least ) - uChroma * ( most - luma ), 1e-6 );
+              gl_FragColor.rgb = mix( vec3( luma ), own, clamp( keep, 0.0, 1.0 ) );
+            }
+          }
+          vec3 litHere = gl_FragColor.rgb;
           float hazeHere = 0.0;
           #ifdef USE_FOG
             hazeHere = min( hazeAt( vFogDepth, fogNear, fogFar ), uHazeCap );
@@ -251,12 +283,13 @@ export function Landmark({
   const position = useMemo(() => placementPosition(placement), [placement]);
   const haze = useMemo(() => ({ value: new THREE.Color() }), []);
   const night = useMemo(() => ({ value: placement.night ?? 1 }), [placement.night]);
+  const chroma = useMemo(() => ({ value: placement.chroma ?? 1 }), [placement.chroma]);
 
   useEffect(() => {
     // The model first (the promontory gains its core), then its haze, on every mesh.
     onModel?.(model);
-    addLocalHaze(model, haze, { cap: hazeCap, ceiling: hazeCeiling, silhouette, night, nightCap });
-  }, [model, onModel, haze, hazeCap, hazeCeiling, silhouette, night, nightCap]);
+    addLocalHaze(model, haze, { cap: hazeCap, ceiling: hazeCeiling, silhouette, night, nightCap, chroma });
+  }, [model, onModel, haze, hazeCap, hazeCeiling, silhouette, night, nightCap, chroma]);
 
   useFrame(() => {
     if (sky) haze.value.copy(sky);
@@ -273,6 +306,132 @@ export function Landmark({
       {children}
     </>
   );
+}
+
+// ── The beach's shore ───────────────────────────────────────────────────────
+
+/** Where the sea meets the beach, in the model's units above its lowest point (placement y = −this × scale). */
+const BEACH_WATERLINE = 0.011;
+/** The lowest the sand lies inside: just above the sea (0.3 units at its scale), never level with it. */
+const BEACH_FLATS = 0.0012;
+/** How far inward from its edge the sand runs down into the sea, and how deep it goes there. */
+const BEACH_SHORE = 0.03;
+const BEACH_SINK = 0.003;
+
+const smoothstep = (edge0: number, edge1: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * The beach's sand meets the sea as a shore. The scan is a bare sheet of sand
+ * with no sides, its rim as high as its middle: sunk until the rim met the sea,
+ * half its surface went under and the sea showed in every hollow; raised, its
+ * edge would hang in the air. So, once, on the model's own vertices: hollows
+ * below the sea are lifted just above it into flat wet sand (a smooth maximum,
+ * no crease), and within BEACH_SHORE of the edge the sand runs down under the
+ * sea. Normals are worked out again where the shape changed. The file is
+ * untouched; the geometry is shared by every copy, so it's shaped only once.
+ */
+export function shapeBeach(model: THREE.Object3D) {
+  model.updateWorldMatrix(true, true);
+  const toModel = new THREE.Matrix4().copy(model.matrixWorld).invert();
+  model.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh || mesh.geometry.userData.shore) return;
+    const geometry = mesh.geometry;
+    geometry.userData.shore = true;
+    const matrix = new THREE.Matrix4().multiplyMatrices(toModel, mesh.matrixWorld);
+    const back = matrix.clone().invert();
+    const position = geometry.getAttribute("position") as THREE.BufferAttribute;
+    const normal = geometry.getAttribute("normal") as THREE.BufferAttribute | undefined;
+    const index = geometry.getIndex();
+    if (!index) return;
+    const count = position.count;
+
+    // Positions in the model's space, and one id per place (texture seams split vertices).
+    const points: THREE.Vector3[] = [];
+    const ids = new Int32Array(count);
+    const byPlace = new Map<string, number>();
+    for (let i = 0; i < count; i++) {
+      const p = new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(matrix);
+      points.push(p);
+      const key = `${Math.round(p.x * 1e5)},${Math.round(p.y * 1e5)},${Math.round(p.z * 1e5)}`;
+      let id = byPlace.get(key);
+      if (id === undefined) byPlace.set(key, (id = byPlace.size));
+      ids[i] = id;
+    }
+
+    // The edge: sides of exactly one triangle, counted between places.
+    const sides = new Map<string, number>();
+    const side = (a: number, b: number) => (a < b ? `${a},${b}` : `${b},${a}`);
+    for (let t = 0; t < index.count; t += 3) {
+      const a = ids[index.getX(t)], b = ids[index.getX(t + 1)], c = ids[index.getX(t + 2)];
+      for (const key of [side(a, b), side(b, c), side(c, a)]) sides.set(key, (sides.get(key) ?? 0) + 1);
+    }
+    const onEdge = new Set<number>();
+    for (const [key, n] of sides) {
+      if (n !== 1) continue;
+      const [a, b] = key.split(",").map(Number);
+      onEdge.add(a).add(b);
+    }
+    const edgeAt = new Map<number, THREE.Vector3>();
+    for (let i = 0; i < count; i++) if (onEdge.has(ids[i])) edgeAt.set(ids[i], points[i]);
+    const edge = [...edgeAt.values()];
+    if (edge.length === 0) return;
+
+    // The model's origin is its lowest point (scripts/optimize-models.mjs), as the placement assumes.
+    const sea = BEACH_WATERLINE;
+    const flats = sea + BEACH_FLATS;
+    const k = 0.002; // how gently the hollows round into the flats
+
+    const moved = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      const p = points[i];
+      let near = Infinity;
+      for (const e of edge) near = Math.min(near, (e.x - p.x) ** 2 + (e.z - p.z) ** 2);
+      const lifted = (p.y + flats + Math.sqrt((p.y - flats) ** 2 + k * k)) / 2;
+      const shore = 1 - smoothstep(0, BEACH_SHORE, Math.sqrt(near));
+      const y = lifted + (sea - BEACH_SINK - lifted) * shore;
+      moved[i] = Math.abs(y - p.y);
+      p.y = y;
+    }
+
+    for (let i = 0; i < count; i++) {
+      const local = points[i].clone().applyMatrix4(back);
+      position.setXYZ(i, local.x, local.y, local.z);
+    }
+    position.needsUpdate = true;
+
+    // Normals where the sand moved: from the new faces, shared across seams.
+    if (normal) {
+      const sums = Array.from({ length: byPlace.size }, () => new THREE.Vector3());
+      const ab = new THREE.Vector3(), ac = new THREE.Vector3(), face = new THREE.Vector3();
+      for (let t = 0; t < index.count; t += 3) {
+        const a = index.getX(t), b = index.getX(t + 1), c = index.getX(t + 2);
+        ab.subVectors(points[b], points[a]);
+        ac.subVectors(points[c], points[a]);
+        face.crossVectors(ab, ac);
+        sums[ids[a]].add(face);
+        sums[ids[b]].add(face);
+        sums[ids[c]].add(face);
+      }
+      const toLocal = new THREE.Matrix3().getNormalMatrix(back);
+      const current = new THREE.Vector3();
+      for (let i = 0; i < count; i++) {
+        const blend = smoothstep(0, 0.0005, moved[i]);
+        if (blend === 0) continue;
+        const fresh = sums[ids[i]].clone().normalize();
+        if (fresh.y < 0) fresh.negate();
+        fresh.applyMatrix3(toLocal).normalize();
+        current.fromBufferAttribute(normal, i).lerp(fresh, blend).normalize();
+        normal.setXYZ(i, current.x, current.y, current.z);
+      }
+      normal.needsUpdate = true;
+    }
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+  });
 }
 
 // ── The promontory's core ───────────────────────────────────────────────────
@@ -663,11 +822,11 @@ export function BeachPalms({ beach }: { beach: THREE.Object3D | null }) {
     const center = placementPosition(PLACEMENTS.beach);
     const raycaster = new THREE.Raycaster();
     const down = new THREE.Vector3(0, -1, 0);
-    const random = createSeededRandom(4);
+    const random = createSeededRandom(7);
     const spots: THREE.Vector3[] = [];
     for (let attempt = 0; attempt < 500 && spots.length < PALMS; attempt++) {
       const angle = random() * Math.PI * 2;
-      const distance = 15 + random() * 95;
+      const distance = (0.12 + random() * 0.6) * PLACEMENTS.beach.halfExtent * PLACEMENTS.beach.scale;
       raycaster.set(new THREE.Vector3(center.x + Math.cos(angle) * distance, 400, center.z + Math.sin(angle) * distance), down);
       const hit = raycaster.intersectObject(beach, true)[0];
       // On land, above the waterline, and not crowded.

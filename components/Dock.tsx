@@ -43,7 +43,8 @@ export default function Dock({
   const live = isAllLive(timeOverride, useSeasonPreference(), useSky().choice);
 
   return (
-    <div className="glass flex items-center gap-0.5 rounded-full p-1">
+    // The panels of the dock line up with its right edge (GlassPanel: data-panel-edge).
+    <div data-panel-edge className="glass flex items-center gap-0.5 rounded-full p-1">
       <GlassPanel
         title="Scene time"
         open={timeOpen}
@@ -62,7 +63,7 @@ export default function Dock({
               aria-hidden="true"
             />
             <span className={`flex items-baseline gap-1 ${minutes === null ? "opacity-0" : ""}`}>
-              <Digits value={clock.time} />
+              <Digits value={clock.time} />{" "}
               <span className="text-[0.6875rem] font-normal tracking-[0.06em]" aria-hidden="true">
                 {clock.period}
               </span>

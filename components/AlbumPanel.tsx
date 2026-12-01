@@ -87,7 +87,7 @@ export default function AlbumPanel() {
       <div className="flex flex-col gap-5">
         {/* Now playing: the controls and the progress through the piece. */}
         <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 mt-1">
             <button
               type="button"
               onClick={() => void skip(-1)}
@@ -138,7 +138,7 @@ export default function AlbumPanel() {
           </div>
         </div>
 
-        <ol className="-mx-2 flex flex-col" aria-label={`${ALBUM_TITLE}, tracks`}>
+        <ol className="-mx-2 gap-0.5 flex flex-col" aria-label={`${ALBUM_TITLE}, tracks`}>
           {ALBUM.map((track, i) => {
             const active = i === index;
             return (

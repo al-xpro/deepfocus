@@ -11,8 +11,9 @@ All notable changes to this project, newest first. Versions follow
   downloads it in full on its first play, streaming it to the player as it arrives,
   keeps it, and answers every later request (seeks, replays, next visits) from it.
 - A beach in place of the rock reef: DEEP C's "Beach 003" (Sketchfab Standard), a scan of
-  sand with tide pools, simplified from 365K to 20K triangles (12 MB to 0.38 MB), made lit
-  and set at the waterline, its lower parts under it like a shore; four palms stand on it.
+  sand, simplified from 365K to 20K triangles (12 MB to 0.38 MB) and made lit: a low island
+  about 170 m across, its hollows lifted out of the sea and its edge running down under
+  it like a shore (shaped in the scene; the file is untouched); four palms stand on it.
   It's dark at night.
 - The field guide's Open Graph image: its cover, with its title and lead.
 - An album in the dock, "Oceanic Stillness": thirteen calm pieces of about ten minutes
@@ -80,6 +81,13 @@ All notable changes to this project, newest first. Versions follow
 
 ### Changed
 
+- Panels on desktop have a caret pointing at the button that opened them. The dock's
+  panels line up with the dock's right edge; the credits open centered on their link.
+- The sea stacks keep their rock's color in the low sun: lit head-on by the sunset's
+  orange, they glowed a flat orange-brown with no detail. Their own color is held under
+  a saturation ceiling (warm, but rock).
+- The field guide's night sky is a keyboard stop only on narrow screens, where it pans,
+  and its focus outline shows.
 - The field guide, redesigned: four chapters (the setting, life on the water, the sky,
   the seasons), a contents list that stays beside the text on large screens and a bar of
   chapters at the top on small ones, both scrolling inside with fades when they don't

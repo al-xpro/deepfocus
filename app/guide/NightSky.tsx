@@ -47,11 +47,11 @@ const PROMONTORY = outline(20, [[-11, 0], [-10, 1.2], [-7, 2.6], [-3, 3.5], [1, 
 const STACK_TALL = outline(200, [[-3.4, 0], [-2.6, 6], [-1.6, 11], [-0.4, 14], [0.6, 13.4], [1.8, 9], [2.8, 4], [3.4, 0]]);
 const STACK_SMALL = outline(210, [[-4, 0], [-3, 4], [-1.5, 7], [0.5, 8], [2, 6], [3.4, 3], [4, 0]]);
 const COLUMNS = outline(180, [[-3.6, 0], [-3.4, 3.6], [-1, 4.2], [1.2, 4], [3.2, 3.4], [3.6, 0]]);
-const BEACH = outline(150, [[-11.6, 0], [-10, 0.5], [-4, 0.8], [3, 0.7], [10, 0.4], [11.6, 0]]);
+const BEACH = outline(150, [[-5.6, 0], [-4.8, 0.3], [-2, 0.45], [1.5, 0.4], [4.8, 0.25], [5.6, 0]]);
 const VOLCANO = outline(275, [[-3.4, 0], [-0.7, 2.6], [0.5, 2.6], [3.4, 0]]);
 /** The palms on the beach: bearings a little apart, about 1.6° tall. */
-const PALMS = [-6, -2.5, 1.5, 4, 7.5].map((dx) => fromBearing(150) + dx * 2 * WIDEN);
-const TOP = HORIZON - 0.7 * UP;
+const PALMS = [-3.7, -1.3, 1.1, 3.6].map((dx) => fromBearing(150) + dx * 2 * WIDEN);
+const TOP = HORIZON - 0.4 * UP;
 
 const DIRECTIONS = [
   { x: 4, label: "Behind", anchor: "start" },
