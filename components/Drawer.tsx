@@ -181,7 +181,7 @@ export default function Drawer({
             <div
               ref={scrollRef}
               style={fadeStyle}
-              className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-5 pb-[max(2rem,env(safe-area-inset-bottom))]"
+              className="panel-scroll min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-5 pb-[max(2rem,env(safe-area-inset-bottom))]"
             >
               {children}
             </div>

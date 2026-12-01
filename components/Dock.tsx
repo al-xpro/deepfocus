@@ -2,29 +2,13 @@
 
 import { useState, type Ref } from "react";
 import GlassPanel from "./GlassPanel";
-import TimePanel from "./TimePanel";
+import TimePanel, { isAllLive } from "./TimePanel";
+import WallpaperPanel from "./WallpaperPanel";
+import AlbumPanel from "./AlbumPanel";
 import Digits from "./Digits";
-import { formatMinutes, sceneMinutes, useMinuteClock } from "./sceneClock";
-import { startAmbience, stopAmbience, useAmbience } from "./ambience";
-
-function SoundIcon({ playing }: { playing: boolean }) {
-  const bars = [9, 13, 16, 12, 8];
-  return (
-    <span className="flex h-4 items-center gap-[3px]" aria-hidden="true">
-      {bars.map((height, i) => (
-        <span
-          key={i}
-          className="block w-[1.5px] rounded-full bg-current transition-[height,opacity] duration-500"
-          style={{
-            height: playing ? `${height}px` : "3px",
-            opacity: playing ? 1 : 0.7,
-            animation: playing ? `waveform ${0.9 + i * 0.12}s ease-in-out ${i * 0.15}s infinite` : "none",
-          }}
-        />
-      ))}
-    </span>
-  );
-}
+import { clockParts, formatMinutes, sceneMinutes, useMinuteClock } from "./sceneClock";
+import { useSeasonPreference } from "./seasonPreference";
+import { useSky } from "./skyStore";
 
 function FocusIcon() {
   return (
@@ -36,8 +20,8 @@ function FocusIcon() {
 }
 
 /**
- * The control dock, top right: the scene time (opens the time panel), the ocean
- * sound, and focus mode.
+ * The control dock, top right: the scene time (opens the time panel), the album
+ * (music to pick from), saving the sky as an image, and focus mode.
  */
 export default function Dock({
   timeOverride,
@@ -52,12 +36,15 @@ export default function Dock({
 }) {
   const now = useMinuteClock();
   const minutes = sceneMinutes(timeOverride, now);
-  const label = minutes === null ? "00:00" : formatMinutes(minutes);
+  const label = minutes === null ? "12:00 PM" : formatMinutes(minutes);
+  const clock = clockParts(minutes ?? 720);
   const [timeOpen, setTimeOpen] = useState(false);
-  const sound = useAmbience();
+  // The dot by the time: something in the sky is chosen, not live (the time, the season or the weather).
+  const live = isAllLive(timeOverride, useSeasonPreference(), useSky().choice);
 
   return (
-    <div className="glass flex items-center gap-0.5 rounded-full p-1">
+    // The panels of the dock line up with its right edge (GlassPanel: data-panel-edge).
+    <div data-panel-edge className="glass flex items-center gap-0.5 rounded-full p-1">
       <GlassPanel
         title="Scene time"
         open={timeOpen}
@@ -65,32 +52,32 @@ export default function Dock({
         trigger={
           <button
             type="button"
-            aria-label={`Scene time, ${label}${timeOverride === null ? ", live" : ""}. Change the time`}
+            aria-label={`Scene time, ${label}${live ? ", live" : ""}. Change the time, season or weather`}
             className="glass-control flex h-10 cursor-pointer items-center gap-1.5 pl-3 pr-3.5 text-sm font-normal"
           >
-            {/* The custom-time dot keeps its space when hidden, so the time never moves. */}
+            {/* The custom-sky dot keeps its space when hidden, so the time never moves. */}
             <span
               className={`h-1 w-1 rounded-full bg-current transition-opacity duration-(--duration-base) ${
-                timeOverride !== null ? "opacity-60" : "opacity-0"
+                live ? "opacity-0" : "opacity-60"
               }`}
               aria-hidden="true"
             />
-            <Digits value={label} className={minutes === null ? "opacity-0" : undefined} />
+            <span className={`flex items-baseline gap-1 ${minutes === null ? "opacity-0" : ""}`}>
+              <Digits value={clock.time} />{" "}
+              <span className="text-[0.6875rem] font-normal tracking-[0.06em]" aria-hidden="true">
+                {clock.period}
+              </span>
+            </span>
           </button>
         }
       >
         <TimePanel value={timeOverride} minutes={minutes ?? 0} onChange={onTimeChange} />
       </GlassPanel>
 
-      <button
-        type="button"
-        aria-label="Ocean sound"
-        aria-pressed={sound !== "off"}
-        onClick={() => (sound === "off" ? startAmbience() : stopAmbience())}
-        className="glass-control flex h-10 w-10 cursor-pointer items-center justify-center"
-      >
-        <SoundIcon playing={sound === "on"} />
-      </button>
+
+      <AlbumPanel />
+
+      <WallpaperPanel />
 
       <button
         ref={focusButtonRef}

@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Dock from "./Dock";
 import FocusBar, { stopSession, useSession } from "./FocusMode";
+import Link from "next/link";
 import CreditsPanel from "./CreditsPanel";
 import LookHint from "./LookHint";
 import WaitlistForm from "./WaitlistForm";
@@ -112,12 +113,15 @@ export default function WaitlistPage() {
 
         <footer className="pointer-events-auto mx-auto flex flex-wrap w-full min-w-[320px] max-w-5xl select-none items-center justify-between gap-x-5 px-5 py-5 text-[0.8125rem] font-light text-muted text-ocean animate-fade-in sm:px-10 sm:py-8">
           <span>© 2026 DeepFocus</span>
-          <div className="flex items-center gap-5">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <Link href="/guide" className="rounded-sm hover:text-text">
+              Field guide
+            </Link>
             <CreditsPanel />
             <a href="https://alxpro.com" target="_blank" rel="noreferrer" className="rounded-sm hover:text-text">
               AlxPro
             </a>
-            <a href="/llms.txt" className="rounded-sm hover:text-text">
+            <a href="/llms.txt" target="_blank" rel="noreferrer" className="rounded-sm hover:text-text">
               For agents
             </a>
           </div>

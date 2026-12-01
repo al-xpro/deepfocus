@@ -23,11 +23,11 @@ export const CREDITS: Array<{ group: string; items: Credit[] }> = [
         licenseUrl: CC_BY,
       },
       {
-        title: "Rock, reef, beaches, seaside, small island",
-        author: "Metazeon",
-        source: "https://sketchfab.com/3d-models/rock-reef-beaches-seaside-small-island-414de6175f2d4a1d8e2cb5e7d11ca2d7",
-        license: "CC BY 4.0",
-        licenseUrl: CC_BY,
+        title: "Beach 003",
+        author: "DEEP C",
+        source: "https://sketchfab.com/3d-models/beach-003-64d8bce9b0c44075ad58c597ed5feb79",
+        license: "Sketchfab Standard",
+        licenseUrl: "https://sketchfab.com/licenses",
       },
       {
         title: "Free cliff rock",
@@ -81,14 +81,26 @@ export const CREDITS: Array<{ group: string; items: Credit[] }> = [
     ],
   },
   {
+    group: "Data",
+    items: [
+      {
+        title: "Weather data",
+        author: "Open-Meteo.com",
+        source: "https://open-meteo.com/",
+        license: "CC BY 4.0",
+        licenseUrl: CC_BY,
+      },
+    ],
+  },
+  {
     group: "Sound",
     items: [
       {
-        title: "Small Waves Back to the Ocean",
-        author: "Joseph Sardin, BigSoundBank",
-        source: "https://bigsoundbank.com/small-waves-back-to-the-ocean-s1047.html",
-        license: "CC0",
-        licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/",
+        title: "Oceanic Stillness, the album",
+        author: "AlxPro, created in collaboration with ElevenLabs (Eleven Music)",
+        source: "https://elevenlabs.io",
+        license: "ElevenLabs Music Terms",
+        licenseUrl: "https://elevenlabs.io/eleven-music-model-specific-terms",
       },
     ],
   },

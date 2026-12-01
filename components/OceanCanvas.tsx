@@ -6,8 +6,12 @@ import { Preload, useProgress } from "@react-three/drei";
 import { useReducedMotion } from "framer-motion";
 import * as THREE from "three";
 import OceanScene from "./scene/OceanScene";
-import { setSceneTimeOverride } from "./scene/sceneParams";
+import { setSceneSeason, setSceneTimeOverride } from "./scene/sceneParams";
+import { useSeasonPreference } from "./seasonPreference";
 import { motionPrefs } from "./scene/motionPrefs";
+import { chooseWeather, startSky, useSky } from "./skyStore";
+import { conditionAllowed, fallbackCondition, sceneSeasonName } from "./scene/season";
+import { CLEAR, conditionOf } from "./scene/weather";
 
 function SceneLoadReporter({
   onProgressChange,
@@ -56,14 +60,37 @@ export default function OceanCanvas({
   onReadyChange?: (ready: boolean) => void;
 }) {
   const reduceMotion = useReducedMotion();
+  const season = useSeasonPreference();
 
   useEffect(() => {
     setSceneTimeOverride(timeOverrideHour);
   }, [timeOverrideHour]);
 
   useEffect(() => {
+    setSceneSeason(season);
+  }, [season]);
+
+  // Some previews belong to a season (snow to winter, hail to summer, fog to
+  // any but summer): a remembered one out of its season becomes the weather
+  // outside (or clear).
+  const sky = useSky();
+  const latitude = sky.place?.latitude ?? 40;
+  const placeSettled = season !== null || sky.status === "ready" || sky.status === "unavailable";
+  useEffect(() => {
+    // Today's season depends on the hemisphere: wait for the place.
+    if (!placeSettled || sky.choice === "live") return;
+    const shown = sceneSeasonName(season, latitude, new Date());
+    if (!conditionAllowed(sky.choice, shown)) chooseWeather(fallbackCondition(conditionOf(sky.live ?? CLEAR), shown));
+  }, [placeSettled, sky.choice, sky.live, season, latitude]);
+
+  useEffect(() => {
     motionPrefs.reduced = Boolean(reduceMotion);
   }, [reduceMotion]);
+
+  // The visitor's real sun, moon and weather (from our own route; no prompt).
+  useEffect(() => {
+    startSky();
+  }, []);
 
   return (
     <Canvas

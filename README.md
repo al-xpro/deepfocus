@@ -26,25 +26,52 @@ whose sky, light and water follow the visitor's clock.
 - A real-time 3D ocean: three.js water with reflections, a physically based sky, and an
   environment map that follows it
 - Time of day from the visitor's clock: day, twilight and night blend the sky, light,
-  water and exposure, and a time panel with a 24-hour scrubber sets any hour
+  water and exposure, and a time panel sets any hour on a 12-hour clock, its scrubber
+  colored by the day's own light (long blue nights in winter), sunrise and sunset marked
 - Glass controls in sync with the scene: white by day, black at dawn, dusk and night,
   tinted by the scene's light
 - A night sky drawn from canvas textures, with no image downloads: about 3,700 stars,
   constellation lines, shooting stars, a moon and a sun glow
 - A living sea: a pod of dolphins that cruise, breathe at the surface and leap together on
   real ballistic arcs (porpoising, the occasional breach), with spray, foam and ripples
-  in the water itself; seagulls by day, a flock passing high or a few landing on the water
-  to feed or on the rocks; palms on a small island moving in the wind; and a distant active volcano with a plume of steam
+  in the water itself; seagulls by day in calm weather, a flock passing high or a few
+  landing on the water to feed or on the rocks (they and the dolphins leave when the sky
+  turns or the sun sets); palms on a small island moving in the wind; and a distant active volcano with a plume of steam
   and a dim crater glow at night
-- Focus mode (`F`): the page steps aside for the scene, with 15, 30 or 60-minute focus
-  sessions shown as a progress bar; they survive a reload and end with a soft bell
+- Focus mode (`F`): the page steps aside for the scene, with 5, 15, 30 or 60-minute focus
+  sessions shown as a progress bar; they survive a reload, and a zen bell rings as each
+  starts and ends
 - The view turns slowly and endlessly; drag to look around
 - A 404 page on the open sea at night, and an `llms.txt` for agents
-- An ocean ambience (a CC0 field recording, self-hosted) that loads only when the
-  visitor turns it on
+- At night the islands and rocks keep a dark version of their own color, never black
+- The visitor's real sky: the sun, the moon and its phase, and the weather where they
+  are (clouds, overcast, fog, rain, storms with lightning, snow, hail), from the
+  approximate place of their connection, with no prompt, or a precise position if they
+  share it; sunrise, noon and sunset presets for their place, and any condition to
+  preview; stars hide behind the clouds
+- Seasons for that place, each with its own: a few blossoms floating in spring; seaweed
+  and lines of foam in summer, the far landscape shimmering in the heat by day and the
+  water glowing blue with bioluminescence by night; leaves drifting down in fall; a frozen
+  bay, a few clear floes and the aurora on clear nights in winter; a cooler light and a steel-grey sea in a
+  cold winter, a turquoise sea where the water is warm; any season to preview, with snow
+  in winter only, hail in summer only and no fog in summer
+- A rainbow when the rain clears under a low sun
+- A field guide (`/guide`): the setting (a plan of the bay), life on the water (the
+  dolphins and the gulls, drawn), the sky (a table of the weathers by season, the
+  constellations all the way round over the landmarks) and the seasons (heat shimmer
+  drawn), with captioned pictures taken in the scene, and the same guide as Markdown for
+  agents (`/guide/llms.txt`)
+- One haze for the whole scene, in the color of the sky's own horizon: islands fade into
+  the sky behind them at every hour, and in fog the sea's horizon disappears
+- "Save this sky": the scene as it is, without the interface and with a small mark, as a
+  wallpaper for the screen, a phone, a desktop or 4K
+- An album, "Oceanic Stillness": thirteen calm pieces of about ten minutes each, made
+  with Eleven Music, streamed only when the visitor picks one, and downloaded once: a
+  service worker keeps each track for later plays and visits
 - A waitlist that says it's a concept: the address dissolves into particles and nothing
   is sent
-- No third-party requests: fonts, sound and the Draco decoder are self-hosted
+- No third-party requests from the page: fonts are self-hosted, the music streams
+  from our own storage only on request, and the weather comes through our own route; the place is approximate and never stored
 
 ## Tech stack
 
@@ -59,21 +86,36 @@ whose sky, light and water follow the visitor's clock.
 ## Architecture
 
 ```text
-app/                    layout, metadata, the one page
-components/             the page, dock, glass panels, focus mode, sound, credits
+app/                    layout, metadata, the page
+app/guide/              the field guide, and the same guide as Markdown (llms.txt/)
+app/api/sky/            the visitor's place and weather: validated, cached, rate-limited
+components/             the page, dock, glass panels, focus mode, the album, credits
+  skyStore.ts           the live sky: place, weather, a condition chosen to preview
 components/scene/       the 3D scene
   OceanScene.tsx        sky, environment map, stars, constellations, comets, moon, sun
+  atmosphere.ts         the haze: measured from the sky's horizon, mixed in before tone mapping
   Ocean.tsx             the water
+  waterShader.ts        our changes to the water: light, ripples, rain rings, sea ice, foam,
+                        bioluminescence, heat shimmer, haze
   SceneEncounters.tsx   lights; mounts the landscape, the dolphins, the gulls, the water effects
   sceneConfig.ts        day, twilight and night values for every scene parameter
-  timeUtils.ts          sun position and the per-frame scene snapshot
-  sceneParams.ts        the time override
+  timeUtils.ts          sun and moon (position, phase), sun times, the scene snapshot
+  sceneParams.ts        the time override, the place, the weather target
+  weather.ts            the weather model and its effect on the scene (tested)
+  season.ts             the seasons by date and latitude: light, sea, ice, snow, which
+                        weathers each allows (tested)
+  ice.ts                where the sea freezes in winter
+  skyLights.ts          when the rainbow, the aurora, the heat shimmer and the bioluminescence
+                        show (tested); Rainbow.tsx, Aurora.tsx
   sceneTone.ts          publishes the scene's light to the page (the glass follows it)
   sceneFrame.ts         the scene's state, computed once per frame and read everywhere
   landscape.tsx         where each model sits, the volcano and its plume, the palms
   dolphins/             the dolphins: a pure, tested behavior module and its renderer
   life/Gulls.tsx        seagulls: fly-bys, feeding on the water, perching on the rocks
-  fx/                   water contact: spray, foam, ripples
+  life/lifeZones.ts     where gulls float, for the dolphins to keep away
+  skyClouds.ts          the sky's clouds, read by the stars to hide behind them
+  fx/                   water contact (spray, foam, ripples); rain, snow, hail, lightning;
+                        spring's blossoms and fall's leaves
 public/models/          glTF models (see CREDITS.md)
 ```
 

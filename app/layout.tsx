@@ -15,6 +15,8 @@ const title = "DeepFocus — Deep work sets sail";
 const description = "A quiet workspace for deep work. A concept by AlxPro.";
 
 export const metadata: Metadata = {
+  // Shared pictures (the field guide's Open Graph image) resolve against the live site.
+  metadataBase: new URL("https://deepfocus.alxpro.com"),
   title,
   description,
   openGraph: {

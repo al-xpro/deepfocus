@@ -180,4 +180,26 @@ describe("pod leaps", () => {
     );
     expect(together.length).toBeGreaterThan(3);
   });
+
+  it("stays out of sight when the world isn't calm: no leaps, no breaths at the surface", () => {
+    const world = makeWorld({ calm: false });
+    let highest = -Infinity;
+    const { counts } = simulate(300, world, 5, (pod) => {
+      if (world.time < 6) return; // time to sink from wherever it was
+      for (const d of pod) highest = Math.max(highest, d.y);
+    });
+    expect(counts.exit).toBe(0);
+    expect(counts.breath).toBe(0);
+    expect(highest).toBeLessThan(-2.5);
+  });
+
+  it("keeps clear of a spot to avoid (gulls on the water)", () => {
+    const spot = { x: 0, z: -500, radius: 30 };
+    const world = makeWorld({ obstacles: [spot], minRadius: 150, maxRadius: 800, view: { bearing: 0, x: 0, z: 0 } });
+    let closest = Infinity;
+    simulate(400, world, 9, (pod) => {
+      for (const d of pod) closest = Math.min(closest, Math.hypot(d.x - spot.x, d.z - spot.z));
+    });
+    expect(closest).toBeGreaterThan(spot.radius + 20);
+  });
 });

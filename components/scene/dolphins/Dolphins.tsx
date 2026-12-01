@@ -7,12 +7,17 @@ import * as THREE from "three";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { createPod, stepPod, type Dolphin, type DolphinEvents, type World } from "./brain";
 import { waterFx } from "../fx/waterPools";
-import { daylightOf, getFrameSnapshot, view } from "../sceneFrame";
+import { daylightOf, frozen, getFrameSnapshot, lifeWelcome, view } from "../sceneFrame";
+import { ICE_OBSTACLES } from "../ice";
 import { motionPrefs } from "../motionPrefs";
 import { createSeededRandom, randomSeed } from "../random";
 import { OBSTACLES } from "../landscape";
+import { gullsOnWater } from "../life/lifeZones";
+import type { Obstacle } from "./brain";
 
 const URL = "/models/dolphin.glb";
+/** While the sea is frozen, the pod keeps to open water. */
+const OBSTACLES_IN_ICE = [...OBSTACLES, ...ICE_OBSTACLES];
 const COUNT = 3;
 const SCALE = 10;
 /**
@@ -25,13 +30,17 @@ function yawFor(heading: number) {
   return Math.PI - heading;
 }
 
-/** Which dolphins are shown: only between sunrise and sunset (a leap under way finishes). */
+/**
+ * Which dolphins are shown: only between sunrise and sunset, in calm weather
+ * (a leap under way finishes, and one at the surface sinks out of sight first).
+ */
 const shown: boolean[] = [];
+/** This frame's obstacles: the rocks (and the ice), and wherever gulls are on the water. Refilled, never reallocated. */
+const obstacles: Obstacle[] = [];
 
 const events: DolphinEvents = {
   exit: (d) => shown[d.id] && waterFx.splash(d.x, d.z, d.kind === "breach" ? 1.5 : d.kind === "porpoise" ? 0.7 : 1, d.heading),
   entry: (d) => shown[d.id] && waterFx.splash(d.x, d.z, d.kind === "breach" ? 2 : d.kind === "porpoise" ? 0.8 : 1.2, d.heading),
-  breath: (d) => shown[d.id] && waterFx.breath(d.x, d.y, d.z),
   wake: (d) => shown[d.id] && waterFx.wake(d.x - Math.sin(d.heading) * 8, d.z + Math.cos(d.heading) * 8),
 };
 
@@ -97,6 +106,12 @@ export default function Dolphins() {
     w.time += dt;
     w.daylight = daylightOf(snapshot);
     w.reducedMotion = motionPrefs.reduced;
+    const welcome = lifeWelcome(snapshot);
+    w.calm = welcome;
+    obstacles.length = 0;
+    for (const o of frozen.ice > 0.2 ? OBSTACLES_IN_ICE : OBSTACLES) obstacles.push(o);
+    for (const o of gullsOnWater) obstacles.push(o);
+    w.obstacles = obstacles;
     if (w.view) {
       w.view.bearing = view.bearing;
       w.view.x = state.camera.position.x;
@@ -107,7 +122,7 @@ export default function Dolphins() {
     dolphins.forEach((d, i) => {
       const group = groups.current[i];
       if (!group) return;
-      if (d.phase !== "airborne") shown[d.id] = snapshot.sunElev > 0.5;
+      if (d.phase !== "airborne" && (welcome || d.y < -2.5)) shown[d.id] = welcome;
       group.visible = shown[d.id] ?? false;
       group.position.set(d.x, d.y, d.z);
       group.rotation.set(-d.pitch, yawFor(d.heading), d.bank);

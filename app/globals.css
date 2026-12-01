@@ -186,20 +186,87 @@
 
 /* ── Panels (Radix): a popover on desktop, a sheet on phones ──────────────── */
 
-@keyframes popIn { from { opacity: 0; transform: translateY(-6px) scale(0.98) } to { opacity: 1; transform: none } }
-@keyframes popOut { from { opacity: 1 } to { opacity: 0; transform: translateY(-4px) scale(0.98) } }
+@keyframes popIn { from { transform: translateY(-6px) scale(0.98) } to { transform: none } }
+@keyframes popOut { to { transform: translateY(-4px) scale(0.98) } }
+@keyframes popFadeIn { from { opacity: 0 } }
+@keyframes popFadeOut { to { opacity: 0 } }
 @keyframes sheetIn { from { transform: translateY(100%) } to { transform: none } }
 @keyframes sheetOut { from { opacity: 1 } to { opacity: 0; transform: translateY(24px) } }
 @keyframes overlayIn { from { opacity: 0 } to { opacity: 1 } }
 @keyframes overlayOut { from { opacity: 1 } to { opacity: 0 } }
 
 @layer components {
+  /* The panel moves as one; its glass layers fade each on its own (a parent
+     fading through opacity would stop their blur reaching the scene). */
   .popover[data-state="open"] { animation: popIn 220ms var(--ease-glass); transform-origin: var(--radix-popover-content-transform-origin); }
   .popover[data-state="closed"] { animation: popOut 160ms var(--ease-glass); }
+  .popover[data-state="open"] .pop-fade { animation: popFadeIn 220ms var(--ease-glass); }
+  .popover[data-state="closed"] .pop-fade { animation: popFadeOut 160ms var(--ease-glass) forwards; }
   .sheet[data-state="open"] { animation: sheetIn 420ms cubic-bezier(0.22, 1, 0.36, 1); }
   .sheet[data-state="closed"] { animation: sheetOut 200ms var(--ease-glass); }
   .sheet-overlay[data-state="open"] { animation: overlayIn 300ms var(--ease-glass); }
   .sheet-overlay[data-state="closed"] { animation: overlayOut 200ms var(--ease-glass); }
+}
+
+/* The panel's surface and its caret (GlassPanel). Unlayered, to override the
+   glass utility. The caret is drawn pointing down (Radix turns it for a panel
+   below its trigger): a band 2px into the panel, where the surface's rim opens,
+   then the triangle, its two edges in the rim's light. */
+.panel-surface {
+  --caret-y: 0;
+  --surface-shadow: inset 0 1px 0 0 var(--glass-rim), inset 0 -1px 0 0 var(--glass-rim-low);
+  -webkit-mask:
+    linear-gradient(#000 0 0) var(--caret-x, -40px) var(--caret-y) / 20px 2px no-repeat,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) var(--caret-x, -40px) var(--caret-y) / 20px 2px no-repeat exclude,
+    linear-gradient(#000 0 0);
+}
+/* The surface's drop shadow, on the panel: a mask would cut it off. */
+.popover:has(> .panel-surface) {
+  box-shadow: 0 10px 30px -16px rgb(0 0 0 / 0.3);
+}
+.panel-caret {
+  position: relative;
+  display: block;
+  height: 10px;
+}
+.panel-caret > span,
+.panel-caret > svg {
+  position: absolute;
+  inset: -2px 0 0;
+  width: 100%;
+  height: 12px;
+}
+.panel-caret > span {
+  clip-path: polygon(0 0, 100% 0, 100% 2px, 50% 100%, 0 2px);
+  /* The top of the panel: its base, and the light the glass catches up there. */
+  background:
+    linear-gradient(rgb(255 255 255 / 0.06), rgb(255 255 255 / 0.06)),
+    color-mix(in oklab, var(--glass-base), var(--scene-tint) var(--glass-tint-amount));
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
+}
+.panel-caret > svg {
+  overflow: visible;
+  fill: none;
+  stroke: var(--glass-rim);
+  stroke-width: 1px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+/* A panel above its trigger: the caret at its foot, in the lower rim's light. */
+.popover[data-side="top"] .panel-surface { --caret-y: 100%; }
+.popover[data-side="top"] .panel-caret > span {
+  background: color-mix(in oklab, var(--glass-base), var(--scene-tint) var(--glass-tint-amount));
+}
+.popover[data-side="top"] .panel-caret > svg { stroke: var(--glass-rim-low); }
+@media (prefers-reduced-transparency: reduce) {
+  .panel-caret > span {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 /* ── Focus ───────────────────────────────────────────────────────────────────
@@ -294,7 +361,50 @@ body {
   min-height: 100vh;
   background-color: var(--color-ink);
   color: var(--color-text);
-  overflow-x: hidden;
+  /* Clip, not hidden: hidden on both made the body a scroll container that never
+     scrolls, and nothing on the page could stick (the field guide's contents). */
+  overflow-x: clip;
+}
+
+/* ── Scrolling inside a panel: a thin scrollbar in the glass's own ink ────── */
+
+.panel-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--glass-fg) 28%, transparent) transparent;
+}
+
+/* A divider line that fades out at both ends (the field guide): drawn as a
+   background, so it works on any element, a table row or a sticky bar included.
+   `rule-strong` for the lines under titles. */
+@utility rule-t {
+  background-image: linear-gradient(90deg, transparent, var(--rule, rgb(255 255 255 / 0.14)) 18%, var(--rule, rgb(255 255 255 / 0.14)) 82%, transparent);
+  background-repeat: no-repeat;
+  background-size: 100% 1px;
+  background-position: top;
+}
+@utility rule-b {
+  background-image: linear-gradient(90deg, transparent, var(--rule, rgb(255 255 255 / 0.14)) 18%, var(--rule, rgb(255 255 255 / 0.14)) 82%, transparent);
+  background-repeat: no-repeat;
+  background-size: 100% 1px;
+  background-position: bottom;
+}
+@utility rule-strong {
+  --rule: rgb(255 255 255 / 0.3);
+}
+
+/* A row or column that scrolls without a scrollbar: its fades say there's more. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* The field guide's links to its chapters glide there, unless motion is reduced. */
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.field-guide) {
+    scroll-behavior: smooth;
+  }
 }
 
 /* ── The time scrubber: a 24-hour track colored like the sky ──────────────── */
@@ -341,8 +451,62 @@ body {
 .time-range:focus-visible::-moz-range-thumb {
   box-shadow: 0 0 0 2px var(--color-accent);
 }
+
+/* ── The album's progress line: played in the text color, the rest a faint well ── */
+
+.album-progress {
+  appearance: none;
+  height: 20px;
+  background: transparent;
+  --album-track: linear-gradient(
+    to right,
+    currentColor var(--progress, 0%),
+    color-mix(in srgb, currentColor 22%, transparent) var(--progress, 0%)
+  );
+}
+.album-progress::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 9999px;
+  background: var(--album-track);
+}
+.album-progress::-moz-range-track {
+  height: 3px;
+  border-radius: 9999px;
+  background: var(--album-track);
+}
+.album-progress::-webkit-slider-thumb {
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  margin-top: -4px;
+  border-radius: 9999px;
+  background: currentColor;
+}
+.album-progress::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border: 0;
+  border-radius: 9999px;
+  background: currentColor;
+}
+.album-progress:disabled::-webkit-slider-thumb {
+  opacity: 0;
+}
+.album-progress:disabled::-moz-range-thumb {
+  opacity: 0;
+}
+.album-progress:focus-visible {
+  outline: none;
+}
+.album-progress:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 2px var(--color-accent);
+}
+.album-progress:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 2px var(--color-accent);
+}
 :root {
-  /* Night, dawn at 05:00, day, dusk at 18:00, night: the scene's own hours. */
+  /* Until the panel knows the day: the reference sky (dawn at 05:00, dusk at 18:00).
+     The time panel sets the real one from the place and the date (timeTrack.ts). */
   --time-track: linear-gradient(
     90deg,
     #1c2a4d 0%,

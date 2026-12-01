@@ -10,7 +10,8 @@
 // (y = v₀t − ½gt², v₀ = √(2gh) for an apex height h), meets the water again and
 // dives back to cruising depth. Porpoising strings short leaps together; a
 // breach is a rare high one. Activity follows the sun: they swim all night but
-// rarely leap, and never leap under reduced motion.
+// rarely leap, and never leap under reduced motion. When the world isn't calm
+// (bad weather, night), they stay down: no leaps and no breaths at the surface.
 
 export type Phase = "cruise" | "burst" | "airborne" | "dive";
 export type LeapKind = "leap" | "porpoise" | "breach";
@@ -56,6 +57,8 @@ export interface World {
   /** 0 at night to 1 by day. */
   daylight: number;
   reducedMotion: boolean;
+  /** False in bad weather or at night: the pod keeps out of sight, deep (default true). */
+  calm?: boolean;
   obstacles: Obstacle[];
   minRadius: number;
   maxRadius: number;
@@ -319,8 +322,9 @@ function cruise(d: Dolphin, pod: Dolphin[], world: World, dt: number, random: ()
   d.speed += (wantSpeed - d.speed) * Math.min(1, dt * 1.6);
   moveAlongHeading(d, dt, world.obstacles);
 
-  // Depth: a slow swell around cruising depth, up to the surface to breathe.
-  const breathing = world.time >= d.breathAt;
+  // Depth: a slow swell around cruising depth, up to the surface to breathe (unless out of sight).
+  const away = world.calm === false;
+  const breathing = !away && world.time >= d.breathAt;
   const wantY = breathing ? -0.6 : d.cruiseDepth + Math.sin(world.time * 0.7 + d.id) * 0.8;
   const previousY = d.y;
   d.y += (wantY - d.y) * Math.min(1, dt * (breathing ? 1.6 : 0.8));
@@ -331,7 +335,7 @@ function cruise(d: Dolphin, pod: Dolphin[], world: World, dt: number, random: ()
   }
 
   if (world.time >= d.nextActionAt) {
-    if (!canLeap(d, world)) {
+    if (away || !canLeap(d, world)) {
       d.nextActionAt = world.time + 3;
       return;
     }

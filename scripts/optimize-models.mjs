@@ -23,9 +23,12 @@ const BUDGETS = {
   // ("permissive"), weighing how far UVs and normals move, so it still reads as
   // a wooded island, with no holes. No emissive glow (it lit up at night).
   "promontory.glb": { triangles: 70_000, texture: 1024, permissive: true, noEmissive: true, doubleSided: true },
-  // The reef is low and far: its texture is baked into vertex colors (no seams,
-  // a clean simplification, no texture to download).
-  "rock_reef.glb": { triangles: 20_000, texture: 0, bake: true },
+  // The beach (DEEP C's "Beach 003", Sketchfab Standard): a photogrammetry scan,
+  // low and 900 units out. It keeps its texture (simplified across the seams like
+  // the promontory); its material is made lit (the scan ships unlit, with its
+  // light baked in, so it would ignore the sun and glow at night); recentered on
+  // its footprint, its lowest point at the origin.
+  "beach.glb": { triangles: 20_000, texture: 1024, permissive: true, lit: true, recenter: true, base: true, doubleSided: true },
   // No emissive glow: lit over its red streaks, the whole cone took a red cast
   // at night (the scene draws a small crater glow instead). Recentered, since
   // its summit sat far from its origin.
@@ -310,7 +313,14 @@ for (const [file, budget] of Object.entries(BUDGETS)) {
 
   if (budget.recenter) {
     const { min, max } = getBounds(document.getRoot().listScenes()[0]);
-    await document.transform(center({ pivot: [(min[0] + max[0]) / 2, 0, (min[2] + max[2]) / 2] }));
+    await document.transform(center({ pivot: [(min[0] + max[0]) / 2, budget.base ? min[1] : 0, (min[2] + max[2]) / 2] }));
+  }
+
+  if (budget.lit) {
+    for (const extension of document.getRoot().listExtensionsUsed()) {
+      if (extension.extensionName === "KHR_materials_unlit") extension.dispose();
+    }
+    for (const material of document.getRoot().listMaterials()) material.setRoughnessFactor(1).setMetallicFactor(0);
   }
 
 

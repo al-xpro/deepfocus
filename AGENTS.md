@@ -24,20 +24,44 @@ Run typecheck, lint and build before every commit. CI runs the same three.
 ## Where things live
 
 ```text
-app/                    layout, metadata, the one page
-components/             interface: page, panels, sound, loader
+app/                    layout, metadata, the page
+app/guide/              the field guide: its content in guide.ts (also served as Markdown by
+                        llms.txt/route.ts), the plan of the bay, the dolphins, the gulls, the
+                        night sky and the heat shimmer drawn (the weather table from the
+                        scene's own rules); pictures (photos/) taken in photo mode (?camera=,
+                        ?drift=); the Open Graph image is the hero (opengraph-image.jpg)
+app/api/sky/            the visitor's place and weather (validated, cached, rate-limited)
+public/sw.js            the service worker that keeps each album track after its one download
+components/             interface: page, panels, the album (album.ts), the focus bell (bell.ts),
+                        loader; timeTrack.ts colors the time scrubber by the day's light
+  skyStore.ts           the live sky: place, weather, the condition chosen to preview
 components/scene/       the 3D scene (React Three Fiber)
-  OceanScene.tsx        sky, environment map, haze, stars, moon, sun, camera
+  OceanScene.tsx        sky, environment map, stars, moon, sun, camera
+  constellations.ts     the constellations the night sky draws (the field guide draws them too)
+  skyClouds.ts          the sky's clouds for the stars: they hide behind them
+  skyLights.ts          when the rainbow, the aurora, the heat shimmer and the bioluminescence
+                        show (tested): Rainbow.tsx, Aurora.tsx, the rest in waterShader.ts
+  atmosphere.ts         the haze: the sky's measured horizon, mixed in before tone mapping (tested)
   Ocean.tsx             the water
+  waterShader.ts        our changes to three's water: light, ripples, rain rings, sea ice, foam,
+                        bioluminescence, heat shimmer, haze
   SceneEncounters.tsx   lights; mounts the landscape, the dolphins, the gulls, the water effects
-  landscape.tsx         placed models: promontory, reef and its palms, rocks, the volcano
+  landscape.tsx         placed models: promontory, beach and its palms, rocks, the volcano; their
+                        haze, their ceiling against the sky, and their night look
   dolphins/             the pod: brain.ts (pure behavior, tested) and Dolphins.tsx
   life/Gulls.tsx        seagulls: fly-bys, feeding on the water, perching on the rocks
-  fx/                   water contact: spray, foam, ripples (pools and their renderer)
+  life/lifeZones.ts     where gulls float, for the dolphins to keep away
+  fx/                   water contact (spray, foam, ripples); rain, snow, hail, lightning;
+                        what drifts on the water each season: blossoms, seaweed, leaves,
+                        floes (SeasonDrift.tsx, seasonShapes.ts)
   sceneFrame.ts         the snapshot for this frame, where the view looks, the haze color
   sceneConfig.ts        day, twilight and night values for every scene parameter
   timeUtils.ts          sun position and the scene snapshot for a moment
-  sceneParams.ts        the time override (and, later, place and weather)
+  sceneParams.ts        the time override, the place, the weather the scene fades toward
+  weather.ts            the weather model: observations and presets to intensities (tested)
+  season.ts             the seasons; which weathers each allows; ice and snow (tested)
+  ice.ts                winter: the frozen bay's place
+components/wallpaper.ts "Save this sky": captures a frame (scene/WallpaperCapture.tsx)
 public/models/          glTF models (third-party, see CREDITS.md)
 ```
 
@@ -54,13 +78,15 @@ public/models/          glTF models (third-party, see CREDITS.md)
 - **Models:** give every model a budget in `scripts/optimize-models.mjs` and run it
   (simplify, meshopt, WebP) before adding the model; state its triangle count and size in
   the pull request. Distant objects need a few percent of a source model's triangles.
-  The scene is about 2.8 MB of models (brotli) and 146K triangles in the files; most of
+  The scene is about 3.0 MB of models (brotli) and 150K triangles in the files; most of
   it is the promontory, which keeps its texture. Anything new has to justify its weight.
 - **The frame loop:** no allocations inside `useFrame` (reuse vectors, colors and
   arrays), and no React state updates per frame. Read the scene snapshot; don't recompute
   it per component.
 - **No third-party requests before the visitor acts:** no trackers, no embeds, no CDN
-  scripts on load. Self-host fonts, decoders and media.
+  scripts on load. Self-host fonts, decoders and media. The page talks only to our own
+  `/api/sky`; the server asks the weather service. The visitor's place is approximate,
+  used only for their sky, and never stored.
 - **Accessibility:** one focus style on `:focus-visible`; every control has a name that
   says what it does; panels close on Escape and return focus; respect
   `prefers-reduced-motion`; text contrast AA in day and night states.

@@ -11,361 +11,20 @@ import Ocean from "./Ocean";
 import SceneEncounters from "./SceneEncounters";
 import { type SceneSnapshot, vecFromSpherical } from "./timeUtils";
 import { publishSceneTone } from "./sceneTone";
-import { daylightOf, getFrameSnapshot, hazeColor, updateFrameSnapshot, view } from "./sceneFrame";
+import { daylightOf, getFrameSnapshot, getWeather, hazeColor, lightning, summerLights, updateFrameSnapshot, view } from "./sceneFrame";
+import { motionPrefs } from "./motionPrefs";
+import { atmosphere, Haze, hazeFor, HAZE_RING_GLSL, HorizonProbe, installHaze, skyBehind, type HazeParams } from "./atmosphere";
+import WallpaperCapture from "./WallpaperCapture";
+import { addCloudMask, CLOUD_COVER_GLSL, skyClouds } from "./skyClouds";
+import { CONSTELLATION_SETS } from "./constellations";
+import Rainbow from "./Rainbow";
+import Aurora from "./Aurora";
+import HeatShimmer from "./HeatShimmer";
+
+// Fog is mixed in before tone mapping (atmosphere.ts): set up before any shader compiles.
+installHaze();
 
 const SKY_OBJECT_LAYER = 1;
-
-const CONSTELLATION_SETS = [
-  {
-    stars: [
-      { elevation: 7, azimuth: 357.8 },
-      { elevation: 7.6, azimuth: 353.8 },
-      { elevation: 8.8, azimuth: 353.3 },
-      { elevation: 10.3, azimuth: 352.9 },
-      { elevation: 13.2, azimuth: 357.3 },
-      { elevation: 13.3, azimuth: 361.3 },
-      { elevation: 15.4, azimuth: 364 },
-    ],
-    segments: [
-      [0, 1],
-      [1, 2],
-      [2, 3],
-      [3, 4],
-      [4, 5],
-      [5, 6],
-    ],
-  },
-  {
-    stars: [
-      { elevation: 8.3, azimuth: 332.3 },
-      { elevation: 9.2, azimuth: 331.5 },
-      { elevation: 14, azimuth: 331 },
-      { elevation: 18.8, azimuth: 332 },
-      { elevation: 18.4, azimuth: 334.7 },
-      { elevation: 18, azimuth: 336.4 },
-      { elevation: 17.3, azimuth: 337.8 },
-      { elevation: 19.3, azimuth: 339.3 },
-      { elevation: 20.2, azimuth: 330.3 },
-      { elevation: 18, azimuth: 328 },
-      { elevation: 14.1, azimuth: 327.4 },
-      { elevation: 19.5, azimuth: 325 },
-      { elevation: 21.7, azimuth: 330.2 },
-      { elevation: 24.7, azimuth: 329.3 },
-    ],
-    segments: [
-      [0, 1],
-      [0, 2],
-      [2, 3],
-      [3, 4],
-      [4, 5],
-      [5, 6],
-      [6, 7],
-      [3, 8],
-      [8, 9],
-      [9, 10],
-      [8, 11],
-      [8, 12],
-      [12, 13],
-    ],
-  },
-
-  // Ursa Minor
-  {
-    stars: [
-      { elevation: 16.2, azimuth: 18.5 },
-      { elevation: 18.9, azimuth: 16 },
-      { elevation: 21.9, azimuth: 16.2 },
-      { elevation: 24.5, azimuth: 18.9 },
-      { elevation: 26.8, azimuth: 22.4 },
-    ],
-    segments: [
-      [0, 1],
-      [1, 2],
-      [2, 3],
-      [3, 4],
-    ],
-  },
-
-  // Ursa Minor
-  {
-    stars: [
-      { elevation: 16.6, azimuth: 18.4 },
-      { elevation: 21.6, azimuth: 20.6 },
-      { elevation: 22.3, azimuth: 16.2 },
-    ],
-    segments: [
-      [0, 1],
-      [1, 2],
-    ],
-  },
-  {
-    stars: [
-      { elevation: 15.3, azimuth: 241 },
-      { elevation: 12.3, azimuth: 238.8 },
-      { elevation: 15, azimuth: 237.7 },
-      { elevation: 14.2, azimuth: 233.5 },
-      { elevation: 14.3, azimuth: 233.1 },
-      { elevation: 18.9, azimuth: 232.5 },
-      { elevation: 19.9, azimuth: 226.5 },
-      { elevation: 23.5, azimuth: 224.8 },
-    ],
-    segments: [
-      [0, 1],
-      [1, 2],
-      [2, 3],
-      [3, 4],
-      [4, 5],
-      [5, 6],
-      [6, 7],
-    ],
-  },
-  {
-    stars: [
-      { elevation: 13.2, azimuth: 163.8 },
-      { elevation: 13.5, azimuth: 166.8 },
-      { elevation: 14, azimuth: 173.8 },
-      { elevation: 12.7, azimuth: 173.5 },
-      { elevation: 10.8, azimuth: 173.2 },
-      { elevation: 8.7, azimuth: 175.3 },
-      { elevation: 13.6, azimuth: 174.9 },
-      { elevation: 14.4, azimuth: 179 },
-      { elevation: 13.8, azimuth: 184.6 },
-      { elevation: 15.4, azimuth: 172.9 },
-      { elevation: 16.8, azimuth: 175 },
-      { elevation: 18.8, azimuth: 176.4 },
-      { elevation: 20, azimuth: 178 },
-      { elevation: 21, azimuth: 177.8 },
-    ],
-    segments: [
-      [0, 1],
-      [1, 2],
-      [2, 3],
-      [3, 4],
-      [4, 5],
-      [2, 6],
-      [6, 7],
-      [7, 8],
-      [2, 9],
-      [9, 10],
-      [10, 11],
-      [11, 12],
-      [12, 13],
-    ],
-  },
-  {
-    stars: [
-      { elevation: 12.8, azimuth: 140.7 },
-      { elevation: 17.2, azimuth: 136.2 },
-      { elevation: 18.6, azimuth: 141 },
-      { elevation: 22.7, azimuth: 137.5 },
-      { elevation: 22, azimuth: 134.2 },
-      { elevation: 17.2, azimuth: 136.2 },
-      { elevation: 12.8, azimuth: 140.7 },
-    ],
-    segments: [
-      [0, 1],
-      [1, 2],
-      [2, 3],
-      [3, 4],
-      [4, 5],
-      [2, 6],
-    ],
-  },
-  {
-    stars: [
-      { elevation: 19, azimuth: 158.8 },
-      { elevation: 22, azimuth: 158.5 },
-      { elevation: 23.6, azimuth: 155.3 },
-      { elevation: 20.7, azimuth: 150.8 },
-    ],
-    segments: [[0, 1], [1, 2], [2, 3]],
-  },
-  {
-    stars: [
-      { elevation: 14, azimuth: 83.6 },
-      { elevation: 16.2, azimuth: 86.2 },
-      { elevation: 14.5, azimuth: 90.5 },
-      { elevation: 11.7, azimuth: 87.5 },
-      { elevation: 13.9, azimuth: 83.6 },
-      { elevation: 11.9, azimuth: 90 },
-      { elevation: 11.9, azimuth: 93.8 },
-      { elevation: 12.6, azimuth: 95.2 },
-      { elevation: 13.1, azimuth: 98.8 },
-      { elevation: 14.2, azimuth: 99.4 },
-      { elevation: 16.7, azimuth: 103 },
-      { elevation: 18.5, azimuth: 102.7 },
-    ],
-    segments: [
-      [0, 1],
-      [1, 2],
-      [2, 3],
-      [3, 4],
-      [3, 5],
-      [5, 6],
-      [6, 7],
-      [7, 8],
-      [8, 9],
-      [9, 10],
-      [10, 11],
-    ],
-  },
-
-  // Andromeda pt. 1
-  {
-    stars: [
-      { elevation: 25.8, azimuth: 39.3 },
-      { elevation: 21.1, azimuth: 39.3 },
-      { elevation: 18.6, azimuth: 40.6 },
-      { elevation: 16, azimuth: 44.7 },
-      { elevation: 18.8, azimuth: 47.7 },
-      { elevation: 13.2, azimuth: 40.8 },
-    ],
-    segments: [
-      [0, 1],
-      [1, 2],
-      [2, 3],
-      [3, 4],
-      [3, 5],
-    ],
-  },
-  // Andromeda pt. 2
-  {
-    stars: [
-      { elevation: 17.7, azimuth: 50.1 },
-      { elevation: 14.3, azimuth: 47.3 },
-      { elevation: 10.8, azimuth: 41.7 },
-    ],
-    segments: [
-      [0, 1],
-      [1, 2],
-    ],
-  },
-  {
-    stars: [
-      { elevation: 24.5, azimuth: 62.5 },
-      { elevation: 24.4, azimuth: 64.3 },
-      { elevation: 22.9, azimuth: 63.5 },
-      { elevation: 19.7, azimuth: 59.8 },
-      { elevation: 23.7, azimuth: 60.6 },
-      { elevation: 22.9, azimuth: 63.5 },
-      { elevation: 23.4, azimuth: 56.9 },
-    ],
-    segments: [
-      [0, 1],
-      [1, 2],
-      [2, 3],
-      [0, 4],
-      [4, 5],
-      [4, 6],
-    ],
-  },
-  {
-    stars: [
-      { elevation: 18, azimuth: 111.3 },
-      { elevation: 16.2, azimuth: 116 },
-      { elevation: 14.8, azimuth: 117.2 },
-      { elevation: 13.3, azimuth: 117.7 },
-      { elevation: 11.3, azimuth: 116.4 },
-      { elevation: 10.4, azimuth: 118.4 },
-      { elevation: 5.6, azimuth: 116.5 },
-    ],
-    segments: [
-      [0, 1],
-      [1, 2],
-      [2, 3],
-      [3, 4],
-      [4, 5],
-      [5, 6],
-    ],
-  },
-  {
-    stars: [
-      { elevation: 16.4, azimuth: 204.2 },
-      { elevation: 17.8, azimuth: 210.2 },
-      { elevation: 15.6, azimuth: 199.8 },
-      { elevation: 15.7, azimuth: 196.2 },
-      { elevation: 13.1, azimuth: 207.5 },
-    ],
-    segments: [
-      [0, 1],
-      [0, 2],
-      [2, 3],
-      [0, 4],
-    ],
-  },
-  {
-    stars: [
-      { elevation: 12.7, azimuth: 269.3 },
-      { elevation: 14.4, azimuth: 262.8 },
-      { elevation: 10.3, azimuth: 266 },
-      { elevation: 16.7, azimuth: 259.5 },
-      { elevation: 21.5, azimuth: 265.5 },
-      { elevation: 21.5, azimuth: 255.8 },
-      { elevation: 22.7, azimuth: 253.8 },
-      { elevation: 25.3, azimuth: 257.1 },
-      { elevation: 19.1, azimuth: 252 },
-      { elevation: 25.8, azimuth: 253 },
-    ],
-    segments: [
-      [0, 1],
-      [1, 2],
-      [1, 3],
-      [3, 4],
-      [3, 5],
-      [5, 6],
-      [6, 7],
-      [6, 8],
-      [6, 9],
-    ],
-  },
-  {
-    stars: [
-      { elevation: 5.7, azimuth: 297.4 },
-      { elevation: 9.2, azimuth: 298.4 },
-      { elevation: 5.7, azimuth: 298.3 },
-      { elevation: 12.5, azimuth: 301 },
-      { elevation: 14.2, azimuth: 299.7 },
-      { elevation: 14.5, azimuth: 299.7 },
-      { elevation: 16.2, azimuth: 294.4 },
-      { elevation: 16.4, azimuth: 300.2 },
-      { elevation: 17.4, azimuth: 304.1 },
-      { elevation: 17.8, azimuth: 308.5 },
-      { elevation: 16.4, azimuth: 309.7 },
-      { elevation: 15, azimuth: 306.8 },
-      { elevation: 17.4, azimuth: 304.1 },
-      { elevation: 12.5, azimuth: 301.1 },
-      { elevation: 12.5, azimuth: 301.2 },
-      { elevation: 19.6, azimuth: 307 },
-      { elevation: 23.9, azimuth: 307.5 },
-      { elevation: 25.2, azimuth: 311 },
-      { elevation: 12.6, azimuth: 308.5 },
-      { elevation: 8, azimuth: 308.2 },
-      { elevation: 8, azimuth: 307.2 },
-    ],
-    segments: [
-      [0, 1],
-      [1, 2],
-      [1, 3],
-      [3, 4],
-      [4, 5],
-      [5, 6],
-      [6, 7],
-      [7, 8],
-      [8, 9],
-      [9, 10],
-      [10, 11],
-      [11, 12],
-      [11, 13],
-      [13, 14],
-      [9, 15],
-      [15, 16],
-      [16, 17],
-      [10, 18],
-      [18, 19],
-      [18, 20],
-    ],
-  },
-] as const;
 
 function wrapAzimuth(value: number) {
   return ((value % 360) + 360) % 360;
@@ -484,6 +143,100 @@ function applySkyUniforms(
     uniforms["cloudDensity"].value = scene.cloudDensity;
     uniforms["cloudElevation"].value = scene.cloudElevation;
   }
+  if (uniforms["overcast"] !== undefined) uniforms["overcast"].value = scene.overcast;
+}
+
+/**
+ * The light on clouds at night: skyglow (the clouds stand a little brighter
+ * than the night sky behind them) and the moon when it's up, more near full.
+ * Without it the clouds were as dark as the night sky, and a partly cloudy
+ * night looked clear with stars missing; now they read as clouds drifting
+ * across the stars.
+ */
+const moonOnClouds = { value: 0 };
+
+function updateNightCloud(scene: SceneSnapshot) {
+  moonOnClouds.value = THREE.MathUtils.smoothstep(scene.moonElev, -1, 8) * scene.moonFraction;
+}
+
+function replaceOnce(source: string, search: string, replacement: string) {
+  if (!source.includes(search)) {
+    console.warn(`OceanScene: the sky shader changed, "${search.slice(0, 40)}…" not found`);
+    return source;
+  }
+  return source.replace(search, replacement);
+}
+
+/**
+ * Our changes to three's sky shader (Preetham):
+ *
+ * - Twilight: the model drops the sun's light to nothing 2.3° below the
+ *   horizon, so the scene went black a few minutes after sunset. Below the
+ *   horizon the light now fades out smoothly by about −8°, through civil
+ *   twilight.
+ * - Night: the ambient term took the color of the air's extinction, a dark
+ *   maroon; it's now a dark blue, brighter at dusk and dawn.
+ * - Overcast: past half cover the clouds still leave blue gaps and a clear band
+ *   at the horizon. The whole sky blends toward a grey of its own brightness
+ *   (still brighter toward the sun), a little dimmed, and darker toward the
+ *   horizon, as an overcast sky is.
+ * - Haze: in fog, storms and snow, the lower sky fills with the haze color, so
+ *   the sea's horizon disappears into it (`shared`: the visible sky; the sky the
+ *   environment map is made from keeps its own, unfogged).
+ */
+function patchSky(sky: SkyImpl, shared: boolean) {
+  const material = sky.material as THREE.ShaderMaterial;
+  material.uniforms.overcast = { value: 0 };
+  material.uniforms.uMoonOnClouds = moonOnClouds;
+  material.uniforms.uHazeRing = shared ? atmosphere.uHazeRing : { value: atmosphere.uHazeRing.value.map((c) => c.clone()) };
+  material.uniforms.uSkyFog = shared ? atmosphere.uSkyFog : { value: 0 };
+  material.uniforms.uSkyFogTop = shared ? atmosphere.uSkyFogTop : { value: 0.05 };
+  material.vertexShader = replaceOnce(
+    material.vertexShader,
+    "return EE * max( 0.0, 1.0 - pow( e, -( ( cutoffAngle - acos( zenithAngleCos ) ) / steepness ) ) );",
+    `float zenithAngle = acos( zenithAngleCos );
+      float day = EE * max( 0.0, 1.0 - pow( e, -( ( cutoffAngle - zenithAngle ) / steepness ) ) );
+      float atHorizon = EE * ( 1.0 - pow( e, -( ( cutoffAngle - 1.5707963 ) / steepness ) ) );
+      float below = 1.0 - smoothstep( 0.0, 0.14, zenithAngle - 1.5707963 );
+      return max( day, atHorizon * below * below );`
+  );
+  let fragment = material.fragmentShader;
+  fragment = replaceOnce(
+    fragment,
+    "uniform float cloudCoverage;",
+    `uniform float cloudCoverage;\nuniform float overcast;\nuniform float uSkyFog;\nuniform float uSkyFogTop;\nuniform float uMoonOnClouds;\n${HAZE_RING_GLSL}`
+  );
+  fragment = replaceOnce(
+    fragment,
+    "cloudColor *= max( dayFactor, 0.03 );",
+    `cloudColor *= max( dayFactor, 0.03 );
+      // At night: skyglow and moonlight on the clouds, so they show against the stars.
+      // Only once the sun is below the horizon: at sunset the clouds have their own light.
+      float cloudNight = 1.0 - smoothstep( -0.12, -0.02, vSunDirection.y );
+      cloudColor += ( texColor * 1.8 + vec3( 0.024, 0.028, 0.036 ) ) * ( 1.0 + 2.0 * uMoonOnClouds ) * cloudNight * shade;`
+  );
+  fragment = replaceOnce(
+    fragment,
+    "vec3 L0 = vec3( 0.1 ) * Fex;",
+    `vec3 L0 = vec3( 0.1 ) * mix( Fex, vec3( 0.3, 0.45, 0.95 ), 0.8 );
+      // Dusk and dawn: the sky away from the sun keeps a deep blue glow while the
+      // sun is just below the horizon (toward the sun it would turn the glow green).
+      float duskGlow = smoothstep( -0.19, -0.03, vSunDirection.y ) * ( 1.0 - smoothstep( -0.01, 0.06, vSunDirection.y ) );
+      L0 *= 1.0 + 22.0 * duskGlow * smoothstep( 0.3, -0.5, cosTheta );`
+  );
+  fragment = replaceOnce(
+    fragment,
+    "gl_FragColor = vec4( texColor, 1.0 );",
+    `float skyLuminance = dot( texColor, vec3( 0.2126, 0.7152, 0.0722 ) );
+      // An overcast sky is darkest at the horizon (about a third of its zenith), not brightest as in clear air.
+      float deckGradient = mix( 0.5, 1.0, smoothstep( 0.0, 0.45, direction.y ) );
+      texColor = mix( texColor, vec3( skyLuminance ) * vec3( 0.95, 0.97, 1.0 ) * 0.82 * deckGradient, overcast );
+      float hazeBand = uSkyFog * ( 1.0 - smoothstep( 0.0, max( uSkyFogTop, 0.001 ), direction.y ) );
+      if ( hazeBand > 0.0 ) texColor = mix( texColor, hazeToward( direction ), hazeBand );
+      gl_FragColor = vec4( texColor, 1.0 );`
+  );
+  material.fragmentShader = fragment;
+  material.needsUpdate = true;
 }
 
 function roundToStep(value: number, step: number) {
@@ -498,8 +251,10 @@ function buildEnvironmentKey(scene: SceneSnapshot) {
     roundToStep(scene.turbidity, 0.05).toFixed(2),
     roundToStep(scene.mieCoefficient, 0.0001).toFixed(4),
     roundToStep(scene.mieG, 0.01).toFixed(2),
-    roundToStep(scene.cloudCoverage, 0.01).toFixed(2),
-    roundToStep(scene.cloudDensity, 0.01).toFixed(2),
+    // Coarse steps: a weather fade shouldn't rebuild the environment every frame.
+    roundToStep(scene.cloudCoverage, 0.05).toFixed(2),
+    roundToStep(scene.cloudDensity, 0.05).toFixed(2),
+    roundToStep(scene.overcast, 0.05).toFixed(2),
   ].join("|");
 }
 
@@ -604,32 +359,50 @@ function createStarGlowTexture() {
   return texture;
 }
 
-function createMoonCrescentTexture() {
+/**
+ * The moon's face for a phase, drawn per pixel: a sphere lit from the right
+ * (the sprite is turned so that side faces the sun), its dark side faintly lit
+ * by the Earth, its limb a little darker. Redrawn only when the phase changes.
+ */
+function createMoonPhaseArt() {
   const size = 256;
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
   const context = canvas.getContext("2d");
-
-  if (!context) {
-    return new THREE.Texture();
-  }
-
-  context.clearRect(0, 0, size, size);
-  context.fillStyle = "rgba(238, 236, 221, 0.98)";
-  context.beginPath();
-  context.arc(size * 0.48, size * 0.5, size * 0.23, 0, Math.PI * 2);
-  context.fill();
-
-  context.globalCompositeOperation = "destination-out";
-  context.beginPath();
-  context.arc(size * 0.58, size * 0.46, size * 0.23, 0, Math.PI * 2);
-  context.fill();
-  context.globalCompositeOperation = "source-over";
-
   const texture = new THREE.CanvasTexture(canvas);
-  texture.needsUpdate = true;
-  return texture;
+  let drawn = -1;
+  return {
+    texture,
+    draw(phase: number) {
+      if (!context || Math.abs(phase - drawn) < 0.004) return;
+      drawn = phase;
+      const angle = 2 * Math.PI * Math.min(phase, 1 - phase);
+      const lx = Math.sin(angle);
+      const lz = -Math.cos(angle);
+      const image = context.createImageData(size, size);
+      const radius = size * 0.23;
+      for (let py = 0; py < size; py++) {
+        for (let px = 0; px < size; px++) {
+          const x = (px - size * 0.5) / radius;
+          const y = (py - size * 0.5) / radius;
+          const r2 = x * x + y * y;
+          if (r2 > 1.02) continue;
+          const z = Math.sqrt(Math.max(0, 1 - r2));
+          const lit = THREE.MathUtils.smoothstep(x * lx + z * lz, -0.05, 0.05);
+          const edge = 1 - THREE.MathUtils.smoothstep(r2, 0.96, 1.02);
+          const brightness = (0.78 + 0.22 * z) * (0.07 + 0.93 * lit);
+          const k = (py * size + px) * 4;
+          image.data[k] = 238 * brightness;
+          image.data[k + 1] = 236 * brightness;
+          image.data[k + 2] = 221 * brightness;
+          image.data[k + 3] = 255 * edge * (0.12 + 0.88 * lit);
+        }
+      }
+      context.putImageData(image, 0, 0);
+      texture.needsUpdate = true;
+    },
+  };
 }
 
 function createMoonGlowTexture() {
@@ -685,10 +458,14 @@ const starVertex = /* glsl */ `
   uniform float uTime;
   uniform float uTwinkle;
   varying float vTwinkle;
+  ${CLOUD_COVER_GLSL}
   void main() {
     // Each star twinkles at its own rhythm, from a hash of its position.
     float phase = fract(sin(dot(position.xyz, vec3(12.9898, 78.233, 45.164))) * 43758.5453);
     vTwinkle = 1.0 - uTwinkle * (0.5 + 0.5 * sin(uTime * (1.2 + phase * 2.6) + phase * 6.2832));
+    // Hidden behind the clouds.
+    vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+    vTwinkle *= 1.0 - cloudCover(normalize(worldPosition.xyz - cameraPosition));
     gl_PointSize = uSize * (0.8 + phase * 0.5);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
@@ -708,24 +485,37 @@ const starFragment = /* glsl */ `
 
 function StarPoints({ positions, color, size }: { positions: Float32Array; color: string; size: number }) {
   const pointsRef = useRef<THREE.Points>(null);
-  const uniforms = useMemo(
-    () => ({
-      uColor: { value: new THREE.Color(color) },
-      uOpacity: { value: 0 },
-      uSize: { value: size },
-      uTime: { value: 0 },
-      uTwinkle: { value: 0.35 },
-    }),
+  // Built here, not as JSX props: R3F copies each uniform passed as a prop into
+  // a new object, and the stars must share the sky's own cloud uniforms
+  // (skyClouds) to hide behind the clouds as they move.
+  const material = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        uniforms: {
+          uColor: { value: new THREE.Color(color) },
+          uOpacity: { value: 0 },
+          uSize: { value: size },
+          uTime: { value: 0 },
+          uTwinkle: { value: 0.35 },
+          ...skyClouds,
+        },
+        vertexShader: starVertex,
+        fragmentShader: starFragment,
+        transparent: true,
+        depthWrite: false,
+      }),
     [color, size]
   );
   const reduceMotion = useReducedMotion();
 
+  useEffect(() => () => material.dispose(), [material]);
+
   useFrame((state, delta) => {
-    const material = pointsRef.current?.material as THREE.ShaderMaterial | undefined;
-    if (!material) return;
+    const shader = pointsRef.current?.material as THREE.ShaderMaterial | undefined;
+    if (!shader) return;
     const scene = getFrameSnapshot();
     const glow = THREE.MathUtils.clamp(scene.starsOpacity * 1.25, 0, 1);
-    const u = material.uniforms;
+    const u = shader.uniforms;
     u.uOpacity.value = THREE.MathUtils.lerp(u.uOpacity.value, glow, Math.min(1, delta * 1.8));
     u.uTime.value = state.clock.elapsedTime;
     u.uTwinkle.value = reduceMotion ? 0.08 : 0.35;
@@ -733,17 +523,10 @@ function StarPoints({ positions, color, size }: { positions: Float32Array; color
   });
 
   return (
-    <points ref={pointsRef}>
+    <points ref={pointsRef} material={material}>
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[positions, 3]} />
       </bufferGeometry>
-      <shaderMaterial
-        uniforms={uniforms}
-        vertexShader={starVertex}
-        fragmentShader={starFragment}
-        transparent
-        depthWrite={false}
-      />
     </points>
   );
 }
@@ -763,6 +546,12 @@ function Constellations() {
   const lineMatRef = useRef<THREE.LineBasicMaterial>(null);
   const pointMatRef = useRef<THREE.PointsMaterial>(null);
   const constellationData = useMemo(() => createConstellationData(), []);
+
+  // Behind a cloud, a constellation is hidden too.
+  useEffect(() => {
+    if (lineMatRef.current) addCloudMask(lineMatRef.current);
+    if (pointMatRef.current) addCloudMask(pointMatRef.current);
+  }, []);
 
   useFrame((state, delta) => {
     if (!lineMatRef.current || !pointMatRef.current) {
@@ -856,6 +645,12 @@ function Comet({
       glowTexture.dispose();
     };
   }, [glowTexture]);
+
+  // A shooting star passes behind the clouds, like the stars (it showed over them).
+  useEffect(() => {
+    if (trailMatRef.current) addCloudMask(trailMatRef.current);
+    if (headMatRef.current) addCloudMask(headMatRef.current);
+  }, []);
 
   useFrame((state) => {
     if (
@@ -971,9 +766,12 @@ function Moon() {
   const crescentRef = useRef<THREE.Sprite>(null);
   const crescentMatRef = useRef<THREE.SpriteMaterial>(null);
   const glowMatRef = useRef<THREE.SpriteMaterial>(null);
-  const crescentTexture = useMemo(() => createMoonCrescentTexture(), []);
+  const phaseArt = useMemo(() => createMoonPhaseArt(), []);
+  const crescentTexture = phaseArt.texture;
   const glowTexture = useMemo(() => createMoonGlowTexture(), []);
   const _pos = useRef(new THREE.Vector3());
+  const _sun = useRef(new THREE.Vector3());
+  const _moon = useRef(new THREE.Vector3());
 
   useEffect(() => {
     return () => {
@@ -982,7 +780,7 @@ function Moon() {
     };
   }, [crescentTexture, glowTexture]);
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
     if (!groupRef.current || !crescentRef.current || !crescentMatRef.current || !glowMatRef.current)
       return;
     const safeDelta = Math.min(delta, 1 / 30);
@@ -990,29 +788,33 @@ function Moon() {
     vecFromSpherical(scene.moonElev, scene.moonAz, _pos.current);
     groupRef.current.position.copy(_pos.current).multiplyScalar(4_200);
 
-    const moonVisibility = THREE.MathUtils.clamp(scene.moonOpacity * 1.05, 0.8, 1);
-    const glowVisibility = THREE.MathUtils.clamp(
-      scene.nightFactor * 0.75 + scene.twilightFactor * 0.08,
-      0,
-      1
-    );
-    const orientation = THREE.MathUtils.degToRad(scene.sunAz - scene.moonAz + 90);
+    phaseArt.draw(scene.moonPhase);
+    // Only above the horizon (it sets into the sea, it isn't drawn on it), and clouds hide it.
+    const up = THREE.MathUtils.smoothstep(scene.moonElev, -0.6, 1.2);
+    const moonVisibility = THREE.MathUtils.clamp(scene.moonOpacity * 1.05, 0.8, 1) * (1 - 0.92 * getWeather().cloud) * up;
+    const glowVisibility =
+      THREE.MathUtils.clamp(scene.nightFactor * 0.75 + scene.twilightFactor * 0.08, 0, 1) * up;
+    // Turn the lit side toward the sun: the sun's direction, seen from the moon,
+    // in the camera's view (wherever the sun is, even below the horizon).
+    vecFromSpherical(scene.sunElev, scene.sunAz, _sun.current).transformDirection(state.camera.matrixWorldInverse);
+    _moon.current.copy(_pos.current).transformDirection(state.camera.matrixWorldInverse);
+    _sun.current.addScaledVector(_moon.current, -_sun.current.dot(_moon.current));
+    const orientation = Math.atan2(_sun.current.y, _sun.current.x);
 
     crescentRef.current.scale.setScalar(150 + glowVisibility * 50);
     crescentMatRef.current.rotation = orientation;
-    crescentMatRef.current.opacity = THREE.MathUtils.lerp(
-      crescentMatRef.current.opacity,
-      moonVisibility,
-      safeDelta * 2
-    );
+    // Straight to hidden as it sets: a fade would leave it glowing on the water.
+    crescentMatRef.current.opacity = up < 1 ? moonVisibility : THREE.MathUtils.lerp(crescentMatRef.current.opacity, moonVisibility, safeDelta * 2);
     glowMatRef.current.opacity = THREE.MathUtils.lerp(
       glowMatRef.current.opacity,
-      glowVisibility * 40,
+      // A soft halo: the texture's own gradient, not a saturated disc.
+      glowVisibility * 0.45,
       safeDelta * 1
     );
-    groupRef.current.visible = glowVisibility > 0.02;
+    groupRef.current.visible = up > 0.001 && glowVisibility > 0.02;
   });
 
+  // Depth-tested: the islands and rocks pass in front of the moon, not under it.
   return (
     <group ref={groupRef} visible={false} renderOrder={8}>
       <sprite scale={[280, 280, 1]}>
@@ -1024,7 +826,6 @@ function Moon() {
           transparent
           opacity={0}
           depthWrite={false}
-          depthTest={false}
           blending={THREE.AdditiveBlending}
         />
       </sprite>
@@ -1037,7 +838,7 @@ function Moon() {
           transparent
           opacity={0}
           depthWrite={false}
-          depthTest={false}
+          toneMapped={false}
         />
       </sprite>
     </group>
@@ -1068,7 +869,8 @@ function SunGlow() {
 
     const visibleFactor = THREE.MathUtils.clamp((scene.sunElev + 3) / 10, 0, 1);
     const haloOpacity = scene.sunHaloOpacity * visibleFactor;
-    const coreOpacity = THREE.MathUtils.clamp(0.16 + visibleFactor * 0.34, 0, 0.5);
+    // The disc itself only above the horizon; the halo lingers a little after sunset.
+    const coreOpacity = 0.5 * THREE.MathUtils.smoothstep(scene.sunElev, -1.2, 1.5) * (0.32 + 0.68 * visibleFactor);
 
     if (haloRef.current) {
       haloRef.current.scale.setScalar(scene.sunHaloScale);
@@ -1175,10 +977,37 @@ function LookControls() {
   );
 }
 
+/**
+ * `?camera=x,y,z,tx,ty,tz[,fov]` in the URL fixes the camera at a position,
+ * looking at a target, with a lens (vertical degrees), and turns looking around
+ * off: how the field guide's pictures (/guide) are taken, from other places than
+ * the visitor's spot. Anything malformed is ignored.
+ */
+const photoCamera = (() => {
+  if (typeof window === "undefined") return null;
+  const values = (new URLSearchParams(window.location.search).get("camera") ?? "").split(",").map(Number);
+  if (values.length < 6 || values.some((value) => !Number.isFinite(value))) return null;
+  return { position: values.slice(0, 3) as [number, number, number], target: values.slice(3, 6) as [number, number, number], fov: values[6] };
+})();
+
+function PhotoCamera({ shot }: { shot: NonNullable<typeof photoCamera> }) {
+  const get = useThree((state) => state.get);
+  useEffect(() => {
+    const camera = get().camera;
+    camera.position.set(...shot.position);
+    if (shot.fov && camera instanceof THREE.PerspectiveCamera) {
+      camera.fov = shot.fov;
+      camera.updateProjectionMatrix();
+    }
+    camera.lookAt(...shot.target);
+  }, [get, shot]);
+  return null;
+}
+
 /** Computes the scene's state once per frame, before anything reads it. */
 function SceneClock() {
-  useFrame(() => {
-    updateFrameSnapshot();
+  useFrame((_, delta) => {
+    updateFrameSnapshot(delta);
   }, -10);
   return null;
 }
@@ -1197,15 +1026,49 @@ function ViewTracker() {
 }
 
 /**
- * Haze tinted by the sky, thickening with distance: the far volcano and islands
- * sit in the air instead of on it. The sky and the sea keep their own colors.
+ * The scene's haze (atmosphere.ts): its color is the sky's horizon (measured
+ * with the environment map), its thickness comes from the weather, and the sea
+ * and the sky take the same values.
  */
-function Haze() {
-  const fog = useRef<THREE.FogExp2>(null);
-  useFrame(() => {
-    if (fog.current) hazeColor(getFrameSnapshot(), fog.current.color);
-  });
-  return <fogExp2 ref={fog} attach="fog" args={["#d3e2ec", 0.00006]} />;
+function updateHaze(haze: Haze, params: HazeParams, delta: number) {
+  const p = hazeFor(getWeather(), params, summerLights.heat);
+  atmosphere.uHeat.value = summerLights.heat;
+  atmosphere.uHeatClock.value += Math.min(delta, 0.1) * (motionPrefs.reduced ? 0.25 : 1);
+  haze.density = p.density;
+  haze.mist = p.mist;
+  haze.color.copy(atmosphere.uHazeColor.value);
+  atmosphere.uSeaFog.value = p.seaFog;
+  atmosphere.uMist.value = p.mist;
+  atmosphere.uSkyFog.value = p.skyFog;
+  atmosphere.uSkyFogTop.value = p.skyFogTop;
+}
+
+function SceneHaze() {
+  const haze = useMemo(() => new Haze(), []);
+  const params = useRef<HazeParams>({ density: 0, mist: 0, seaFog: 0, skyFog: 0, skyFogTop: 0 });
+  useFrame((_, delta) => updateHaze(haze, params.current, delta), -5);
+  return <primitive object={haze} attach="fog" />;
+}
+
+/** The haze color: the sky's own horizon all around, measured without the night dome. */
+function measureHaze(probe: HorizonProbe, renderer: THREE.WebGLRenderer, envScene: THREE.Scene, nightDome: THREE.Mesh, snapshot: SceneSnapshot) {
+  nightDome.visible = false;
+  if (!probe.measure(renderer, envScene, atmosphere.uHazeColor.value)) {
+    fallbackHaze(snapshot, atmosphere.uHazeColor.value);
+    for (const color of atmosphere.uHazeRing.value) color.copy(atmosphere.uHazeColor.value);
+    for (const entry of skyBehind) entry.color.copy(atmosphere.uHazeColor.value);
+  }
+  nightDome.visible = true;
+}
+
+/**
+ * Where the browser can't read the sky back (no half-float readback), a haze
+ * color from the old hand-tuned table, brought back into the sky's range.
+ */
+function fallbackHaze(snapshot: SceneSnapshot, target: THREE.Color) {
+  hazeColor(snapshot, target);
+  target.convertSRGBToLinear().multiplyScalar(1.6 / Math.max(snapshot.exposure, 0.05));
+  return target;
 }
 
 export default function OceanScene({ showModels = true }: { showModels?: boolean }) {
@@ -1214,7 +1077,10 @@ export default function OceanScene({ showModels = true }: { showModels?: boolean
   const sky = useMemo(() => {
     const s = new SkyImpl();
     s.scale.setScalar(10_000);
+    patchSky(s, true);
     const u = (s.material as THREE.ShaderMaterial).uniforms;
+    // The stars read the same clouds (skyClouds.ts): they hide behind them.
+    Object.assign(u, skyClouds);
     const scene = getFrameSnapshot();
     u["mieCoefficient"].value = scene.mieCoefficient;
     u["turbidity"].value = scene.turbidity;
@@ -1233,19 +1099,24 @@ export default function OceanScene({ showModels = true }: { showModels?: boolean
     return s;
   }, []);
 
-  const envSky = useMemo(() => {
-    const s = new SkyImpl();
-    s.scale.setScalar(10_000);
-    return s;
+  // The sky the environment map and the horizon probe are made from, built
+  // together: in development React runs each memo twice and keeps the first
+  // result, and a scene built in its own memo from these lost them to the
+  // second run's scene (add() moves an object): the probe measured an empty
+  // sky, and the haze fell back to a hand-tuned table, far brighter than the
+  // sky at dawn and dusk (the volcano glowed).
+  const { envSky, nightDome, envScene } = useMemo(() => {
+    const envSky = new SkyImpl();
+    envSky.scale.setScalar(10_000);
+    patchSky(envSky, false);
+    const nightDome = createNightDome();
+    const envScene = new THREE.Scene();
+    envScene.add(envSky);
+    envScene.add(nightDome);
+    return { envSky, nightDome, envScene };
   }, []);
+  const probe = useMemo(() => new HorizonProbe(), []);
   const pmremGenerator = useMemo(() => new THREE.PMREMGenerator(gl), [gl]);
-  const nightDome = useMemo(() => createNightDome(), []);
-  const envScene = useMemo(() => {
-    const s = new THREE.Scene();
-    s.add(envSky);
-    s.add(nightDome);
-    return s;
-  }, [envSky, nightDome]);
   const envTargetRef = useRef<THREE.WebGLRenderTarget | null>(null);
   const envKeyRef = useRef("");
   const skyTimeRef = useRef(0);
@@ -1257,8 +1128,9 @@ export default function OceanScene({ showModels = true }: { showModels?: boolean
     return () => {
       envTargetRef.current?.dispose();
       pmremGenerator.dispose();
+      probe.dispose();
     };
-  }, [camera, pmremGenerator]);
+  }, [camera, pmremGenerator, probe]);
 
   useEffect(
     () => () => {
@@ -1274,6 +1146,7 @@ export default function OceanScene({ showModels = true }: { showModels?: boolean
     const envKey = buildEnvironmentKey(scene);
 
     skyTimeRef.current += safeDelta;
+    updateNightCloud(scene);
 
     vecFromSpherical(scene.sunElev, scene.sunAz, _sunPos.current);
     applySkyUniforms(
@@ -1295,9 +1168,10 @@ export default function OceanScene({ showModels = true }: { showModels?: boolean
       envTargetRef.current?.dispose();
       envTargetRef.current = pmremGenerator.fromScene(envScene);
       setSceneEnvironment(threeScene, envTargetRef.current.texture);
+      measureHaze(probe, state.gl, envScene, nightDome, scene);
     }
 
-    state.gl.toneMappingExposure = scene.exposure;
+    state.gl.toneMappingExposure = scene.exposure * (1 + lightning.flash * 0.9);
     publishSceneTone(scene);
   });
 
@@ -1305,7 +1179,8 @@ export default function OceanScene({ showModels = true }: { showModels?: boolean
     <>
       <SceneClock />
       <ViewTracker />
-      <Haze />
+      <SceneHaze />
+      <WallpaperCapture />
       <primitive object={sky} />
       <SunGlow />
       <CelestialLayer>
@@ -1314,12 +1189,15 @@ export default function OceanScene({ showModels = true }: { showModels?: boolean
         <CometField />
       </CelestialLayer>
       <Moon />
+      <Rainbow />
+      <Aurora />
       {/* The sea has its own boundary, so it doesn't wait for the models. */}
       <Suspense fallback={null}>
         <Ocean />
       </Suspense>
       {showModels ? <SceneEncounters /> : null}
-      <LookControls />
+      <HeatShimmer />
+      {photoCamera ? <PhotoCamera shot={photoCamera} /> : <LookControls />}
     </>
   );
 }
