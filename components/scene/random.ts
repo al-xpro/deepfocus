@@ -20,10 +20,6 @@ export function randomSeed() {
   return 2_654_435_761;
 }
 
-export function randomRange(random: () => number, min: number, max: number) {
-  return min + (max - min) * random();
-}
-
 /**
  * A point on the water, `radius` units from the camera's pivot, at a bearing in
  * degrees: 0° straight ahead of the starting view, 90° to its right.

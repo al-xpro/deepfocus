@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/al-xpro/deepfocus?color=0BC6B4)](https://github.com/al-xpro/deepfocus/releases)
 [![License: all rights reserved](https://img.shields.io/badge/license-all%20rights%20reserved-lightgrey)](LICENSE)
 [![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs)](https://nextjs.org)
-[![three.js r183](https://img.shields.io/badge/three.js-r183-000000?logo=threedotjs)](https://threejs.org)
+[![three.js r187](https://img.shields.io/badge/three.js-r187-000000?logo=threedotjs)](https://threejs.org)
 [![React Three Fiber 9](https://img.shields.io/badge/React%20Three%20Fiber-9-000000)](https://r3f.docs.pmnd.rs)
 
 > **Work in progress.** `v1.0` is the baseline built by hand in March 2026. What comes
@@ -141,8 +141,9 @@ npm install
 npm run dev         # http://localhost:3000
 npm run typecheck
 npm run lint
-npm test            # the dolphins' behavior (Vitest)
-npm run build
+npm test            # unit tests: the dolphins, the weather, the seasons, the sky (Vitest)
+npm run build       # then allows the pages' inline scripts in the CSP by their hashes
+npm run test:e2e    # after a build: the pages, the keyboard, the headers (Playwright)
 ```
 
 No environment variables yet.

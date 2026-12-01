@@ -86,16 +86,6 @@ export function addSnow(material: THREE.MeshStandardMaterial) {
   });
 }
 
-/** Wet leaves and bark darken too (for models without the snow patch: the palms). */
-export function addWetness(material: THREE.Material) {
-  extendShader(material, "wet", (shader) => {
-    shader.uniforms.uLandWet = landWet;
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float uLandWet;")
-      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\ndiffuseColor.rgb *= 1.0 - 0.5 * uLandWet;");
-  });
-}
-
 function enhanceMaterials(model: THREE.Object3D, tuning: MaterialTuning) {
   model.traverse((child) => {
     const mesh = child as THREE.Mesh;

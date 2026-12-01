@@ -16,15 +16,19 @@ product, its waitlist or its copy as real.
 npm run dev         # http://localhost:3000
 npm run typecheck   # next typegen && tsc --noEmit
 npm run lint
-npm run build
+npm test            # unit tests (Vitest, *.test.ts)
+npm run build       # next build, then the CSP's script hashes (scripts/csp-hashes.mjs)
+npm run test:e2e    # end-to-end smoke tests on the build (Playwright, e2e/*.e2e.ts)
 ```
 
-Run typecheck, lint and build before every commit. CI runs the same three.
+Run typecheck, lint, the unit tests and the build before every commit. CI runs them,
+then the end-to-end tests.
 
 ## Where things live
 
 ```text
-app/                    layout, metadata, the page
+app/                    layout, metadata (site.ts: the address and author; JSON-LD in the
+                        layout), robots, sitemap, manifest, the Open Graph image, the page
 app/guide/              the field guide: its content in guide.ts (also served as Markdown by
                         llms.txt/route.ts), the plan of the bay, the dolphins, the gulls, the
                         night sky and the heat shimmer drawn (the weather table from the
@@ -87,6 +91,10 @@ public/models/          glTF models (third-party, see CREDITS.md)
   scripts on load. Self-host fonts, decoders and media. The page talks only to our own
   `/api/sky`; the server asks the weather service. The visitor's place is approximate,
   used only for their sky, and never stored.
+- **Security headers:** the Content Security Policy lives in `next.config.ts` (production
+  only). A new origin needs its own line there; inline scripts are allowed only by their
+  hashes, added after `next build` by `scripts/csp-hashes.mjs`: never `'unsafe-inline'`
+  for scripts.
 - **Accessibility:** one focus style on `:focus-visible`; every control has a name that
   says what it does; panels close on Escape and return focus; respect
   `prefers-reduced-motion`; text contrast AA in day and night states.
