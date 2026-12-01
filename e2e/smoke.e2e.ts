@@ -1,11 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 
-/** Errors in the console, minus three's own deprecation notice. */
+/**
+ * Errors in the console, minus three's own deprecation notice and the analytics
+ * script, which only Vercel serves (`next start` answers it with a 404).
+ */
 function watchErrors(page: Page) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error" && !message.text().includes("THREE.Clock")) errors.push(message.text());
+    if (message.type() !== "error" || message.text().includes("THREE.Clock")) return;
+    if (message.location().url.includes("/_vercel/insights/") || message.text().includes("/_vercel/insights/")) return;
+    errors.push(message.text());
   });
   return errors;
 }

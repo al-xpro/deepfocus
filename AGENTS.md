@@ -89,8 +89,9 @@ public/models/          glTF models (third-party, see CREDITS.md)
   it per component.
 - **No third-party requests before the visitor acts:** no trackers, no embeds, no CDN
   scripts on load. Self-host fonts, decoders and media. The page talks only to our own
-  `/api/sky`; the server asks the weather service. The visitor's place is approximate,
-  used only for their sky, and never stored.
+  `/api/sky` and to Vercel Web Analytics on the site's own `/_vercel/insights` (page
+  views, cookieless: the only analytics); the server asks the weather service. The
+  visitor's place is approximate, used only for their sky, and never stored.
 - **Security headers:** the Content Security Policy lives in `next.config.ts` (production
   only). A new origin needs its own line there; inline scripts are allowed only by their
   hashes, added after `next build` by `scripts/csp-hashes.mjs`: never `'unsafe-inline'`

@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Analytics } from "@vercel/analytics/next";
 import { DM_Sans } from "next/font/google";
 import "./globals.css";
 import { loaderToneScript } from "./loaderTone";
@@ -71,7 +72,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: loaderToneScript }} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
       </head>
-      <body className="font-sans font-light antialiased">{children}</body>
+      <body className="font-sans font-light antialiased">
+        {children}
+        {/* Page views, cookieless, sent to the site's own /_vercel/insights (Vercel Web Analytics). */}
+        <Analytics />
+      </body>
     </html>
   );
 }
