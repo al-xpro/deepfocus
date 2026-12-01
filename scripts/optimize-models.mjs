@@ -31,15 +31,17 @@ const BUDGETS = {
   "beach.glb": { triangles: 20_000, texture: 1024, permissive: true, lit: true, recenter: true, base: true, doubleSided: true },
   // No emissive glow: lit over its red streaks, the whole cone took a red cast
   // at night (the scene draws a small crater glow instead). Recentered, since
-  // its summit sat far from its origin.
-  "volcano.glb": { triangles: 10_000, texture: 512, noEmissive: true, recenter: true },
+  // its summit sat far from its origin. 18.5 km out and drawn 90% in its sky's color:
+  // 2,500 triangles and a 256 px texture are plenty (v1.4, from 10K and 512).
+  "volcano.glb": { triangles: 2_500, texture: 256, noEmissive: true, recenter: true },
   "cliff_rock.glb": { triangles: 6_000, texture: 512 },
   "group_of_cliff_1.glb": { triangles: 2_500, texture: 512 },
   "group_of_cliff_2.glb": { triangles: 4_000, texture: 512 },
   "dolphin.glb": { triangles: 15_000, texture: 1024 },
   // Two palms (ElectroNick, CC BY): fronds as alpha-masked cutouts, not blended,
-  // so they sort correctly; small textures, they stand 900 units away.
-  "palm_trees.glb": { triangles: 12_000, texture: 256, alphaMask: true },
+  // so they sort correctly; small textures, they stand 900 units away (5K triangles
+  // since v1.4, from 12K).
+  "palm_trees.glb": { triangles: 5_000, texture: 256, alphaMask: true },
   // The gull (kenchoo, CC BY-NC-SA): this optimized copy stays CC BY-NC-SA.
   "seagull.glb": { triangles: 6_000, texture: 512 },
 };
