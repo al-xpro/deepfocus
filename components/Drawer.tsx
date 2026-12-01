@@ -36,11 +36,14 @@ export default function Drawer({
   open,
   onOpenChange,
   title,
+  tone,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  /** "dark": its glass stays dark whatever the hour (GlassPanel's `tone`). */
+  tone?: "dark";
   children: ReactNode;
 }) {
   // The portal needs document.body: false on the server and during hydration.
@@ -99,7 +102,7 @@ export default function Drawer({
   return createPortal(
     <AnimatePresence>
       {open ? (
-        <div className="fixed inset-0 z-50">
+        <div className="fixed inset-0 z-50" data-glass={tone}>
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}

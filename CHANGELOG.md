@@ -7,6 +7,17 @@ All notable changes to this project, newest first. Versions follow
 
 ### Added
 
+- Findable (v1.4): canonical links, an Open Graph image for the home page, robots,
+  sitemap and a web manifest from the app, structured data for the site, the concept
+  and its author.
+- Security headers (v1.4): a Content Security Policy with no `'unsafe-inline'` for
+  scripts (the pages' own inline scripts allowed by hash after the build), framing
+  refused, HSTS, `nosniff`, a referrer policy, and a permissions policy that allows only
+  geolocation, on this site.
+- Vercel Web Analytics: page views, cookieless, on the site's own origin.
+- End-to-end smoke tests on the production build (Playwright, desktop and phone): the
+  pages, the canvas, the keyboard, the files for search engines and agents, the headers.
+  CI runs them after the unit tests.
 - Each album track is downloaded once per visitor: a service worker (`public/sw.js`)
   downloads it in full on its first play, streaming it to the player as it arrives,
   keeps it, and answers every later request (seeks, replays, next visits) from it.
@@ -81,6 +92,21 @@ All notable changes to this project, newest first. Versions follow
 
 ### Changed
 
+- Faster on a phone (v1.4): the loading panel waits only for the first view (the sea,
+  the promontory, the volcano); the beach, the stacks, the dolphins and the gulls load
+  after it and fade in. On a slow 4G phone profile the panel leaves after 11 s instead of
+  21.5 s, on 4G after 3.0 s instead of 4.8 s; the page's largest paint comes at 0.7 s
+  instead of 4.5 s.
+- Lighter models: the volcano (10K to 2.6K triangles, 286 to 92 KB), the palms (12K to
+  5.1K), and the promontory without its base under the sea, which the water always hid
+  (70K to 59K triangles, 1.11 to 1.02 MB; everything above the water as it was). The
+  scene's models are 2.7 MB in all (were 3.0).
+- One light fewer (the ambient folded into the sky's light, the same image); gulls out of
+  view and out of the sea's reflection aren't drawn; a device that can't hold about 45
+  frames a second gets a lighter resolution, decided once a few seconds after the scene
+  appears and never changed while looking around.
+- The README's picture: the page at summer dusk. The field guide's rainbow, retaken with
+  the smaller beach.
 - Panels on desktop have a caret pointing at the button that opened them. The dock's
   panels line up with the dock's right edge; the credits open centered on their link.
 - The sea stacks keep their rock's color in the low sun: lit head-on by the sunset's
@@ -159,6 +185,11 @@ All notable changes to this project, newest first. Versions follow
 
 ### Fixed
 
+- The promontory's reflection flickered while dragging the view, most on calm, sunny
+  days: the sea's mirror was drawn at a fixed 512 × 512 with no anti-aliasing, and the
+  canopy's coarse, jagged texels jumped from one frame to the next as the view turned.
+  The mirror is now half the canvas's resolution with 4× multisampling, and the
+  reflection moves as steadily as the land.
 - The frozen bay was black at night: the ice now keeps a dim grey-blue of its own.
 - At sunrise and sunset the sea stacks turned a flat, glowing orange-brown with no
   relief: the night look's cap set every lit face to the same brightness, and the light

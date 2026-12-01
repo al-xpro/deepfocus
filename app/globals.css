@@ -39,7 +39,11 @@
   --animate-pulse-dot: pulseDot 2.5s ease infinite;
 }
 
-@keyframes fadeUp { from { opacity: 0; transform: translateY(14px) } to { opacity: 1; transform: translateY(0) } }
+/* From a hair above 0, which looks the same: Chrome takes an element that starts at
+   opacity 0 as painted only at its next main-thread paint, and the headline's fade-in
+   runs on the compositor, so the page's largest paint was put at ~4.5 s on a phone
+   (when the scene mounted) instead of its first frame. */
+@keyframes fadeUp { from { opacity: 0.001; transform: translateY(14px) } to { opacity: 1; transform: translateY(0) } }
 @keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
 @keyframes pulseDot { 0%, 100% { opacity: 1; transform: scale(1) } 50% { opacity: .4; transform: scale(.65) } }
 @keyframes waveform { 0%, 100% { transform: scaleY(0.4) } 50% { transform: scaleY(1.2) } }
@@ -97,6 +101,13 @@
   --glass-hover: rgb(255 255 255 / 0.1);
   --glass-well: rgb(255 255 255 / 0.05);
   --glass-line: rgb(255 255 255 / 0.12);
+}
+
+/* A surface that sets its own tone (a panel over the dark sea): the theme's text
+   colors are computed where they're declared, so they're declared again here. */
+[data-glass] {
+  --color-on-glass: var(--glass-fg);
+  --color-on-glass-muted: var(--glass-fg-muted);
 }
 
 [data-glass="light"] {

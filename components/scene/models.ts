@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
@@ -86,16 +87,6 @@ export function addSnow(material: THREE.MeshStandardMaterial) {
   });
 }
 
-/** Wet leaves and bark darken too (for models without the snow patch: the palms). */
-export function addWetness(material: THREE.Material) {
-  extendShader(material, "wet", (shader) => {
-    shader.uniforms.uLandWet = landWet;
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float uLandWet;")
-      .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\ndiffuseColor.rgb *= 1.0 - 0.5 * uLandWet;");
-  });
-}
-
 function enhanceMaterials(model: THREE.Object3D, tuning: MaterialTuning) {
   model.traverse((child) => {
     const mesh = child as THREE.Mesh;
@@ -132,6 +123,60 @@ export function useClonedModel(url: string, tuning: MaterialTuning) {
     return clone;
   }, [scene, tuning]);
   return { model, animations };
+}
+
+/** How long a model of the second loading stage takes to fade in (loadStage.ts). */
+const FADE_IN = 1.2;
+
+/**
+ * Fades the models in `objects` in when they arrive after the first view (the
+ * second loading stage): turned round early on a slow connection, the visitor
+ * would otherwise see them pop in. Opaque materials dither by their opacity
+ * (alpha hash: still drawn as opaque, and at full opacity nothing changes; set
+ * before the first draw, so no second shader compile); alpha-tested leaves fade
+ * through their own alpha (alpha to coverage). Without `enabled`, nothing.
+ */
+export function useFadeIn(objects: readonly (THREE.Object3D | null | undefined)[], enabled: boolean) {
+  const materials = useRef<THREE.Material[]>([]);
+  const started = useRef(-1);
+
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    const found = new Set<THREE.Material>();
+    for (const object of objects) {
+      object?.traverse((child) => {
+        const mesh = child as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) found.add(material);
+      });
+    }
+    for (const material of found) {
+      if (material.alphaTest === 0 && !material.alphaHash) {
+        material.alphaHash = true;
+        material.needsUpdate = true;
+      }
+      material.opacity = 0;
+    }
+    materials.current = [...found];
+    started.current = -1;
+    return () => {
+      for (const material of materials.current) material.opacity = 1;
+      materials.current = [];
+    };
+    // The list's contents, not its identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, ...objects]);
+
+  useFrame((state) => {
+    const list = materials.current;
+    if (list.length === 0) return;
+    const now = state.clock.elapsedTime;
+    if (started.current < 0) started.current = now;
+    const t = Math.min(1, (now - started.current) / FADE_IN);
+    const opacity = t * t * (3 - 2 * t);
+    for (let i = 0; i < list.length; i++) list[i].opacity = opacity;
+    if (t >= 1) materials.current = [];
+  });
 }
 
 export function preloadModel(url: string) {

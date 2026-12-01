@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
+import { whenFirstViewReady } from "../loadStage";
 import * as THREE from "three";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { waterFx } from "../fx/waterPools";
@@ -40,6 +41,34 @@ import { gullsOnWater } from "./lifeZones";
 
 const URL = "/models/seagull.glb";
 const POOL = 16;
+
+/**
+ * Culling: the gulls' skinned meshes can't be culled by three (their bounds move
+ * with the pose), so each frame a gull out on an episode is hidden only when
+ * neither it nor its mirror image under the sea (what the sea's reflection
+ * shows) is in the camera's view: nothing visible changes. A sphere wider than
+ * the wingspan.
+ */
+const CULL_RADIUS = 16;
+const frustum = new THREE.Frustum();
+const viewProjection = new THREE.Matrix4();
+const cullSphere = new THREE.Sphere();
+/** The pooled gulls, for uncullGulls. */
+const pooled: THREE.Object3D[] = [];
+
+/** Shows every pooled gull again until the next frame: a wallpaper is drawn with its own frame. */
+export function uncullGulls() {
+  for (const model of pooled) model.visible = true;
+}
+
+function inView(position: THREE.Vector3) {
+  cullSphere.center.copy(position);
+  cullSphere.radius = CULL_RADIUS;
+  if (frustum.intersectsSphere(cullSphere)) return true;
+  // Its reflection: the mirror image below the sea's plane (y = 0).
+  cullSphere.center.y = -position.y;
+  return frustum.intersectsSphere(cullSphere);
+}
 const FLOCK = { min: 8, max: 12 };
 const SCALE = 4.5; // a wingspan of about 11 units
 const CRUISE = 70; // units a second, about 10 m/s at the scene's scale
@@ -640,6 +669,14 @@ export default function Gulls({ rocks }: { rocks: THREE.Object3D[] }) {
     [scene]
   );
 
+  // The pool, for uncullGulls (a wallpaper shows every gull out).
+  useEffect(() => {
+    pooled.push(...models);
+    return () => {
+      for (const model of models) pooled.splice(pooled.indexOf(model), 1);
+    };
+  }, [models]);
+
   useEffect(() => {
     const clip = animations[0];
     mixers.current = models.map((model) => new THREE.AnimationMixer(model));
@@ -970,6 +1007,16 @@ export default function Gulls({ rocks }: { rocks: THREE.Object3D[] }) {
       const opacity = 1 - THREE.MathUtils.smoothstep(distance, FADE_FROM, FAR * 0.97);
       for (const material of materials.current[i] ?? []) material.opacity = opacity;
     });
+
+    // Out of view and out of the sea's reflection: not drawn (see CULL_RADIUS).
+    const camera = state.camera;
+    camera.updateMatrixWorld();
+    viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(viewProjection);
+    groups.current.forEach((group, i) => {
+      const model = models[i];
+      if (group && model) model.visible = !group.visible || inView(group.position);
+    });
   });
 
   return (
@@ -992,4 +1039,5 @@ export default function Gulls({ rocks }: { rocks: THREE.Object3D[] }) {
   );
 }
 
-useGLTF.preload(URL, false);
+// After the first view is in (loadStage.ts).
+whenFirstViewReady(() => useGLTF.preload(URL, false));

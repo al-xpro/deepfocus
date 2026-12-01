@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/al-xpro/deepfocus?color=0BC6B4)](https://github.com/al-xpro/deepfocus/releases)
 [![License: all rights reserved](https://img.shields.io/badge/license-all%20rights%20reserved-lightgrey)](LICENSE)
 [![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs)](https://nextjs.org)
-[![three.js r183](https://img.shields.io/badge/three.js-r183-000000?logo=threedotjs)](https://threejs.org)
+[![three.js r187](https://img.shields.io/badge/three.js-r187-000000?logo=threedotjs)](https://threejs.org)
 [![React Three Fiber 9](https://img.shields.io/badge/React%20Three%20Fiber-9-000000)](https://r3f.docs.pmnd.rs)
 
 > **Work in progress.** `v1.0` is the baseline built by hand in March 2026. What comes
@@ -17,9 +17,9 @@ whose sky, light and water follow the visitor's clock.
 
 **Live:** [deepfocus.alxpro.com](https://deepfocus.alxpro.com)
 
-![The landing page at sunset: the headline over a 3D ocean, with the sun going down behind it](.github/assets/hero.jpg)
+![The landing page at summer dusk: the headline over a 3D ocean, the sun on the horizon and the promontory to the right, the glass dock at the top](.github/assets/hero.jpg)
 
-<sub>The `v1.0` interface, before the redesign planned for `v1.1`.</sub>
+<sub>Summer dusk, 8:45 PM.</sub>
 
 ## What it does
 
@@ -71,7 +71,16 @@ whose sky, light and water follow the visitor's clock.
 - A waitlist that says it's a concept: the address dissolves into particles and nothing
   is sent
 - No third-party requests from the page: fonts are self-hosted, the music streams
-  from our own storage only on request, and the weather comes through our own route; the place is approximate and never stored
+  from our own storage only on request, the weather comes through our own route, and
+  page views are counted cookieless on the site's own origin (Vercel Web Analytics); the
+  place is approximate and never stored
+- Fast on a phone: the page waits only for what the first view shows (the promontory
+  and the volcano) and loads the rest behind it, fading it in; models simplified to a
+  budget (about 2.7 MB; the promontory's base under the sea is cut off); a device that
+  can't keep up gets a lighter resolution, decided once; gulls out of view aren't drawn
+- Findable and hardened: canonical links, Open Graph images, a sitemap, a web manifest,
+  structured data, and a Content Security Policy with no inline scripts allowed except
+  by hash
 
 ## Tech stack
 
@@ -109,13 +118,14 @@ components/scene/       the 3D scene
                         show (tested); Rainbow.tsx, Aurora.tsx
   sceneTone.ts          publishes the scene's light to the page (the glass follows it)
   sceneFrame.ts         the scene's state, computed once per frame and read everywhere
+  loadStage.ts          the first view's models first, the rest after (they fade in)
   landscape.tsx         where each model sits, the volcano and its plume, the palms
   dolphins/             the dolphins: a pure, tested behavior module and its renderer
   life/Gulls.tsx        seagulls: fly-bys, feeding on the water, perching on the rocks
   life/lifeZones.ts     where gulls float, for the dolphins to keep away
   skyClouds.ts          the sky's clouds, read by the stars to hide behind them
   fx/                   water contact (spray, foam, ripples); rain, snow, hail, lightning;
-                        spring's blossoms and fall's leaves
+                        what drifts on the water each season
 public/models/          glTF models (see CREDITS.md)
 ```
 
@@ -141,8 +151,9 @@ npm install
 npm run dev         # http://localhost:3000
 npm run typecheck
 npm run lint
-npm test            # the dolphins' behavior (Vitest)
-npm run build
+npm test            # unit tests: the dolphins, the weather, the seasons, the sky (Vitest)
+npm run build       # then allows the pages' inline scripts in the CSP by their hashes
+npm run test:e2e    # after a build: the pages, the keyboard, the headers (Playwright)
 ```
 
 No environment variables yet.
@@ -181,11 +192,12 @@ shows the work in progress.
   models, a pod of dolphins that leap together, seagulls, palms in the wind, an active
   volcano
 - [`v1.3 — Real sky`](https://github.com/al-xpro/deepfocus/milestone/3): the real sun,
-  moon, seasons and weather for the visitor's place (clouds, fog, rain, storms), a
-  soundscape that follows the weather, and any sky shared as a link or saved as a
-  wallpaper
+  moon, seasons and weather for the visitor's place (clouds, fog, rain, storms, snow,
+  hail), each season's own on the water, the rainbow and the aurora, the album, any sky
+  saved as a wallpaper, and the field guide
 - [`v1.4 — Fast and findable`](https://github.com/al-xpro/deepfocus/milestone/4):
-  a WebGPU renderer, measured speed, security headers, SEO, tests
+  measured speed (staged loading, lighter models), security headers, search and social
+  metadata, cookieless analytics, end-to-end tests
 
 ## Contributing
 

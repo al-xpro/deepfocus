@@ -38,9 +38,9 @@ const description =
 export const metadata: Metadata = {
   title,
   description,
-  openGraph: { title, description, type: "article" },
+  openGraph: { title, description, type: "article", url: "/guide" },
   twitter: { card: "summary_large_image", title, description },
-  alternates: { types: { "text/markdown": "/guide/llms.txt" } },
+  alternates: { canonical: "/guide", types: { "text/markdown": "/guide/llms.txt" } },
 };
 
 // The page's measures: the gutter; the text's column; and the pictures and

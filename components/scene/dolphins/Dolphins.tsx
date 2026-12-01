@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
+import { whenFirstViewReady } from "../loadStage";
 import * as THREE from "three";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { createPod, stepPod, type Dolphin, type DolphinEvents, type World } from "./brain";
@@ -151,4 +152,5 @@ export default function Dolphins() {
   );
 }
 
-useGLTF.preload(URL, false);
+// After the first view is in (loadStage.ts).
+whenFirstViewReady(() => useGLTF.preload(URL, false));

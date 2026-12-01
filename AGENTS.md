@@ -16,15 +16,19 @@ product, its waitlist or its copy as real.
 npm run dev         # http://localhost:3000
 npm run typecheck   # next typegen && tsc --noEmit
 npm run lint
-npm run build
+npm test            # unit tests (Vitest, *.test.ts)
+npm run build       # next build, then the CSP's script hashes (scripts/csp-hashes.mjs)
+npm run test:e2e    # end-to-end smoke tests on the build (Playwright, e2e/*.e2e.ts)
 ```
 
-Run typecheck, lint and build before every commit. CI runs the same three.
+Run typecheck, lint, the unit tests and the build before every commit. CI runs them,
+then the end-to-end tests.
 
 ## Where things live
 
 ```text
-app/                    layout, metadata, the page
+app/                    layout, metadata (site.ts: the address and author; JSON-LD in the
+                        layout), robots, sitemap, manifest, the Open Graph image, the page
 app/guide/              the field guide: its content in guide.ts (also served as Markdown by
                         llms.txt/route.ts), the plan of the bay, the dolphins, the gulls, the
                         night sky and the heat shimmer drawn (the weather table from the
@@ -55,6 +59,7 @@ components/scene/       the 3D scene (React Three Fiber)
                         what drifts on the water each season: blossoms, seaweed, leaves,
                         floes (SeasonDrift.tsx, seasonShapes.ts)
   sceneFrame.ts         the snapshot for this frame, where the view looks, the haze color
+  loadStage.ts          two loading stages: the first view's models, then the rest
   sceneConfig.ts        day, twilight and night values for every scene parameter
   timeUtils.ts          sun position and the scene snapshot for a moment
   sceneParams.ts        the time override, the place, the weather the scene fades toward
@@ -78,15 +83,22 @@ public/models/          glTF models (third-party, see CREDITS.md)
 - **Models:** give every model a budget in `scripts/optimize-models.mjs` and run it
   (simplify, meshopt, WebP) before adding the model; state its triangle count and size in
   the pull request. Distant objects need a few percent of a source model's triangles.
-  The scene is about 3.0 MB of models (brotli) and 150K triangles in the files; most of
-  it is the promontory, which keeps its texture. Anything new has to justify its weight.
+  The scene is about 2.7 MB of models (brotli) and 120K triangles in the files; most of
+  it is the promontory, which keeps its texture and its full resolution (only its base
+  under the sea is cut off: `cutBelow`). Anything new has to justify its weight.
+  A model that isn't in the starting view loads in the second stage (`loadStage.ts`).
 - **The frame loop:** no allocations inside `useFrame` (reuse vectors, colors and
   arrays), and no React state updates per frame. Read the scene snapshot; don't recompute
   it per component.
 - **No third-party requests before the visitor acts:** no trackers, no embeds, no CDN
   scripts on load. Self-host fonts, decoders and media. The page talks only to our own
-  `/api/sky`; the server asks the weather service. The visitor's place is approximate,
-  used only for their sky, and never stored.
+  `/api/sky` and to Vercel Web Analytics on the site's own `/_vercel/insights` (page
+  views, cookieless: the only analytics); the server asks the weather service. The
+  visitor's place is approximate, used only for their sky, and never stored.
+- **Security headers:** the Content Security Policy lives in `next.config.ts` (production
+  only). A new origin needs its own line there; inline scripts are allowed only by their
+  hashes, added after `next build` by `scripts/csp-hashes.mjs`: never `'unsafe-inline'`
+  for scripts.
 - **Accessibility:** one focus style on `:focus-visible`; every control has a name that
   says what it does; panels close on Escape and return focus; respect
   `prefers-reduced-motion`; text contrast AA in day and night states.
