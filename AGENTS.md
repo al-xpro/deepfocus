@@ -59,6 +59,7 @@ components/scene/       the 3D scene (React Three Fiber)
                         what drifts on the water each season: blossoms, seaweed, leaves,
                         floes (SeasonDrift.tsx, seasonShapes.ts)
   sceneFrame.ts         the snapshot for this frame, where the view looks, the haze color
+  loadStage.ts          two loading stages: the first view's models, then the rest
   sceneConfig.ts        day, twilight and night values for every scene parameter
   timeUtils.ts          sun position and the scene snapshot for a moment
   sceneParams.ts        the time override, the place, the weather the scene fades toward
@@ -82,8 +83,9 @@ public/models/          glTF models (third-party, see CREDITS.md)
 - **Models:** give every model a budget in `scripts/optimize-models.mjs` and run it
   (simplify, meshopt, WebP) before adding the model; state its triangle count and size in
   the pull request. Distant objects need a few percent of a source model's triangles.
-  The scene is about 3.0 MB of models (brotli) and 150K triangles in the files; most of
+  The scene is about 2.5 MB of models (brotli) and 108K triangles in the files; most of
   it is the promontory, which keeps its texture. Anything new has to justify its weight.
+  A model that isn't in the starting view loads in the second stage (`loadStage.ts`).
 - **The frame loop:** no allocations inside `useFrame` (reuse vectors, colors and
   arrays), and no React state updates per frame. Read the scene snapshot; don't recompute
   it per component.
