@@ -60,8 +60,8 @@ const FRAME_SAMPLES = new Float32Array(512);
  * a device that can't hold about 45 frames a second gets 1× the CSS pixels
  * instead of 1.5×, and keeps it. It never changes while the visitor looks
  * around: following the frame rate (drei's PerformanceMonitor) switched the
- * resolution down and up again as frames dipped during a drag, and the sharp
- * daylight reflections flickered.
+ * resolution down and up again as frames dipped during a drag, and the whole
+ * view changed sharpness as it turned.
  */
 function ResolutionCheck({ onSlow }: { onSlow: () => void }) {
   const ready = useFirstViewReady();

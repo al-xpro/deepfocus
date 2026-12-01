@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useEffect, useMemo, useRef } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
 import { Water } from "three/examples/jsm/objects/Water.js";
 import * as THREE from "three";
@@ -11,6 +11,21 @@ import { vecFromSpherical, type SceneSnapshot } from "./timeUtils";
 import { patchWater, waterUniforms } from "./waterShader";
 
 const MOON_GLITTER = new THREE.Color(0xc7dbff);
+
+/**
+ * The sea's mirror: the scene drawn upside down into a texture, which the water
+ * samples. three's Water draws it at a fixed 512 × 512 with no anti-aliasing: the
+ * promontory's canopy fell into coarse, jagged texels that jumped from one frame to
+ * the next as the view turned, and its reflection flickered while dragging (most on
+ * calm, sunny days, when the reflection is sharp). At half the canvas's resolution,
+ * with 4× multisampling, it holds as steady as the land; the full resolution cost a
+ * quarter of the frame rate for little more. On a phone held upright, half the
+ * canvas is fewer pixels than the 512 × 512 it replaces. The longest side is capped
+ * for very large screens.
+ */
+const MIRROR_SCALE = 0.5;
+const MIRROR_SAMPLES = 4;
+const MIRROR_MAX = 2048;
 
 interface Scratch {
   sun: THREE.Vector3;
@@ -100,6 +115,12 @@ function updateRipples() {
   }
 }
 
+/** The render target three's Water draws its reflection into. */
+function mirrorTarget(water: Water) {
+  const texture = (water.material as THREE.ShaderMaterial).uniforms.mirrorSampler.value as THREE.Texture;
+  return texture.renderTarget as THREE.WebGLRenderTarget;
+}
+
 export default function Ocean() {
   const waterNormals = useTexture("/textures/waternormals.jpg");
   const geometry = useMemo(() => new THREE.PlaneGeometry(40_000, 40_000), []);
@@ -113,6 +134,7 @@ export default function Ocean() {
   const water = useMemo(() => {
     const scene = getFrameSnapshot();
     const created = new Water(geometry, {
+      // Sized to the canvas below (MIRROR_SCALE).
       textureWidth: 512,
       textureHeight: 512,
       waterNormals: normalTexture,
@@ -124,8 +146,18 @@ export default function Ocean() {
       fog: false,
     });
     patchWater(created.material as THREE.ShaderMaterial);
+    mirrorTarget(created).samples = MIRROR_SAMPLES;
     return created;
   }, [geometry, normalTexture]);
+
+  // The mirror follows the canvas: its size, and its resolution (OceanCanvas).
+  const width = useThree((state) => state.size.width);
+  const height = useThree((state) => state.size.height);
+  const dpr = useThree((state) => state.viewport.dpr);
+  useEffect(() => {
+    const scale = Math.min(dpr * MIRROR_SCALE, MIRROR_MAX / Math.max(width, height, 1));
+    mirrorTarget(water).setSize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)));
+  }, [water, width, height, dpr]);
 
   const scratch = useRef<Scratch>({
     sun: new THREE.Vector3(),

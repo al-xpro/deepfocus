@@ -185,6 +185,11 @@ All notable changes to this project, newest first. Versions follow
 
 ### Fixed
 
+- The promontory's reflection flickered while dragging the view, most on calm, sunny
+  days: the sea's mirror was drawn at a fixed 512 × 512 with no anti-aliasing, and the
+  canopy's coarse, jagged texels jumped from one frame to the next as the view turned.
+  The mirror is now half the canvas's resolution with 4× multisampling, and the
+  reflection moves as steadily as the land.
 - The frozen bay was black at night: the ice now keeps a dim grey-blue of its own.
 - At sunrise and sunset the sea stacks turned a flat, glowing orange-brown with no
   relief: the night look's cap set every lit face to the same brightness, and the light
