@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { vecFromSpherical } from "./timeUtils";
 import { frozen, getFrameSnapshot, getWeather, lightning, view } from "./sceneFrame";
 import { addSolidCore, BeachPalms, Landmark, landNight, PLACEMENTS, shapeBeach, Volcano } from "./landscape";
+import { useFirstViewReady } from "./loadStage";
 import { landSnow, landWet } from "./models";
 import Dolphins from "./dolphins/Dolphins";
 import WaterFx from "./fx/WaterFx";
@@ -159,6 +160,9 @@ export default function SceneEncounters() {
     setRocks((current) => (current.includes(rock) ? current : [...current, rock]));
   }, []);
 
+  // The first view's models load with the page; the rest only once they're in (loadStage.ts).
+  const later = useFirstViewReady();
+
   return (
     <>
       <EncounterLightRig />
@@ -167,29 +171,33 @@ export default function SceneEncounters() {
         <Landmark placement={PLACEMENTS.promontory} onModel={addSolidCore} />
       </Arrival>
       <Arrival>
-        <Landmark placement={PLACEMENTS.beach} onModel={onBeach}>
-          <BeachPalms beach={beach} />
-        </Landmark>
-      </Arrival>
-      <Arrival>
-        <Landmark placement={PLACEMENTS.cliffRock} onModel={addRock} />
-      </Arrival>
-      <Arrival>
-        <Landmark placement={PLACEMENTS.seaStacks} onModel={addRock} />
-      </Arrival>
-      <Arrival>
-        <Landmark placement={PLACEMENTS.seaStacksSmall} onModel={addRock} />
-      </Arrival>
-      <Arrival>
         <Volcano />
       </Arrival>
 
-      <Arrival>
-        <Dolphins />
-      </Arrival>
-      <Arrival>
-        <Gulls rocks={rocks} />
-      </Arrival>
+      {later ? (
+        <>
+          <Arrival>
+            <Landmark placement={PLACEMENTS.beach} onModel={onBeach} fadeIn>
+              <BeachPalms beach={beach} fadeIn />
+            </Landmark>
+          </Arrival>
+          <Arrival>
+            <Landmark placement={PLACEMENTS.cliffRock} onModel={addRock} fadeIn />
+          </Arrival>
+          <Arrival>
+            <Landmark placement={PLACEMENTS.seaStacks} onModel={addRock} fadeIn />
+          </Arrival>
+          <Arrival>
+            <Landmark placement={PLACEMENTS.seaStacksSmall} onModel={addRock} fadeIn />
+          </Arrival>
+          <Arrival>
+            <Dolphins />
+          </Arrival>
+          <Arrival>
+            <Gulls rocks={rocks} />
+          </Arrival>
+        </>
+      ) : null}
       <WaterFx />
       <SeasonDrift />
       <Precipitation />

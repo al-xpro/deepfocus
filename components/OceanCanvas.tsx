@@ -9,6 +9,7 @@ import OceanScene from "./scene/OceanScene";
 import { setSceneSeason, setSceneTimeOverride } from "./scene/sceneParams";
 import { useSeasonPreference } from "./seasonPreference";
 import { motionPrefs } from "./scene/motionPrefs";
+import { markFirstViewReady } from "./scene/loadStage";
 import { chooseWeather, startSky, useSky } from "./skyStore";
 import { conditionAllowed, fallbackCondition, sceneSeasonName } from "./scene/season";
 import { CLEAR, conditionOf } from "./scene/weather";
@@ -23,6 +24,12 @@ function SceneLoadReporter({
   const { active, progress, loaded, total } = useProgress();
   const [readyLatched, setReadyLatched] = useState(false);
 
+  // If a first-view model never arrives, the rest still loads (the page gives up waiting at 20 s too).
+  useEffect(() => {
+    const timer = window.setTimeout(markFirstViewReady, 20_000);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   useEffect(() => {
     onProgressChange?.(progress);
   }, [onProgressChange, progress]);
@@ -35,6 +42,8 @@ function SceneLoadReporter({
     const timeout = window.setTimeout(() => {
       setReadyLatched(true);
       onReadyChange?.(true);
+      // The first view is in: the rest of the scene may load (loadStage.ts).
+      markFirstViewReady();
     }, 650);
     return () => clearTimeout(timeout);
   }, [active, loaded, onReadyChange, progress, readyLatched, total]);

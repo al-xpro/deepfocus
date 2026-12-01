@@ -5,10 +5,11 @@ import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import { useReducedMotion } from "framer-motion";
 import * as THREE from "three";
-import { addSnow, createSoftTexture, extendShader, preloadModel, useClonedModel, type MaterialTuning } from "./models";
+import { addSnow, createSoftTexture, extendShader, preloadModel, useClonedModel, useFadeIn, type MaterialTuning } from "./models";
 import { frontArcPosition, createSeededRandom } from "./random";
 import { daylightOf, getFrameSnapshot, getWeather } from "./sceneFrame";
 import { hazeToward, watchSkyBehind } from "./atmosphere";
+import { whenFirstViewReady } from "./loadStage";
 import type { Obstacle } from "./dolphins/brain";
 
 // The landscape around the camera: where each model sits, the footprints the
@@ -268,6 +269,7 @@ export function Landmark({
   silhouette,
   nightCap,
   sky,
+  fadeIn = false,
   children,
 }: {
   placement: Placement;
@@ -277,9 +279,12 @@ export function Landmark({
   silhouette?: { value: number };
   nightCap?: { value: number };
   sky?: THREE.Color;
+  /** It arrives after the first view: fade it in (useFadeIn). */
+  fadeIn?: boolean;
   children?: ReactNode;
 }) {
   const { model } = useClonedModel(placement.url, placement.tuning);
+  useFadeIn([model], fadeIn);
   const position = useMemo(() => placementPosition(placement), [placement]);
   const haze = useMemo(() => ({ value: new THREE.Color() }), []);
   const night = useMemo(() => ({ value: placement.night ?? 1 }), [placement.night]);
@@ -774,7 +779,7 @@ const PALM_CEILING = { value: 1 };
  */
 const PALM_FLOOR = { value: 0.45 };
 
-export function BeachPalms({ beach }: { beach: THREE.Object3D | null }) {
+export function BeachPalms({ beach, fadeIn = false }: { beach: THREE.Object3D | null; fadeIn?: boolean }) {
   const { scene } = useGLTF(PALM_URL, false);
   const group = useRef<THREE.Group>(null);
   const reduceMotion = useReducedMotion();
@@ -814,6 +819,8 @@ export function BeachPalms({ beach }: { beach: THREE.Object3D | null }) {
       return tree;
     });
   }, [scene, haze]);
+  // The planted palms share these trees' materials: fading the trees fades them.
+  useFadeIn(trees, fadeIn);
 
   useEffect(() => {
     const holder = group.current;
@@ -873,6 +880,10 @@ export function BeachPalms({ beach }: { beach: THREE.Object3D | null }) {
   return <group ref={group} />;
 }
 
-useGLTF.preload(PALM_URL, false);
-
-for (const placement of Object.values(PLACEMENTS)) preloadModel(placement.url);
+// The first view's models load with the page; the rest once they're in (loadStage.ts).
+preloadModel(PLACEMENTS.promontory.url);
+preloadModel(PLACEMENTS.volcano.url);
+whenFirstViewReady(() => {
+  for (const placement of [PLACEMENTS.beach, PLACEMENTS.cliffRock, PLACEMENTS.seaStacks, PLACEMENTS.seaStacksSmall]) preloadModel(placement.url);
+  useGLTF.preload(PALM_URL, false);
+});
