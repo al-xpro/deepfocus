@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { registerWallpaperCapture } from "../wallpaper";
+import { uncullGulls } from "./life/Gulls";
 
 /**
  * Lets the interface capture one frame of the scene at any size: the drawing
@@ -36,6 +37,8 @@ export default function WallpaperCapture() {
         gl.setSize(w, h, false);
         view.aspect = w / h;
         view.updateProjectionMatrix();
+        // Its own frame sees more or less than the screen: every gull out is drawn.
+        uncullGulls();
         gl.render(scene, view);
         context.drawImage(gl.domElement, 0, 0, w, h);
       } finally {

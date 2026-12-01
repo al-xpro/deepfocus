@@ -29,7 +29,7 @@ function EncounterLightRig() {
   const fillLightRef = useRef<THREE.PointLight>(null);
   const moonLightRef = useRef<THREE.DirectionalLight>(null);
   const hemiLightRef = useRef<THREE.HemisphereLight>(null);
-  const ambientLightRef = useRef<THREE.AmbientLight>(null);
+  const _ambient = useRef(new THREE.Color());
   const targetRef = useRef<THREE.Object3D>(null);
   const _sunVector = useRef(new THREE.Vector3());
   const _moonVector = useRef(new THREE.Vector3());
@@ -43,7 +43,6 @@ function EncounterLightRig() {
       !fillLightRef.current ||
       !moonLightRef.current ||
       !hemiLightRef.current ||
-      !ambientLightRef.current ||
       !targetRef.current
     )
       return;
@@ -120,14 +119,15 @@ function EncounterLightRig() {
     moonLightRef.current.color.setHex(0xbfd6ff);
     moonLightRef.current.intensity = THREE.MathUtils.lerp(0.06, 0.08 + 0.4 * moonUp, scene.nightFactor);
 
-    hemiLightRef.current.intensity =
-      THREE.MathUtils.lerp(0.24, 0.54, 1 - scene.nightFactor * 0.5) * (1 + 0.35 * weather.cloud * (1 - wet)) + lightning.flash * 2.5;
-    hemiLightRef.current.color.setHex(0xe1ecff);
-    hemiLightRef.current.groundColor.setHex(0x092236);
-
-    ambientLightRef.current.color.setHex(scene.lightColorHex);
-    ambientLightRef.current.intensity =
-      THREE.MathUtils.lerp(0.12, 0.34, 1 - scene.nightFactor * 0.4) + lightning.flash * 1.2;
+    // The sky's light from above and the sea's from below, with an even light in the
+    // scene's color added to both: the ambient light and the hemisphere light add up
+    // the same way in three, so they're one light here (one fewer for every pixel).
+    const hemi = THREE.MathUtils.lerp(0.24, 0.54, 1 - scene.nightFactor * 0.5) * (1 + 0.35 * weather.cloud * (1 - wet)) + lightning.flash * 2.5;
+    const ambient = THREE.MathUtils.lerp(0.12, 0.34, 1 - scene.nightFactor * 0.4) + lightning.flash * 1.2;
+    _ambient.current.setHex(scene.lightColorHex).multiplyScalar(ambient);
+    hemiLightRef.current.intensity = 1;
+    hemiLightRef.current.color.setHex(0xe1ecff).multiplyScalar(hemi).add(_ambient.current);
+    hemiLightRef.current.groundColor.setHex(0x092236).multiplyScalar(hemi).add(_ambient.current);
   });
 
   return (
@@ -138,7 +138,6 @@ function EncounterLightRig() {
       <pointLight ref={fillLightRef} position={[0, 70, 0]} decay={0} intensity={0.4} color="#e6efff" />
       <directionalLight ref={moonLightRef} intensity={0.4} color="#bfd6ff" />
       <hemisphereLight ref={hemiLightRef} intensity={0.45} color="#e1ecff" groundColor="#092236" />
-      <ambientLight ref={ambientLightRef} intensity={0.2} color="#edf4ff" />
     </>
   );
 }

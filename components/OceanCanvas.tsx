@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Canvas } from "@react-three/fiber";
-import { Preload, useProgress } from "@react-three/drei";
+import { PerformanceMonitor, Preload, useProgress } from "@react-three/drei";
 import { useReducedMotion } from "framer-motion";
 import * as THREE from "three";
 import OceanScene from "./scene/OceanScene";
@@ -92,9 +92,14 @@ export default function OceanCanvas({
     startSky();
   }, []);
 
+  // The resolution: up to 1.5× the CSS pixels, down to 1× only while frames drop
+  // (a slow phone, a busy laptop), and back when they recover; after three swings
+  // it stays at 1×. On a device that keeps up, nothing changes.
+  const [maxDpr, setMaxDpr] = useState(1.5);
+
   return (
     <Canvas
-      dpr={[1, 1.5]}
+      dpr={[1, maxDpr]}
       style={{
         position: "absolute",
         inset: 0,
@@ -118,6 +123,7 @@ export default function OceanCanvas({
         antialias: true,
       }}
     >
+      <PerformanceMonitor onDecline={() => setMaxDpr(1)} onIncline={() => setMaxDpr(1.5)} flipflops={3} onFallback={() => setMaxDpr(1)} />
       <Preload all />
       <SceneLoadReporter onProgressChange={onProgressChange} onReadyChange={onReadyChange} />
       <OceanScene showModels={showModels} />
