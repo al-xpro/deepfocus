@@ -83,8 +83,9 @@ public/models/          glTF models (third-party, see CREDITS.md)
 - **Models:** give every model a budget in `scripts/optimize-models.mjs` and run it
   (simplify, meshopt, WebP) before adding the model; state its triangle count and size in
   the pull request. Distant objects need a few percent of a source model's triangles.
-  The scene is about 2.5 MB of models (brotli) and 108K triangles in the files; most of
-  it is the promontory, which keeps its texture. Anything new has to justify its weight.
+  The scene is about 2.7 MB of models (brotli) and 120K triangles in the files; most of
+  it is the promontory, which keeps its texture and its full resolution (only its base
+  under the sea is cut off: `cutBelow`). Anything new has to justify its weight.
   A model that isn't in the starting view loads in the second stage (`loadStage.ts`).
 - **The frame loop:** no allocations inside `useFrame` (reuse vectors, colors and
   arrays), and no React state updates per frame. Read the scene snapshot; don't recompute

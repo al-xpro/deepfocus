@@ -98,8 +98,9 @@ All notable changes to this project, newest first. Versions follow
   21.5 s, on 4G after 3.0 s instead of 4.8 s; the page's largest paint comes at 0.7 s
   instead of 4.5 s.
 - Lighter models: the volcano (10K to 2.6K triangles, 286 to 92 KB), the palms (12K to
-  5.1K) and the promontory (70K to 47K, 1.11 to 0.88 MB, the same silhouette); the scene's
-  models are 2.5 MB in all (were 3.0).
+  5.1K), and the promontory without its base under the sea, which the water always hid
+  (70K to 59K triangles, 1.11 to 1.02 MB; everything above the water as it was). The
+  scene's models are 2.7 MB in all (were 3.0).
 - One light fewer (the ambient folded into the sky's light, the same image); gulls out of
   view and out of the sea's reflection aren't drawn; the resolution steps down while
   frames drop.

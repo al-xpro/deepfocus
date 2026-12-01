@@ -5,7 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { vecFromSpherical } from "./timeUtils";
 import { frozen, getFrameSnapshot, getWeather, lightning, view } from "./sceneFrame";
-import { addSolidCore, BeachPalms, Landmark, landNight, PLACEMENTS, shapeBeach, Volcano } from "./landscape";
+import { addPromontoryCore, BeachPalms, Landmark, landNight, PLACEMENTS, shapeBeach, Volcano } from "./landscape";
 import { useFirstViewReady } from "./loadStage";
 import { landSnow, landWet } from "./models";
 import Dolphins from "./dolphins/Dolphins";
@@ -168,7 +168,7 @@ export default function SceneEncounters() {
       <EncounterLightRig />
 
       <Arrival>
-        <Landmark placement={PLACEMENTS.promontory} onModel={addSolidCore} />
+        <Landmark placement={PLACEMENTS.promontory} onModel={addPromontoryCore} />
       </Arrival>
       <Arrival>
         <Volcano />

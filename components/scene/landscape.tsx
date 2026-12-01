@@ -66,6 +66,8 @@ export interface Placement {
 }
 
 export const PLACEMENTS = {
+  // Its base under the sea is cut off in the file at 7 of its units, where y −14 and
+  // scale 2 put the sea (optimize-models.mjs, cutBelow): move one, move the other.
   promontory: { url: "/models/promontory.glb", tuning: PROMONTORY_TUNING, radius: 2000, angle: 20, y: -14, scale: 2, rotationY: -0.2, halfExtent: 190, night: 0.5 },
   // DEEP C's "Beach 003": a round scan 0.69 units across, about 175 m here. A bare
   // sheet of sand (no sides), its dunes 0.008–0.026 above its lowest point, its rim
@@ -441,6 +443,20 @@ export function shapeBeach(model: THREE.Object3D) {
 
 // ── The promontory's core ───────────────────────────────────────────────────
 
+/**
+ * The promontory's bounds before its base under the sea was cut off from the
+ * file (optimize-models.mjs, cutBelow). Its core is laid out on them as before:
+ * on the cut model's own, smaller bounds the grid moved, and the core came up
+ * behind a gap in the trees as a flat dark patch. On these, every cell that still
+ * holds trees gets its old height, and the cells that held only the base drop to
+ * the floor, under the sea.
+ */
+const PROMONTORY_BOUNDS = new THREE.Box3(new THREE.Vector3(-173.83252, -0.52901, -190.10013), new THREE.Vector3(173.83252, 99.78018, 190.10013));
+
+export function addPromontoryCore(model: THREE.Object3D) {
+  addSolidCore(model, PROMONTORY_BOUNDS);
+}
+
 const CORE_GRID = 64;
 
 /**
@@ -449,9 +465,10 @@ const CORE_GRID = 64;
  * heightfield sits a little below the canopy everywhere and closes them with the
  * dark of the forest floor. Built once from the model's own vertices: the highest
  * point in each cell of a 64 × 64 grid, the lowest of each cell's neighbours, then
- * lowered a little. About 8K triangles, nothing to download.
+ * lowered a little. About 8K triangles, nothing to download. `bounds`: the box to
+ * lay the grid on, instead of the model's own.
  */
-export function addSolidCore(model: THREE.Object3D) {
+export function addSolidCore(model: THREE.Object3D, bounds?: THREE.Box3) {
   if (model.userData.core) return;
   model.userData.core = true;
   model.updateWorldMatrix(true, true);
@@ -468,6 +485,7 @@ export function addSolidCore(model: THREE.Object3D) {
     meshes.push({ position, matrix });
     for (let i = 0; i < position.count; i++) box.expandByPoint(point.fromBufferAttribute(position, i).applyMatrix4(matrix));
   });
+  if (bounds) box.copy(bounds);
   if (box.isEmpty()) return;
 
   const n = CORE_GRID;

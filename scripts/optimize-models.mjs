@@ -22,7 +22,10 @@ const BUDGETS = {
   // The main landmark keeps its texture: simplified across texture seams
   // ("permissive"), weighing how far UVs and normals move, so it still reads as
   // a wooded island, with no holes. No emissive glow (it lit up at night).
-  "promontory.glb": { triangles: 70_000, texture: 1024, permissive: true, noEmissive: true, doubleSided: true },
+  // Its base under the sea is cut off (cutBelow, in its own units): placed 14 units
+  // down at scale 2 (landscape.tsx), the sea is at 7; triangles wholly below 6.75
+  // (half a scene unit under the surface) never show. 10.8K of its 70K triangles.
+  "promontory.glb": { triangles: 70_000, texture: 1024, permissive: true, noEmissive: true, doubleSided: true, cutBelow: 6.75 },
   // The beach (DEEP C's "Beach 003", Sketchfab Standard): a photogrammetry scan,
   // low and 900 units out. It keeps its texture (simplified across the seams like
   // the promontory); its material is made lit (the scan ships unlit, with its
@@ -286,6 +289,38 @@ function simplifyTextured(document, targetTriangles) {
   }
 }
 
+/**
+ * Removes the triangles that lie wholly below `y` (in the model's own space):
+ * the part of a landmark under the sea. The water hides it from every view, and
+ * the sea's mirror clips at its surface. Triangles that cross the waterline stay.
+ */
+function cutBelow(document, y) {
+  for (const node of document.getRoot().listNodes()) {
+    const mesh = node.getMesh();
+    if (!mesh) continue;
+    const m = node.getWorldMatrix();
+    for (const primitive of mesh.listPrimitives()) {
+      const indices = primitive.getIndices();
+      const position = primitive.getAttribute("POSITION");
+      if (!indices || !position) continue;
+      const p = [0, 0, 0];
+      const heights = new Float32Array(position.getCount());
+      for (let i = 0; i < heights.length; i++) {
+        position.getElement(i, p);
+        heights[i] = m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13];
+      }
+      const source = indices.getArray();
+      const kept = [];
+      for (let t = 0; t < source.length; t += 3) {
+        const [a, b, c] = [source[t], source[t + 1], source[t + 2]];
+        if (Math.max(heights[a], heights[b], heights[c]) >= y) kept.push(a, b, c);
+      }
+      indices.setArray(new Uint32Array(kept));
+      compactPrimitive(primitive);
+    }
+  }
+}
+
 const io = new NodeIO()
   .registerExtensions(ALL_EXTENSIONS)
   .registerDependencies({
@@ -343,6 +378,7 @@ for (const [file, budget] of Object.entries(BUDGETS)) {
     await document.transform(weld());
     simplifyTextured(document, budget.triangles);
   }
+  if (budget.cutBelow !== undefined) cutBelow(document, budget.cutBelow);
   if (budget.noEmissive) {
     for (const material of document.getRoot().listMaterials()) {
       material.setEmissiveTexture(null).setEmissiveFactor([0, 0, 0]);
@@ -374,7 +410,8 @@ for (const [file, budget] of Object.entries(BUDGETS)) {
     resample(),
     prune(),
     ...(budget.texture
-      ? [textureCompress({ encoder: sharp, targetFormat: "webp", resize: [budget.texture, budget.texture], quality: 82 })]
+      ? // Only the source's PNG and JPEG: a WebP is already ours, and encoding it again would lose quality each run.
+        [textureCompress({ encoder: sharp, targetFormat: "webp", resize: [budget.texture, budget.texture], quality: 82, formats: /^(png|jpeg)$/ })]
       : []),
     meshopt({ encoder: MeshoptEncoder, level: "medium" })
   );
