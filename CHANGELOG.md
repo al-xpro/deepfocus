@@ -102,8 +102,9 @@ All notable changes to this project, newest first. Versions follow
   (70K to 59K triangles, 1.11 to 1.02 MB; everything above the water as it was). The
   scene's models are 2.7 MB in all (were 3.0).
 - One light fewer (the ambient folded into the sky's light, the same image); gulls out of
-  view and out of the sea's reflection aren't drawn; the resolution steps down while
-  frames drop.
+  view and out of the sea's reflection aren't drawn; a device that can't hold about 45
+  frames a second gets a lighter resolution, decided once a few seconds after the scene
+  appears and never changed while looking around.
 - The README's picture: the page at summer dusk. The field guide's rainbow, retaken with
   the smaller beach.
 - Panels on desktop have a caret pointing at the button that opened them. The dock's

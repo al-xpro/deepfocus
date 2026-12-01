@@ -76,8 +76,8 @@ whose sky, light and water follow the visitor's clock.
   place is approximate and never stored
 - Fast on a phone: the page waits only for what the first view shows (the promontory
   and the volcano) and loads the rest behind it, fading it in; models simplified to a
-  budget (about 2.7 MB; the promontory's base under the sea is cut off); the resolution steps down while frames drop; gulls out of view
-  aren't drawn
+  budget (about 2.7 MB; the promontory's base under the sea is cut off); a device that
+  can't keep up gets a lighter resolution, decided once; gulls out of view aren't drawn
 - Findable and hardened: canonical links, Open Graph images, a sitemap, a web manifest,
   structured data, and a Content Security Policy with no inline scripts allowed except
   by hash

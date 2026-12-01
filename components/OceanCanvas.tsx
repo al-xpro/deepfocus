@@ -1,15 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Canvas } from "@react-three/fiber";
-import { PerformanceMonitor, Preload, useProgress } from "@react-three/drei";
+import { useEffect, useRef, useState } from "react";
+import { Canvas, useFrame } from "@react-three/fiber";
+import { Preload, useProgress } from "@react-three/drei";
 import { useReducedMotion } from "framer-motion";
 import * as THREE from "three";
 import OceanScene from "./scene/OceanScene";
 import { setSceneSeason, setSceneTimeOverride } from "./scene/sceneParams";
 import { useSeasonPreference } from "./seasonPreference";
 import { motionPrefs } from "./scene/motionPrefs";
-import { markFirstViewReady } from "./scene/loadStage";
+import { markFirstViewReady, useFirstViewReady } from "./scene/loadStage";
 import { chooseWeather, startSky, useSky } from "./skyStore";
 import { conditionAllowed, fallbackCondition, sceneSeasonName } from "./scene/season";
 import { CLEAR, conditionOf } from "./scene/weather";
@@ -47,6 +47,45 @@ function SceneLoadReporter({
     }, 650);
     return () => clearTimeout(timeout);
   }, [active, loaded, onReadyChange, progress, readyLatched, total]);
+
+  return null;
+}
+
+/** Frame times kept for the resolution check (more than three seconds at 120 fps). */
+const FRAME_SAMPLES = new Float32Array(512);
+
+/**
+ * The resolution, decided once: a few seconds after the scene appears (once the
+ * second loading stage has settled), the median frame time over three seconds;
+ * a device that can't hold about 45 frames a second gets 1× the CSS pixels
+ * instead of 1.5×, and keeps it. It never changes while the visitor looks
+ * around: following the frame rate (drei's PerformanceMonitor) switched the
+ * resolution down and up again as frames dipped during a drag, and the sharp
+ * daylight reflections flickered.
+ */
+function ResolutionCheck({ onSlow }: { onSlow: () => void }) {
+  const ready = useFirstViewReady();
+  const from = useRef(-1);
+  const count = useRef(0);
+  const done = useRef(false);
+
+  useFrame((state, delta) => {
+    if (done.current || !ready) return;
+    const now = state.clock.elapsedTime;
+    if (from.current < 0) from.current = now + 4;
+    if (now < from.current) return;
+    if (count.current < FRAME_SAMPLES.length) FRAME_SAMPLES[count.current++] = delta;
+    if (now < from.current + 3) return;
+    // Too few frames (the tab was hidden): measure again.
+    if (count.current < 60) {
+      from.current = now;
+      count.current = 0;
+      return;
+    }
+    done.current = true;
+    const median = FRAME_SAMPLES.subarray(0, count.current).sort()[Math.floor(count.current / 2)];
+    if (median > 1 / 45) onSlow();
+  });
 
   return null;
 }
@@ -101,9 +140,8 @@ export default function OceanCanvas({
     startSky();
   }, []);
 
-  // The resolution: up to 1.5× the CSS pixels, down to 1× only while frames drop
-  // (a slow phone, a busy laptop), and back when they recover; after three swings
-  // it stays at 1×. On a device that keeps up, nothing changes.
+  // The resolution: up to 1.5× the CSS pixels, or 1× on a device that can't keep up
+  // (ResolutionCheck, decided once).
   const [maxDpr, setMaxDpr] = useState(1.5);
 
   return (
@@ -132,7 +170,7 @@ export default function OceanCanvas({
         antialias: true,
       }}
     >
-      <PerformanceMonitor onDecline={() => setMaxDpr(1)} onIncline={() => setMaxDpr(1.5)} flipflops={3} onFallback={() => setMaxDpr(1)} />
+      <ResolutionCheck onSlow={() => setMaxDpr(1)} />
       <Preload all />
       <SceneLoadReporter onProgressChange={onProgressChange} onReadyChange={onReadyChange} />
       <OceanScene showModels={showModels} />
