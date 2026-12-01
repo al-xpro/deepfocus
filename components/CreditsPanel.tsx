@@ -28,6 +28,7 @@ export default function CreditsPanel() {
       onOpenChange={setOpen}
       side="top"
       align="center"
+      tone="dark"
       trigger={
         <button type="button" className="cursor-pointer rounded-sm font-light hover:text-text">
           Credits

@@ -35,6 +35,12 @@ interface GlassPanelProps {
   /** Desktop only: which side of the trigger the popover opens on. */
   side?: "top" | "bottom";
   align?: "start" | "center" | "end";
+  /**
+   * "dark": dark glass with white text whatever the hour. The glass follows the sky
+   * (light by day), which suits the dock over the bright sky; a panel opened from the
+   * footer lies over the dark sea, where ink text on clear glass was unreadable.
+   */
+  tone?: "dark";
   children: ReactNode;
 }
 
@@ -62,6 +68,7 @@ export default function GlassPanel({
   onOpenChange,
   side = "bottom",
   align = "end",
+  tone,
   children,
 }: GlassPanelProps) {
   const isPhone = useIsPhone();
@@ -111,7 +118,7 @@ export default function GlassPanel({
           "aria-expanded": open,
           "aria-haspopup": "dialog",
         })}
-        <Drawer open={open} onOpenChange={onOpenChange} title={title}>
+        <Drawer open={open} onOpenChange={onOpenChange} title={title} tone={tone}>
           {children}
         </Drawer>
       </>
@@ -132,6 +139,7 @@ export default function GlassPanel({
           arrowPadding={CARET_PADDING}
           collisionPadding={16}
           aria-label={title}
+          data-glass={tone}
           className="popover relative isolate z-50 flex max-h-[min(var(--radix-popover-content-available-height),calc(100dvh-6.5rem))] w-[21rem] flex-col rounded-panel p-5 text-(--glass-fg) outline-none"
         >
           <div ref={surfaceRef} aria-hidden="true" className="panel-surface pop-fade glass glass-panel absolute! inset-0 -z-10 rounded-[inherit]" />

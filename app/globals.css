@@ -103,6 +103,13 @@
   --glass-line: rgb(255 255 255 / 0.12);
 }
 
+/* A surface that sets its own tone (a panel over the dark sea): the theme's text
+   colors are computed where they're declared, so they're declared again here. */
+[data-glass] {
+  --color-on-glass: var(--glass-fg);
+  --color-on-glass-muted: var(--glass-fg-muted);
+}
+
 [data-glass="light"] {
   --glass-base: rgb(255 255 255 / 0.1);
   --glass-tint-amount: 6%;
