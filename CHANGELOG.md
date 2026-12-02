@@ -185,6 +185,10 @@ All notable changes to this project, newest first. Versions follow
 
 ### Fixed
 
+- v1.4 didn't deploy: on Vercel, Next builds through Vercel's adapter, which writes
+  the pages and the headers to `.next/output` before the build's last step, so the CSP's
+  script hashes found no pages and the build failed. The hashes are now read from those
+  pages and added to the headers Vercel deploys, as well as to those `next start` serves.
 - The promontory's reflection flickered while dragging the view, most on calm, sunny
   days: the sea's mirror was drawn at a fixed 512 × 512 with no anti-aliasing, and the
   canopy's coarse, jagged texels jumped from one frame to the next as the view turned.
