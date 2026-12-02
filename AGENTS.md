@@ -54,6 +54,7 @@ components/scene/       the 3D scene (React Three Fiber)
                         haze, their ceiling against the sky, and their night look
   dolphins/             the pod: brain.ts (pure behavior, tested) and Dolphins.tsx
   life/Gulls.tsx        seagulls: fly-bys, feeding on the water, perching on the rocks
+  life/gullPose.ts      the gull's poses without a rig: its wings in a shader, head, legs, feet
   life/lifeZones.ts     where gulls float, for the dolphins to keep away
   fx/                   water contact (spray, foam, ripples); rain, snow, hail, lightning;
                         what drifts on the water each season: blossoms, seaweed, leaves,
@@ -74,10 +75,9 @@ public/models/          glTF models (third-party, see CREDITS.md)
 
 - **Third-party assets:** add only assets whose license allows a public repository and a
   portfolio site. Prefer CC0 and CC BY; never add NonCommercial (NC) or "editorial use"
-  assets on your own. The only NC assets are the dolphin (CC BY-NC) and the seagull
-  (CC BY-NC-SA), kept by the maintainer's decision because DeepFocus is non-commercial; a
-  ShareAlike asset's modified copy keeps its license. List every asset in `CREDITS.md`:
-  title, author, source URL, license, and what was changed.
+  assets: the site is shown in a studio's portfolio. There are none (the dolphin and the
+  seagull were replaced with CC BY models, brought to life in code). List every asset in
+  `CREDITS.md`: title, author, source URL, license, and what was changed.
 - **Nature only:** the scene shows the sea, the sky, the land and its flora and fauna.
   No buildings, boats, lighthouses or other man-made objects.
 - **Models:** give every model a budget in `scripts/optimize-models.mjs` and run it

@@ -117,6 +117,17 @@ export const waterFx = {
     spawnFoam(x, z, 2.2, 1.4, 0.45);
   },
 
+  /** Water streaming off a body in the air: a few drops shed from it, falling behind. */
+  drip(x: number, y: number, z: number, vx: number, vy: number, vz: number) {
+    for (let i = 0; i < 3; i++) {
+      spawnParticle(
+        x + (rand() - 0.5) * 1.2, y + (rand() - 0.5) * 0.8, z + (rand() - 0.5) * 1.2,
+        vx * 0.55 + (rand() - 0.5) * 3, vy * 0.4 + (rand() - 0.5) * 2, vz * 0.55 + (rand() - 0.5) * 3,
+        0.5 + rand() * 0.6, 0.35 + rand() * 0.5, 40
+      );
+    }
+  },
+
   /** A small, quiet disturbance: a gull's bill going under, a landing. */
   ripple(x: number, z: number, size = 4, strength = 0.6) {
     spawnRing(x, z, size, 4.5, strength);

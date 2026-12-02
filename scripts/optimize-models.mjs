@@ -11,7 +11,7 @@
 import path from "node:path";
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
-import { center, compactPrimitive, dedup, flatten, getBounds, join, meshopt, prune, resample, simplify, textureCompress, weld } from "@gltf-transform/functions";
+import { center, compactPrimitive, dedup, flatten, getBounds, join, meshopt, prune, resample, simplify, simplifyPrimitive, textureCompress, transformMesh, weld } from "@gltf-transform/functions";
 import draco3d from "draco3dgltf";
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 import sharp from "sharp";
@@ -40,14 +40,80 @@ const BUDGETS = {
   "cliff_rock.glb": { triangles: 6_000, texture: 512 },
   "group_of_cliff_1.glb": { triangles: 2_500, texture: 512 },
   "group_of_cliff_2.glb": { triangles: 4_000, texture: 512 },
-  "dolphin.glb": { triangles: 15_000, texture: 1024 },
+  // The dolphin (Sky4gj, CC BY): one mesh, no rig; it swims by a bend in its
+  // shader (Dolphins.tsx). Baked nose to +z, 2.5 units long as the last one was.
+  "dolphin.glb": { triangles: 8_000, texture: 1024, canonical: { rotateY: 90, length: 2.5 } },
   // Two palms (ElectroNick, CC BY): fronds as alpha-masked cutouts, not blended,
   // so they sort correctly; small textures, they stand 900 units away (5K triangles
   // since v1.4, from 12K).
   "palm_trees.glb": { triangles: 5_000, texture: 256, alphaMask: true },
-  // The gull (kenchoo, CC BY-NC-SA): this optimized copy stays CC BY-NC-SA.
-  "seagull.glb": { triangles: 6_000, texture: 512 },
+  // The gull (Julian Johnson-Mortimer, CC BY): no rig; its parts (wings, head,
+  // feet) are posed in code (gullPose.ts). Its feet were 194K of its 224K
+  // triangles: each part has its own budget, so the feathers keep their edge.
+  // A flock is up to twelve, drawn twice with the sea's mirror: about 6K each.
+  "seagull.glb": {
+    triangles: 6_500,
+    texture: 256,
+    alphaMask: true,
+    canonical: { length: 3.7 },
+    meshTriangles: { wings_feeathers_0: 2_600, body1_wing_0: 1_100, body1_head_0: 900, body1_body_0: 900, feet_feet1_0: 220, eye_eye1_0: 120 },
+  },
 };
+
+const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+
+/** Column-major 4×4 product a · b. */
+function multiply(a, b) {
+  const out = new Array(16);
+  for (let c = 0; c < 4; c++) {
+    for (let r = 0; r < 4; r++) {
+      let sum = 0;
+      for (let k = 0; k < 4; k++) sum += a[k * 4 + r] * b[c * 4 + k];
+      out[c * 4 + r] = sum;
+    }
+  }
+  return out;
+}
+
+/**
+ * Bakes a model into the scene's convention: every node's transform and a turn
+ * about y go into its vertices, then it's centered on its bounds and scaled so
+ * its longest side is `length`. The code reads a part's own positions (nose or
+ * head to +z, up +y) with no node matrices in between. Marked in the file, so
+ * running the script again leaves it alone.
+ */
+async function canonical(document, { rotateY = 0, length }) {
+  const root = document.getRoot();
+  if (root.getExtras()?.canonical) return;
+  await document.transform(flatten());
+  const angle = (rotateY * Math.PI) / 180;
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  const turn = [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1];
+  for (const node of root.listNodes()) {
+    const mesh = node.getMesh();
+    if (mesh) transformMesh(mesh, multiply(turn, node.getWorldMatrix()));
+  }
+  for (const node of root.listNodes()) node.setMatrix(IDENTITY);
+  const { min, max } = getBounds(root.listScenes()[0]);
+  const k = length / Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
+  const fit = [k, 0, 0, 0, 0, k, 0, 0, 0, 0, k, 0, (-k * (min[0] + max[0])) / 2, (-k * (min[1] + max[1])) / 2, (-k * (min[2] + max[2])) / 2, 1];
+  for (const mesh of root.listMeshes()) transformMesh(mesh, fit);
+  root.setExtras({ ...root.getExtras(), canonical: true });
+}
+
+/** Simplifies each named mesh to its own triangle budget, before the model's overall one. */
+function simplifyMeshes(document, budgets) {
+  for (const mesh of document.getRoot().listMeshes()) {
+    const target = budgets[mesh.getName()];
+    if (!target) continue;
+    const count = mesh.listPrimitives().reduce((sum, primitive) => sum + (primitive.getIndices()?.getCount() ?? 0) / 3, 0);
+    if (count <= target * 1.1) continue;
+    for (const primitive of mesh.listPrimitives()) {
+      simplifyPrimitive(primitive, { simplifier: MeshoptSimplifier, ratio: target / count, error: 0.02 });
+    }
+  }
+}
 
 function countTriangles(document) {
   let triangles = 0;
@@ -348,6 +414,9 @@ for (const [file, budget] of Object.entries(BUDGETS)) {
 
   await document.transform(dedup(), weld());
 
+  if (budget.canonical) await canonical(document, budget.canonical);
+  if (budget.meshTriangles) simplifyMeshes(document, budget.meshTriangles);
+
   if (budget.recenter) {
     const { min, max } = getBounds(document.getRoot().listScenes()[0]);
     await document.transform(center({ pivot: [(min[0] + max[0]) / 2, budget.base ? min[1] : 0, (min[2] + max[2]) / 2] }));
@@ -411,7 +480,8 @@ for (const [file, budget] of Object.entries(BUDGETS)) {
     prune(),
     ...(budget.texture
       ? // Only the source's PNG and JPEG: a WebP is already ours, and encoding it again would lose quality each run.
-        [textureCompress({ encoder: sharp, targetFormat: "webp", resize: [budget.texture, budget.texture], quality: 82, formats: /^(png|jpeg)$/ })]
+        // (`formats` is matched against the MIME type: "image/png", not "png".)
+        [textureCompress({ encoder: sharp, targetFormat: "webp", resize: [budget.texture, budget.texture], quality: 82, formats: /^image\/(png|jpeg)$/ })]
       : []),
     meshopt({ encoder: MeshoptEncoder, level: "medium" })
   );
