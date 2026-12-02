@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createSeededRandom } from "../random";
-import { createPod, formationSlot, GRAVITY, LEAP_HEIGHT, stepDolphin, stepPod, type Dolphin, type World } from "./brain";
+import { createPod, formationSlot, GRAVITY, LEAP_HEIGHT, ROLL_PEAK, ROLL_TIME, stepDolphin, stepPod, type Dolphin, type World } from "./brain";
 
 const DT = 1 / 60;
 
@@ -70,6 +70,70 @@ describe("a leap", () => {
     expect(d.pitch).toBeGreaterThan(0.3);
     while (d.vy > -10) stepDolphin(d, [d], world, DT, random);
     expect(d.pitch).toBeLessThan(-0.1);
+  });
+});
+
+describe("leaving the water", () => {
+  it("sweeps up and out on one smooth curve: no jump in height, speed or angle at the surface", () => {
+    const world = makeWorld();
+    const random = createSeededRandom(4);
+    const [d] = createPod(1, world, random);
+    let worstStep = 0;
+    let worstTurn = 0;
+    let lowest = 0;
+    let exits = 0;
+    let previous = { y: d.y, pitch: d.pitch, phase: d.phase };
+    for (let t = 0; t < 240 && exits < 6; t += DT) {
+      world.time += DT;
+      stepDolphin(d, [d], world, DT, random, { exit: () => exits++ });
+      worstStep = Math.max(worstStep, Math.abs(d.y - previous.y));
+      if (previous.phase !== "cruise" || d.phase !== "cruise") worstTurn = Math.max(worstTurn, Math.abs(d.pitch - previous.pitch));
+      if (d.phase === "burst") lowest = Math.min(lowest, d.y);
+      previous = { y: d.y, pitch: d.pitch, phase: d.phase };
+    }
+    expect(exits).toBeGreaterThan(2);
+    // The fastest it moves is about the breach's launch speed: under a frame's worth of it.
+    expect(worstStep).toBeLessThan(Math.sqrt(2 * GRAVITY * LEAP_HEIGHT.breach) * DT * 1.2);
+    expect(worstTurn).toBeLessThan(0.12);
+    // The run-up dips below cruising depth, but not far.
+    expect(lowest).toBeGreaterThan(-16);
+  });
+
+  it("throws a breach onto its side, and keeps a leap nearly upright", () => {
+    const world = makeWorld();
+    const random = createSeededRandom(8);
+    const [d] = createPod(1, world, random);
+    for (const [kind, twist] of [["breach", 1.4], ["leap", 0.2]] as const) {
+      Object.assign(d, { phase: "airborne", kind, twist, bank: 0, y: 0, speed: 60, leapsLeft: 1, vy: Math.sqrt(2 * GRAVITY * LEAP_HEIGHT[kind]) });
+      while (d.phase === "airborne") stepDolphin(d, [d], world, DT, random);
+      expect(Math.abs(d.bank)).toBeGreaterThan(Math.abs(twist) * 0.8);
+      expect(Math.abs(d.bank)).toBeLessThan(Math.abs(twist) * 1.05);
+    }
+  });
+});
+
+describe("a breath", () => {
+  it("rolls up through the surface, nose up then down, and back under", () => {
+    const world = makeWorld({ reducedMotion: true });
+    const random = createSeededRandom(6);
+    const [d] = createPod(1, world, random);
+    d.breathAt = world.time + 1;
+    let top = -Infinity;
+    let noseUp = 0;
+    let noseDown = 0;
+    let breaths = 0;
+    for (let t = 0; t < 1 + ROLL_TIME + 2; t += DT) {
+      world.time += DT;
+      stepDolphin(d, [d], world, DT, random, { breath: () => breaths++ });
+      top = Math.max(top, d.y);
+      noseUp = Math.max(noseUp, d.pitch);
+      noseDown = Math.min(noseDown, d.pitch);
+    }
+    expect(breaths).toBe(1);
+    expect(top).toBeCloseTo(ROLL_PEAK, 1);
+    expect(noseUp).toBeGreaterThan(0.08);
+    expect(noseDown).toBeLessThan(-0.08);
+    expect(d.y).toBeLessThan(-3);
   });
 });
 

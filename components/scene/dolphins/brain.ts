@@ -5,11 +5,14 @@
 // surface at 0. A heading h points along (sin h, −cos h). Pitch is nose up.
 //
 // A dolphin cruises under the surface, steering to waypoints, around obstacles
-// and its pod-mates, and surfaces now and then to breathe. When it leaps it
-// bursts to speed while rising, leaves the water on a ballistic arc
-// (y = v₀t − ½gt², v₀ = √(2gh) for an apex height h), meets the water again and
-// dives back to cruising depth. Porpoising strings short leaps together; a
-// breach is a rare high one. Activity follows the sun: they swim all night but
+// and its pod-mates, and now and then rolls up through the surface to breathe:
+// the head and blowhole first, then the back and fin arching over, then down
+// again. When it leaps it bursts to speed, dipping a little deeper for its run
+// and sweeping up on one smooth curve that leaves the water at the speed and
+// angle of the leap; it flies a ballistic arc (y = v₀t − ½gt², v₀ = √(2gh) for
+// an apex height h), meets the water again and dives back to cruising depth.
+// Porpoising strings short leaps together; a breach is a rare high one that
+// twists in the air and comes down on its side. Activity follows the sun: they swim all night but
 // rarely leap, and never leap under reduced motion. When the world isn't calm
 // (bad weather, night), they stay down: no leaps and no breaths at the surface.
 
@@ -43,6 +46,16 @@ export interface Dolphin {
   syncWith: number;
   /** How many leaps this run started with (porpoising strings several). */
   runLength: number;
+  /** The vertical speed when the burst began: its curve starts from it. */
+  burstVy: number;
+  /** This leap's roll in the air (radians): a little for a leap, onto its side for a breach. */
+  twist: number;
+  /** Seconds into a roll at the surface to breathe, or −1. */
+  rollTime: number;
+  rollFrom: number;
+  breathed: boolean;
+  /** How far the nose still is from its path, settling (followPath). */
+  pitchOffset: number;
 }
 
 export interface Obstacle {
@@ -78,13 +91,20 @@ export interface DolphinEvents {
 
 export const GRAVITY = 60;
 export const LEAP_HEIGHT: Record<LeapKind, number> = { leap: 13, porpoise: 6.5, breach: 22 };
+/**
+ * A breath: a roll up through the surface and down again over ROLL_TIME seconds,
+ * the body's middle rising to ROLL_PEAK (the back and the fin out of the water,
+ * the blowhole clear just before the top, when the breath is taken).
+ */
+export const ROLL_TIME = 2.4;
+export const ROLL_PEAK = -1.5;
+const BREATH_AT = 0.42;
 
 const CRUISE_SPEED: [number, number] = [26, 40];
 const BURST_SPEED = 66;
 const BURST_TIME = 1.3;
 const PORPOISE_BURST_TIME = 0.45;
 const CRUISE_DEPTH: [number, number] = [-8, -5.5];
-const LAUNCH_DEPTH = -1.2;
 const MAX_TURN = 1.1; // rad/s while cruising
 const OBSTACLE_CLEARANCE = 90;
 const SOCIAL_DISTANCE = 16; // dolphins swim close: about a body length
@@ -166,6 +186,12 @@ export function createPod(count: number, world: World, random: () => number): Do
       burstFrom: 0,
       syncWith: -1,
       runLength: 1,
+      burstVy: 0,
+      twist: 0,
+      rollTime: -1,
+      rollFrom: 0,
+      breathed: false,
+      pitchOffset: 0,
     };
     chooseTarget(d, world, random);
     pod.push(d);
@@ -283,7 +309,18 @@ function startLeap(d: Dolphin, kind: LeapKind, random: () => number) {
   d.phase = "burst";
   d.phaseTime = 0;
   d.burstFrom = d.y;
+  d.burstVy = d.vy;
+  d.rollTime = -1;
+  d.twist = pickTwist(kind, random);
   d.nextActionAt = Infinity;
+}
+
+/** How far a leap rolls in the air: a breach throws itself onto its side. */
+function pickTwist(kind: LeapKind, random: () => number) {
+  const side = random() < 0.5 ? -1 : 1;
+  if (kind === "breach") return side * (1.2 + 0.5 * random());
+  if (kind === "leap") return side * 0.3 * random();
+  return 0;
 }
 
 /** A leap needs open water from here to where it lands (about 260 units ahead). */
@@ -322,17 +359,36 @@ function cruise(d: Dolphin, pod: Dolphin[], world: World, dt: number, random: ()
   d.speed += (wantSpeed - d.speed) * Math.min(1, dt * 1.6);
   moveAlongHeading(d, dt, world.obstacles);
 
-  // Depth: a slow swell around cruising depth, up to the surface to breathe (unless out of sight).
+  // Depth: a slow swell around cruising depth; now and then a roll up through
+  // the surface to breathe (unless out of sight).
   const away = world.calm === false;
-  const breathing = !away && world.time >= d.breathAt;
-  const wantY = breathing ? -0.6 : d.cruiseDepth + Math.sin(world.time * 0.7 + d.id) * 0.8;
+  const swell = d.cruiseDepth + Math.sin(world.time * 0.7 + d.id) * 0.8;
   const previousY = d.y;
-  d.y += (wantY - d.y) * Math.min(1, dt * (breathing ? 1.6 : 0.8));
-  d.pitch += (Math.atan2(d.y - previousY, Math.max(d.speed * dt, 1e-3)) - d.pitch) * Math.min(1, dt * 4);
-  if (breathing && d.y > -1) {
-    events.breath?.(d);
-    d.breathAt = world.time + 12 + random() * 14;
+  if (d.rollTime < 0 && !away && world.time >= d.breathAt) {
+    d.rollTime = 0;
+    d.rollFrom = d.y;
+    d.breathed = false;
   }
+  if (d.rollTime >= 0) {
+    d.rollTime += dt;
+    const u = d.rollTime / ROLL_TIME;
+    if (u >= 1 || away) {
+      d.rollTime = -1;
+      d.breathAt = world.time + 12 + random() * 14;
+    } else {
+      // From where it was back toward its swell, with an arch up through the surface on top.
+      const base = d.rollFrom + (swell - d.rollFrom) * u;
+      const arch = Math.sin(Math.PI * u) ** 2;
+      d.y = base + (ROLL_PEAK - base) * arch;
+      if (!d.breathed && u >= BREATH_AT) {
+        d.breathed = true;
+        events.breath?.(d);
+      }
+    }
+  }
+  if (d.rollTime < 0) d.y += (swell - d.y) * Math.min(1, dt * 0.8);
+  d.vy = (d.y - previousY) / Math.max(dt, 1e-3);
+  d.pitch += (Math.atan2(d.y - previousY, Math.max(d.speed * dt, 1e-3)) - d.pitch) * Math.min(1, dt * (d.rollTime >= 0 ? 10 : 4));
 
   if (world.time >= d.nextActionAt) {
     if (away || !canLeap(d, world)) {
@@ -353,6 +409,7 @@ function cruise(d: Dolphin, pod: Dolphin[], world: World, dt: number, random: ()
         other.leapsLeft = d.leapsLeft;
         other.syncWith = d.id;
         other.burstFrom = other.y;
+        other.burstVy = other.vy;
       }
     }
   }
@@ -370,15 +427,21 @@ function burst(d: Dolphin, pod: Dolphin[], world: World, dt: number, events: Dol
     d.speed += (BURST_SPEED - d.speed) * Math.min(1, dt * 2.4);
   }
   moveAlongHeading(d, dt, world.obstacles);
+  // One smooth curve (cubic Hermite) from where and how fast it was moving to
+  // the surface, arriving at the leap's own launch speed: a little deeper for
+  // the run first, then a steepening sweep up and out. No pause under the surface.
+  const launch = Math.sqrt(2 * GRAVITY * LEAP_HEIGHT[d.kind]);
   const t = Math.min(1, d.phaseTime / duration);
-  const ease = t * t * (3 - 2 * t);
-  d.y = d.burstFrom + (LAUNCH_DEPTH - d.burstFrom) * ease;
-  d.pitch += (0.35 - d.pitch) * Math.min(1, dt * 4);
+  const t2 = t * t;
+  const t3 = t2 * t;
+  d.y = (2 * t3 - 3 * t2 + 1) * d.burstFrom + (t3 - 2 * t2 + t) * duration * d.burstVy + (t3 - t2) * duration * launch;
+  d.vy = ((6 * t2 - 6 * t) * d.burstFrom) / duration + (3 * t2 - 4 * t + 1) * d.burstVy + (3 * t2 - 2 * t) * launch;
+  followPath(d, dt);
   if (t >= 1) {
     d.phase = "airborne";
     d.phaseTime = 0;
     d.y = 0;
-    d.vy = Math.sqrt(2 * GRAVITY * LEAP_HEIGHT[d.kind]);
+    d.vy = launch;
     events.exit?.(d);
   }
   if (d.y > -2.5 && world.time >= d.wakeAt) {
@@ -387,13 +450,30 @@ function burst(d: Dolphin, pod: Dolphin[], world: World, dt: number, events: Dol
   }
 }
 
+/**
+ * Under water the nose points along the path (its velocity). A phase that
+ * begins at another angle (a breach comes down flat; the cruise eases its
+ * pitch) starts from it and settles onto the path within a moment: never a snap.
+ */
+function followPath(d: Dolphin, dt: number) {
+  const along = Math.atan2(d.vy, d.speed);
+  if (d.phaseTime <= dt * 1.5) d.pitchOffset = d.pitch - along;
+  else d.pitchOffset *= Math.exp(-dt * 6);
+  d.pitch = along + d.pitchOffset;
+}
+
 function airborne(d: Dolphin, world: World, dt: number, events: DolphinEvents) {
   // Ballistic: constant forward speed, gravity on the vertical.
   d.y += d.vy * dt - 0.5 * GRAVITY * dt * dt;
   d.vy -= GRAVITY * dt;
   moveAlongHeading(d, dt, world.obstacles);
-  d.pitch = Math.atan2(d.vy, d.speed);
-  d.bank *= 1 - Math.min(1, dt * 2);
+  // The nose follows the arc; a breach turns over onto its side as it falls
+  // and comes down flatter, to land on it with a slap.
+  const launch = Math.sqrt(2 * GRAVITY * LEAP_HEIGHT[d.kind]);
+  const falling = Math.min(1, Math.max(0, (launch * 0.35 - d.vy) / (launch * 1.1)));
+  const roll = falling * falling * (3 - 2 * falling);
+  d.pitch = Math.atan2(d.vy, d.speed) * (d.kind === "breach" ? 1 - 0.5 * roll : 1);
+  d.bank += (d.twist * roll - d.bank) * Math.min(1, dt * 6);
   if (d.y <= 0 && d.vy < 0) {
     d.y = 0;
     d.leapsLeft -= 1;
@@ -410,12 +490,14 @@ function dive(d: Dolphin, pod: Dolphin[], world: World, dt: number, random: () =
   d.y = Math.min(0, d.y + d.vy * dt);
   steer(d, pod, world, dt, MAX_TURN * 0.5);
   moveAlongHeading(d, dt, world.obstacles);
-  d.pitch += (Math.atan2(d.vy, d.speed) - d.pitch) * Math.min(1, dt * 5);
+  // The nose follows the plunge as it levels out.
+  followPath(d, dt);
 
   if (d.leapsLeft > 0 && d.phaseTime > 0.35) {
     d.phase = "burst";
     d.phaseTime = 0;
     d.burstFrom = d.y;
+    d.burstVy = d.vy;
     return;
   }
   if (d.phaseTime > 2.2) {

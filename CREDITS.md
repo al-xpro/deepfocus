@@ -17,8 +17,15 @@ it, like a shore; the promontory's scan pieces are joined and their near-identic
 together before simplifying (closing the gaps between scan patches), its emissive color is
 removed and it's drawn double-sided; the volcano is recentered and its emissive color
 removed; the palms' fronds are alpha-tested instead of blended; the palms' fronds and
-trunks sway in a wind added in a shader, and the seagull's wings and legs are posed (folded,
-tucked, lowered) on top of its own animation.
+trunks sway in a wind added in a shader. The dolphin and the seagull come as still models
+and are brought to life in code: both are turned to face forward and scaled in the file;
+the dolphin's body bends in a shader as it swims (a wave down to the flukes) and along the
+curve it travels (arched over a leap or a roll at the surface, sideways in a turn); the
+seagull's parts are simplified each to its own budget (its feet were most of its
+triangles), and in the scene its wings are posed in a shader as a three-bone wing would
+be (beating, gliding, held up, folded along the sides), its head, legs and feet move on
+pivots, its feathers are drawn matte and its wings tinted a gull's pale grey with dark
+tips.
 
 | File | Model | Author | License |
 | --- | --- | --- | --- |
@@ -29,13 +36,8 @@ tucked, lowered) on top of its own animation.
 | `public/models/group_of_cliff_2.glb` | ["Cliff"](https://sketchfab.com/3d-models/cliff-082da1166a814c6e9c9e6c1b38159e4e) | [DJMaesen](https://sketchfab.com/bumstrum) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | `public/models/volcano.glb` | ["Volcano"](https://sketchfab.com/3d-models/volcano-0aa90a20d5cb47de90ec5d1bcd5aff31) | [k3ddesign](https://sketchfab.com/K3DDesign) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 | `public/models/palm_trees.glb` | ["Palm Trees"](https://sketchfab.com/3d-models/palm-trees-20f8a8d5054b4191afb7cf3270dbd586) | [ElectroNick](https://sketchfab.com/ElectroNick) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| `public/models/dolphin.glb` | ["Model 61A - Bottlenose Dolphin"](https://sketchfab.com/3d-models/model-61a-bottlenose-dolphin-2ec20f15b08c4c2fb16e4df5d837b893) | [DigitalLife3D](https://sketchfab.com/DigitalLife3D) | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) |
-| `public/models/seagull.glb` | ["Seagull"](https://sketchfab.com/3d-models/seagull-1d3b3cea037f4fb3bc9fbd72013bb94a) | [kenchoo](https://sketchfab.com/kenchoo) | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) |
-
-The dolphin and the seagull are under NonCommercial licenses: DeepFocus is a non-commercial
-concept (no ads, sales or sign-ups). The seagull's license is also ShareAlike: the modified
-copy in this repository, `public/models/seagull.glb`, is shared under the same license,
-CC BY-NC-SA 4.0.
+| `public/models/dolphin.glb` | ["Dolphin model (with easy texture)"](https://sketchfab.com/3d-models/dolphin-model-with-easy-texture-ece0cd544108424ba1e665db2149d74d) | [Sky4gj](https://sketchfab.com/sky4gj) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| `public/models/seagull.glb` | ["seagull v1"](https://sketchfab.com/3d-models/seagull-v1-f3fa166ff6bd4ffe8133f6f6eed74d64) | [Julian Johnson-Mortimer](https://sketchfab.com/FreddyFoxFreddy) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 The beach is under the Sketchfab Standard license, chosen by the maintainer: it's used in
 the scene, not offered on its own or for reuse. Its author asks that it not be used to

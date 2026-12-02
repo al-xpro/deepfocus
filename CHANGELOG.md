@@ -92,6 +92,19 @@ All notable changes to this project, newest first. Versions follow
 
 ### Changed
 
+- The dolphin and the seagull are new models under CC BY (Sky4gj's dolphin, Julian
+  Johnson-Mortimer's "seagull v1"), in place of the NonCommercial ones, so the scene can
+  be shown in a studio's portfolio. Both come still; they move in code. The dolphins bend
+  along the curve they travel, sweep up out of the water on one smooth curve (dipping for
+  a run first), arch over the top of a leap with water streaming off the flukes, and a
+  breach twists onto its side; to breathe they roll up through the surface, head, back and
+  fin. The gulls fold their wings along their sides as birds do, flare to land with their
+  wings held up a moment, crouch and open them high to take off (pattering off the water),
+  stop a spell of beats on a level downstroke, fly higher in flocks, stand flat-footed on
+  level rock, and lift a wing to preen it, the head turned round into it; their feathers
+  are matte, their wings a gull's pale grey with dark tips. Their paths keep clear of the
+  rocks (checked against the rocks' real shapes, not circles on the water).
+
 - Faster on a phone (v1.4): the loading panel waits only for the first view (the sea,
   the promontory, the volcano); the beach, the stacks, the dolphins and the gulls load
   after it and fade in. On a slow 4G phone profile the panel leaves after 11 s instead of
@@ -185,6 +198,14 @@ All notable changes to this project, newest first. Versions follow
 
 ### Fixed
 
+- Gulls in a flock no longer slow to half speed and rush as they pass the viewer: their
+  paths' length is sampled finely enough for a steady pace across joins of very different
+  lengths (landings and take-offs too).
+- The gulls' and dolphins' shaders compile as they load, for the screen and the sea's
+  reflection, instead of on their first appearance: a flock entering the view stalled
+  the frame for a third of a second.
+- No dolphin stands at the viewer's spot for a moment as the second stage loads: each is
+  hidden until the pod has placed it.
 - The promontory's reflection flickered while dragging the view, most on calm, sunny
   days: the sea's mirror was drawn at a fixed 512 × 512 with no anti-aliasing, and the
   canopy's coarse, jagged texels jumped from one frame to the next as the view turned.
