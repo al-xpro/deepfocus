@@ -7,6 +7,7 @@ import { getWeather, seasonal } from "../sceneFrame";
 import { OBSTACLES } from "../landscape";
 import { motionPrefs } from "../motionPrefs";
 import { seaCurrent } from "./waterPools";
+import { ICE_OPACITY, ICE_TINTS } from "../ice";
 import {
   birchGeometry,
   flowerGeometry,
@@ -62,14 +63,12 @@ interface Kind {
 }
 
 /**
- * Winter's ice: translucent, the color of the water it floats in (opaque white
- * pancakes looked like plates laid on the ocean), glassy, a little paler where
- * it stands out of the water.
+ * Winter's ice: translucent, the color of the water it floats in (ice.ts, as the
+ * frozen bay), glassy, a little paler where it stands out of the water.
  */
-const ICE_TINTS = ["#9fd4dc", "#b3dee4", "#8cc6d2"];
 const ICE_MATERIAL: THREE.MeshStandardMaterialParameters = {
   transparent: true,
-  opacity: 0.55,
+  opacity: ICE_OPACITY,
   depthWrite: false,
   roughness: 0.18,
   envMapIntensity: 1.2,

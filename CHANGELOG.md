@@ -5,12 +5,26 @@ All notable changes to this project, newest first. Versions follow
 
 ## Unreleased
 
+Nothing yet.
+
+## v1.4 · 2026-12-05
+
+Fast and findable.
+
 ### Added
 
-- Findable (v1.4): canonical links, an Open Graph image for the home page, robots,
+- The opening view as a picture while the 3D scene starts: one of seventeen pictures
+  taken in the scene (night, dawn, sunrise, morning, day and a grey sky; afternoon,
+  evening, sunset and dusk with the sun to the left, the center or the right), picked
+  before the first paint for the visitor's time, season and time zone (and a grey
+  weather they chose), 5–61 KB. The interface shows over it at once, and it crossfades
+  into the scene once the scene has drawn its first frames. It replaces the "Loading the
+  ocean" panel; a hairline at the top fills with the download.
+  `scripts/first-view.mjs` takes them again when the scene's look changes.
+- Findable: canonical links, an Open Graph image for the home page, robots,
   sitemap and a web manifest from the app, structured data for the site, the concept
   and its author.
-- Security headers (v1.4): a Content Security Policy with no `'unsafe-inline'` for
+- Security headers: a Content Security Policy with no `'unsafe-inline'` for
   scripts (the pages' own inline scripts allowed by hash after the build), framing
   refused, HSTS, `nosniff`, a referrer policy, and a permissions policy that allows only
   geolocation, on this site.
@@ -18,6 +32,88 @@ All notable changes to this project, newest first. Versions follow
 - End-to-end smoke tests on the production build (Playwright, desktop and phone): the
   pages, the canvas, the keyboard, the files for search engines and agents, the headers.
   CI runs them after the unit tests.
+
+### Changed
+
+- The frozen bay is clear ice the color of the water, like the pancakes and floes
+  adrift nearer: plates of the floes' own pale blue-green, as see-through as they are,
+  paler along each rim, with thin seams of new ice between them instead of black
+  cracks. The field guide's picture of it is retaken.
+- No stall the first time something shows: every shader the scene can draw (the
+  islands behind the starting view, rain, snow, hail and lightning, each season's drift,
+  the rainbow, the aurora) is compiled at once, side by side, before the first frame,
+  and a model arriving later stays hidden until its own are ready. Shader error checks
+  are on in development only. With a desktop GPU in a phone-sized window, the scene is
+  ready in 0.7 s instead of 3.7 s, waiting 24 ms on the compiler instead of 1.9 s, and
+  the first drag, season and weather compile nothing (the first winter froze a frame for
+  0.3 s).
+- The horizon's color is read back without stopping the page (into a buffer, picked up
+  a frame or two later), and the sky's environment is redrawn at most eight times a
+  second while the weather changes: a change of weather spent up to 1.5 s waiting on the
+  GPU, now a few milliseconds.
+- The gulls' map of the rocks and their perches are measured ahead, from the models
+  (`life/rockMap.json`, written by a test), instead of by casting rays in the page as the
+  rocks arrived (about 0.7 s on a slow phone).
+- The view opens still, on the picture's view, and starts its slow turn 15 seconds
+  after the scene is shown (as it picks up again after a drag).
+- The dolphin and the seagull are new models under CC BY (Sky4gj's dolphin, Julian
+  Johnson-Mortimer's "seagull v1"), in place of the NonCommercial ones, so the scene can
+  be shown in a studio's portfolio. Both come still; they move in code. The dolphins bend
+  along the curve they travel, sweep up out of the water on one smooth curve (dipping for
+  a run first), arch over the top of a leap with water streaming off the flukes, and a
+  breach twists onto its side; to breathe they roll up through the surface, head, back and
+  fin. The gulls fold their wings along their sides as birds do, flare to land with their
+  wings held up a moment, crouch and open them high to take off (pattering off the water),
+  stop a spell of beats on a level downstroke, fly higher in flocks, stand flat-footed on
+  level rock, and lift a wing to preen it, the head turned round into it; their feathers
+  are matte, their wings a gull's pale grey with dark tips. Their paths keep clear of the
+  rocks (checked against the rocks' real shapes, not circles on the water).
+- Faster on a phone: the loading panel waits only for the first view (the sea,
+  the promontory, the volcano); the beach, the stacks, the dolphins and the gulls load
+  after it and fade in. On a slow 4G phone profile the panel leaves after 11 s instead of
+  21.5 s, on 4G after 3.0 s instead of 4.8 s; the page's largest paint comes at 0.7 s
+  instead of 4.5 s.
+- Lighter models: the volcano (10K to 2.6K triangles, 286 to 92 KB), the palms (12K to
+  5.1K), and the promontory without its base under the sea, which the water always hid
+  (70K to 59K triangles, 1.11 to 1.02 MB; everything above the water as it was). The
+  scene's models are 2.7 MB in all (were 3.0).
+- One light fewer (the ambient folded into the sky's light, the same image); gulls out of
+  view and out of the sea's reflection aren't drawn; a device that can't hold about 45
+  frames a second gets a lighter resolution, decided once a few seconds after the scene
+  appears and never changed while looking around.
+- The README's picture: the page at summer dusk. The field guide's rainbow, retaken with
+  the smaller beach.
+
+### Fixed
+
+- On phones the first panel opened flew up to the top of the screen and fell back into
+  place: the sheet's spring started with a fling. Later opens were already smooth.
+- The field guide put the aurora "to your right up north": north is on the left of the
+  starting view, beside the volcano (south of the equator, on the right).
+- Gulls in a flock no longer slow to half speed and rush as they pass the viewer: their
+  paths' length is sampled finely enough for a steady pace across joins of very different
+  lengths (landings and take-offs too).
+- The gulls' and dolphins' shaders compile as they load, for the screen and the sea's
+  reflection, instead of on their first appearance: a flock entering the view stalled
+  the frame for a third of a second.
+- No dolphin stands at the viewer's spot for a moment as the second stage loads: each is
+  hidden until the pod has placed it.
+- v1.4 didn't deploy: on Vercel, Next builds through Vercel's adapter, which writes
+  the pages and the headers to `.next/output` before the build's last step, so the CSP's
+  script hashes found no pages and the build failed. The hashes are now read from those
+  pages and added to the headers Vercel deploys, as well as to those `next start` serves.
+- The promontory's reflection flickered while dragging the view, most on calm, sunny
+  days: the sea's mirror was drawn at a fixed 512 × 512 with no anti-aliasing, and the
+  canopy's coarse, jagged texels jumped from one frame to the next as the view turned.
+  The mirror is now half the canvas's resolution with 4× multisampling, and the
+  reflection moves as steadily as the land.
+
+## v1.3 · 2026-12-01
+
+Real sky.
+
+### Added
+
 - Each album track is downloaded once per visitor: a service worker (`public/sw.js`)
   downloads it in full on its first play, streaming it to the player as it arrives,
   keeps it, and answers every later request (seeks, replays, next visits) from it.
@@ -32,7 +128,7 @@ All notable changes to this project, newest first. Versions follow
   when the visitor picks one, with the system's media controls.
 - The field guide as Markdown for agents (`/guide/llms.txt`): "For agents" on the guide
   opens it, and `llms.txt` lists it.
-- Seasons (v1.3): the date and the place's latitude set a season. A cold winter cools
+- Seasons: the date and the place's latitude set a season. A cold winter cools
   the light and turns the sea steel grey; a warm sea turns turquoise. Each season adds
   its own on the water, a few of each around the viewer (the ocean stays clear): spring,
   blossoms of cherry, plum, frangipani and hibiscus floating in loose rafts, with petals
@@ -59,7 +155,7 @@ All notable changes to this project, newest first. Versions follow
   essay, one entry per thing it can show, each with a picture taken in the scene from
   somewhere other than the visitor's spot, and when it's best seen. Photo mode
   (`?camera=`, `?drift=`) takes the pictures.
-- Hail (v1.3), a summer weather: a dark sky, a little rain, white stones falling fast
+- Hail, a summer weather: a dark sky, a little rain, white stones falling fast
   that hop once off the sea, rings on the water, now and then distant thunder. Live
   weather with hail (WMO 96, 99) shows it too.
 - Snow falls as snowflakes: small six-armed crystals turning as they fall (a soft dot
@@ -75,7 +171,7 @@ All notable changes to this project, newest first. Versions follow
 - A zen bell rings as a focus session starts and as it ends, with or without the ocean
   sound (which dips under it); the end bell is set on the audio clock, so it rings on
   time in a background tab. Sessions can also be 5 minutes.
-- "Save this sky" (v1.3): a dock button saves the scene as it is, without the interface,
+- "Save this sky": a dock button saves the scene as it is, without the interface,
   with a small DeepFocus mark in the corner, at the screen's size, a phone's (1290 ×
   2796), a desktop's (2880 × 1800) or 4K; one frame rendered on demand, so the drawing
   buffer is never kept. Phones get the share sheet.
@@ -89,37 +185,65 @@ All notable changes to this project, newest first. Versions follow
   the body.
 - `?life=perch`, `?life=feed` or `?life=fly` shows only that kind of gull episode, for
   review.
+- At night the promontory, the rocks, the reef, the palms and the volcano were pure black
+  while their reflections kept their color: the night's exposure put them under the toe
+  of the tone curve, which maps the darkest values to zero, and the palms and the volcano
+  were capped to a black sky. They now keep a dark version of their own color, and their
+  reflections are unchanged. The volcano, 18.5 km out, stays a silhouette just off black
+  (fainter still in fog, rain, snow and storms).
+- In development (`npm run dev`) the volcano was bright at sunrise and sunset, and the
+  haze was a hand-tuned table rather than the sky: React runs each memo twice there, and
+  the scene the horizon is measured in lost its sky to the second run, so the probe read
+  an empty sky. The volcano is now about a third as bright as the sky behind it around
+  sunrise and sunset.
+- Shooting stars crossed in front of the clouds: they now pass behind them, like the
+  stars.
+- Nothing on the page could stick to the top while scrolling (`overflow-x: hidden` on
+  both the root and the body made the body a scroll container that never scrolls).
+- A previewed season fell back to the one before from midnight to 1 a.m. east of
+  Greenwich (the aurora and the ice vanished in a winter preview in Rome): the day was
+  counted in UTC, and the preview shows the season's first day.
+- The volcano glowed orange at sunrise and sunset, and stood out as a lit brown or pale
+  cone for hours after sunrise and before sunset: its haze came from eight directions
+  blended over half the horizon (which carried the sun's red glow round to it), its
+  crater glow came on with the sun's height rather than the dark, and its "never brighter
+  than its sky" cap was set before tone mapping, which squeezed it up to nearly the sky's
+  own brightness on a bright day. It now takes the sky measured right behind it, is drawn
+  in that sky's color, about half as bright as its sky at every hour, its steam never
+  brighter than the sky, and it glows only after dusk.
+- The palms glowed, washed out, at night: their colors were lifted on the model's shared
+  materials, so the lift compounded on every mount (twice in development, again on each
+  hot reload). They now have their own materials and the model's own colors, are never
+  brighter than the sky behind them, and turn white only where snow settles on them.
+- Winter's floating ice flickered: it bobbed by more than it stood above the water.
+- Floating blossoms and leaves flickered, half hidden, and seemed to hover: they rocked
+  through the water's surface and were mirrored in the sea right under themselves. They
+  now lie just above the water, barely rocking, and stay out of the reflection; there are
+  fewer of them, and none in the foreground.
+- The moon was drawn on the sea after it had set; it now sets, and the islands pass in
+  front of it. The sun's disc no longer shows under the horizon either.
+- Red streaks on the sea at dusk and a maroon cast at night (three's water squared the
+  sunset color; the night sky took the color of the air's extinction).
+- The promontory and the volcano turned white in fog, rain, storms, snow and under cloud
+  (a fixed haze color was mixed in after tone mapping, brighter than the dark sky).
+- The puff of mist when a dolphin surfaced looked like a gas flame: removed.
+- Dolphins leapt among gulls floating on the water: the pod now keeps away from them.
+- The reef's palms turned into white ghosts in fog and storms (they took the average
+  haze, not the sky behind the reef).
+- A seam in thick fog where the horizon's measured colors met (they're now joined by a
+  smooth curve).
+- Stars for a real place follow its sun, not a fixed evening schedule.
+- A real sky: the sun, the moon and its phase for the visitor's place, and the
+  weather there now (clouds, an overcast deck, fog, rain, storms with lightning, snow),
+  fading in over a few seconds. The place comes from the connection (no prompt), the
+  time zone, or a precise position the visitor chooses to share; our own route
+  (`/api/sky`) validates it, rounds it to about 11 km, asks Open-Meteo (cached ten
+  minutes) and is rate-limited. The time panel shows the place, the weather and the
+  real sunrise, noon and sunset, and previews any condition. Daylight now counts from
+  30° of sun, so a low winter sun reads as day, not as a long sunset.
 
 ### Changed
 
-- The dolphin and the seagull are new models under CC BY (Sky4gj's dolphin, Julian
-  Johnson-Mortimer's "seagull v1"), in place of the NonCommercial ones, so the scene can
-  be shown in a studio's portfolio. Both come still; they move in code. The dolphins bend
-  along the curve they travel, sweep up out of the water on one smooth curve (dipping for
-  a run first), arch over the top of a leap with water streaming off the flukes, and a
-  breach twists onto its side; to breathe they roll up through the surface, head, back and
-  fin. The gulls fold their wings along their sides as birds do, flare to land with their
-  wings held up a moment, crouch and open them high to take off (pattering off the water),
-  stop a spell of beats on a level downstroke, fly higher in flocks, stand flat-footed on
-  level rock, and lift a wing to preen it, the head turned round into it; their feathers
-  are matte, their wings a gull's pale grey with dark tips. Their paths keep clear of the
-  rocks (checked against the rocks' real shapes, not circles on the water).
-
-- Faster on a phone (v1.4): the loading panel waits only for the first view (the sea,
-  the promontory, the volcano); the beach, the stacks, the dolphins and the gulls load
-  after it and fade in. On a slow 4G phone profile the panel leaves after 11 s instead of
-  21.5 s, on 4G after 3.0 s instead of 4.8 s; the page's largest paint comes at 0.7 s
-  instead of 4.5 s.
-- Lighter models: the volcano (10K to 2.6K triangles, 286 to 92 KB), the palms (12K to
-  5.1K), and the promontory without its base under the sea, which the water always hid
-  (70K to 59K triangles, 1.11 to 1.02 MB; everything above the water as it was). The
-  scene's models are 2.7 MB in all (were 3.0).
-- One light fewer (the ambient folded into the sky's light, the same image); gulls out of
-  view and out of the sea's reflection aren't drawn; a device that can't hold about 45
-  frames a second gets a lighter resolution, decided once a few seconds after the scene
-  appears and never changed while looking around.
-- The README's picture: the page at summer dusk. The field guide's rainbow, retaken with
-  the smaller beach.
 - Panels on desktop have a caret pointing at the button that opened them. The dock's
   panels line up with the dock's right edge; the credits open centered on their link.
 - The sea stacks keep their rock's color in the low sun: lit head-on by the sunset's
@@ -160,7 +284,6 @@ All notable changes to this project, newest first. Versions follow
 - "For agents" opens in a new tab.
 - The ocean sound and its button are gone: the album replaces them. The focus bell
   stays, synthesized in the browser.
-
 - The time panel: "Live" at the top brings back the live time, season and weather at
   once (the season's "Today" and the weather's "Live" are gone); while everything is
   live, today's season and the live weather are ringed in their rows. The place and
@@ -198,23 +321,6 @@ All notable changes to this project, newest first. Versions follow
 
 ### Fixed
 
-- Gulls in a flock no longer slow to half speed and rush as they pass the viewer: their
-  paths' length is sampled finely enough for a steady pace across joins of very different
-  lengths (landings and take-offs too).
-- The gulls' and dolphins' shaders compile as they load, for the screen and the sea's
-  reflection, instead of on their first appearance: a flock entering the view stalled
-  the frame for a third of a second.
-- No dolphin stands at the viewer's spot for a moment as the second stage loads: each is
-  hidden until the pod has placed it.
-- v1.4 didn't deploy: on Vercel, Next builds through Vercel's adapter, which writes
-  the pages and the headers to `.next/output` before the build's last step, so the CSP's
-  script hashes found no pages and the build failed. The hashes are now read from those
-  pages and added to the headers Vercel deploys, as well as to those `next start` serves.
-- The promontory's reflection flickered while dragging the view, most on calm, sunny
-  days: the sea's mirror was drawn at a fixed 512 × 512 with no anti-aliasing, and the
-  canopy's coarse, jagged texels jumped from one frame to the next as the view turned.
-  The mirror is now half the canvas's resolution with 4× multisampling, and the
-  reflection moves as steadily as the land.
 - The frozen bay was black at night: the ice now keeps a dim grey-blue of its own.
 - At sunrise and sunset the sea stacks turned a flat, glowing orange-brown with no
   relief: the night look's cap set every lit face to the same brightness, and the light
@@ -229,65 +335,13 @@ All notable changes to this project, newest first. Versions follow
   a cap skip it, a cap never goes below about 6/255, and under a dark sky the land's
   night look starts while the sun is still up.
 
-- At night the promontory, the rocks, the reef, the palms and the volcano were pure black
-  while their reflections kept their color: the night's exposure put them under the toe
-  of the tone curve, which maps the darkest values to zero, and the palms and the volcano
-  were capped to a black sky. They now keep a dark version of their own color, and their
-  reflections are unchanged. The volcano, 18.5 km out, stays a silhouette just off black
-  (fainter still in fog, rain, snow and storms).
-- In development (`npm run dev`) the volcano was bright at sunrise and sunset, and the
-  haze was a hand-tuned table rather than the sky: React runs each memo twice there, and
-  the scene the horizon is measured in lost its sky to the second run, so the probe read
-  an empty sky. The volcano is now about a third as bright as the sky behind it around
-  sunrise and sunset.
-- Shooting stars crossed in front of the clouds: they now pass behind them, like the
-  stars.
-- Nothing on the page could stick to the top while scrolling (`overflow-x: hidden` on
-  both the root and the body made the body a scroll container that never scrolls).
+## v1.2 · 2026-11-27
 
-- A previewed season fell back to the one before from midnight to 1 a.m. east of
-  Greenwich (the aurora and the ice vanished in a winter preview in Rome): the day was
-  counted in UTC, and the preview shows the season's first day.
-- The volcano glowed orange at sunrise and sunset, and stood out as a lit brown or pale
-  cone for hours after sunrise and before sunset: its haze came from eight directions
-  blended over half the horizon (which carried the sun's red glow round to it), its
-  crater glow came on with the sun's height rather than the dark, and its "never brighter
-  than its sky" cap was set before tone mapping, which squeezed it up to nearly the sky's
-  own brightness on a bright day. It now takes the sky measured right behind it, is drawn
-  in that sky's color, about half as bright as its sky at every hour, its steam never
-  brighter than the sky, and it glows only after dusk.
-- The palms glowed, washed out, at night: their colors were lifted on the model's shared
-  materials, so the lift compounded on every mount (twice in development, again on each
-  hot reload). They now have their own materials and the model's own colors, are never
-  brighter than the sky behind them, and turn white only where snow settles on them.
-- Winter's floating ice flickered: it bobbed by more than it stood above the water.
-- Floating blossoms and leaves flickered, half hidden, and seemed to hover: they rocked
-  through the water's surface and were mirrored in the sea right under themselves. They
-  now lie just above the water, barely rocking, and stay out of the reflection; there are
-  fewer of them, and none in the foreground.
-- The moon was drawn on the sea after it had set; it now sets, and the islands pass in
-  front of it. The sun's disc no longer shows under the horizon either.
-- Red streaks on the sea at dusk and a maroon cast at night (three's water squared the
-  sunset color; the night sky took the color of the air's extinction).
-- The promontory and the volcano turned white in fog, rain, storms, snow and under cloud
-  (a fixed haze color was mixed in after tone mapping, brighter than the dark sky).
-- The puff of mist when a dolphin surfaced looked like a gas flame: removed.
-- Dolphins leapt among gulls floating on the water: the pod now keeps away from them.
-- The reef's palms turned into white ghosts in fog and storms (they took the average
-  haze, not the sky behind the reef).
-- A seam in thick fog where the horizon's measured colors met (they're now joined by a
-  smooth curve).
-- Stars for a real place follow its sun, not a fixed evening schedule.
+Living ocean.
 
-- A real sky (v1.3): the sun, the moon and its phase for the visitor's place, and the
-  weather there now (clouds, an overcast deck, fog, rain, storms with lightning, snow),
-  fading in over a few seconds. The place comes from the connection (no prompt), the
-  time zone, or a precise position the visitor chooses to share; our own route
-  (`/api/sky`) validates it, rounds it to about 11 km, asks Open-Meteo (cached ten
-  minutes) and is rate-limited. The time panel shows the place, the weather and the
-  real sunrise, noon and sunset, and previews any condition. Daylight now counts from
-  30° of sun, so a low winter sun reads as day, not as a long sunset.
-- A living sea (v1.2, #31, #32, #34, #38): dolphins driven by a pure, tested behavior
+### Added
+
+- A living sea (#31, #32, #34, #38): dolphins driven by a pure, tested behavior
   module (ballistic leaps, porpoising, breaches, breathing, formation by steering, active
   by day) that leap together, facing the way they move, in the water the visitor is
   looking at; spray and foam where they meet the water, and ripples in the water
@@ -299,6 +353,32 @@ All notable changes to this project, newest first. Versions follow
   on quickly.
 - Round, twinkling stars; a haze tinted by the sky.
 - Tests (Vitest) in CI.
+
+### Changed
+
+- Lighter models (#30): from 9.5 MB and 2.26M triangles to 2.8 MB (brotli) and about 146K,
+  simplified and compressed with meshopt by `scripts/optimize-models.mjs`. No Draco decoder
+  any more.
+- The volcano is far out on the horizon and active: a small plume of pale steam in the
+  color of the air, and a dim glow over the crater at night. The promontory keeps its
+  texture (70K triangles) with no holes to the sky: the scan's pieces are joined and its
+  near-identical vertices snapped before simplifying, and a solid core sits under the
+  canopy. Sunlight fades as the sun sets, so nothing is lit by a sun below the horizon. Material values sit inside their real
+  ranges (the sea stacks are light grey by day), and the dolphins avoid the models' real
+  footprints. The scene's state is computed once per frame.
+
+### Removed
+
+- The unused bloom settings and the `postprocessing` and `lil-gui` packages.
+- `turtle.glb` (unused, non-commercial), the Draco decoder, and the unused
+  `scripts/generate-scene-models.mjs`.
+
+## v1.1 · 2026-11-26
+
+Interface.
+
+### Added
+
 - README, license, code of conduct, contributing guide, security policy, support and
   credits for every third-party asset.
 - Issue and pull request templates, Dependabot (security fixes grouped into one pull
@@ -320,18 +400,8 @@ All notable changes to this project, newest first. Versions follow
 
 ### Changed
 
-- Lighter models (#30): from 9.5 MB and 2.26M triangles to 2.8 MB (brotli) and about 146K,
-  simplified and compressed with meshopt by `scripts/optimize-models.mjs`. No Draco decoder
-  any more.
-- The volcano is far out on the horizon and active: a small plume of pale steam in the
-  color of the air, and a dim glow over the crater at night. The promontory keeps its
-  texture (70K triangles) with no holes to the sky: the scan's pieces are joined and its
-  near-identical vertices snapped before simplifying, and a solid core sits under the
-  canopy. Sunlight fades as the sun sets, so nothing is lit by a sun below the horizon. Material values sit inside their real
-  ranges (the sea stacks are light grey by day), and the dolphins avoid the models' real
-  footprints. The scene's state is computed once per frame.
 - Next.js 16.2.1 → 16.4.5 (security fixes).
-- A new interface (v1.1, #12–#18): Apple-style glass in sync with the scene (white by
+- A new interface (#12–#18): Apple-style glass in sync with the scene (white by
   day, black at dawn, dusk and night, tinted by the scene's light), DM Sans throughout,
   ultra-minimal copy, one keyboard focus ring, text contrast AA at every time of day, and
   the DeepFocus name and a new mark everywhere.
@@ -348,9 +418,6 @@ All notable changes to this project, newest first. Versions follow
 
 ### Removed
 
-- The unused bloom settings and the `postprocessing` and `lil-gui` packages.
-- `turtle.glb` (unused, non-commercial), the Draco decoder, and the unused
-  `scripts/generate-scene-models.mjs`.
 - The hidden YouTube player and its music (third-party requests on page load).
 - The white loading overlay.
 - `README_DETAILED.md`, replaced by `README.md`.

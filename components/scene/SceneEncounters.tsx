@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useRef, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { vecFromSpherical } from "./timeUtils";
@@ -13,6 +13,7 @@ import WaterFx from "./fx/WaterFx";
 import Precipitation from "./fx/Precipitation";
 import SeasonDrift from "./fx/SeasonDrift";
 import Gulls from "./life/Gulls";
+import type { RockName } from "./life/rockMap";
 
 // Everything that lives in the scene besides the sky and the sea: the light,
 // the landscape, and the life. Each model loads on its own boundary; the
@@ -154,10 +155,11 @@ export default function SceneEncounters() {
     shapeBeach(model);
     setBeach(model);
   }, []);
-  // The rocks gulls can perch on, as they arrive.
-  const [rocks, setRocks] = useState<THREE.Object3D[]>([]);
-  const addRock = useCallback((rock: THREE.Object3D) => {
-    setRocks((current) => (current.includes(rock) ? current : [...current, rock]));
+  // The rocks gulls fly around and perch on, as they arrive (their map: life/rockMap.ts).
+  const [rocks, setRocks] = useState<RockName[]>([]);
+  const rockArrived = useMemo(() => {
+    const arrived = (name: RockName) => () => setRocks((current) => (current.includes(name) ? current : [...current, name]));
+    return { cliffRock: arrived("cliffRock"), seaStacks: arrived("seaStacks"), seaStacksSmall: arrived("seaStacksSmall") };
   }, []);
 
   // The first view's models load with the page; the rest only once they're in (loadStage.ts).
@@ -182,13 +184,13 @@ export default function SceneEncounters() {
             </Landmark>
           </Arrival>
           <Arrival>
-            <Landmark placement={PLACEMENTS.cliffRock} onModel={addRock} fadeIn />
+            <Landmark placement={PLACEMENTS.cliffRock} onModel={rockArrived.cliffRock} fadeIn />
           </Arrival>
           <Arrival>
-            <Landmark placement={PLACEMENTS.seaStacks} onModel={addRock} fadeIn />
+            <Landmark placement={PLACEMENTS.seaStacks} onModel={rockArrived.seaStacks} fadeIn />
           </Arrival>
           <Arrival>
-            <Landmark placement={PLACEMENTS.seaStacksSmall} onModel={addRock} fadeIn />
+            <Landmark placement={PLACEMENTS.seaStacksSmall} onModel={rockArrived.seaStacksSmall} fadeIn />
           </Arrival>
           <Arrival>
             <Dolphins />

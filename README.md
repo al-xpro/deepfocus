@@ -74,10 +74,13 @@ whose sky, light and water follow the visitor's clock.
   from our own storage only on request, the weather comes through our own route, and
   page views are counted cookieless on the site's own origin (Vercel Web Analytics); the
   place is approximate and never stored
-- Fast on a phone: the page waits only for what the first view shows (the promontory
-  and the volcano) and loads the rest behind it, fading it in; models simplified to a
-  budget (about 2.7 MB; the promontory's base under the sea is cut off); a device that
-  can't keep up gets a lighter resolution, decided once; gulls out of view aren't drawn
+- Fast on a phone: a picture of the opening view under the closest sky shows at once
+  and crossfades into the scene; the page waits only for what the first view shows (the
+  promontory and the volcano) and loads the rest behind it, fading it in; every shader is
+  compiled ahead, side by side, so nothing stalls the first time it shows; models
+  simplified to a budget (about 2.7 MB; the promontory's base under the sea is cut off);
+  a device that can't keep up gets a lighter resolution, decided once; gulls out of view
+  aren't drawn
 - Findable and hardened: canonical links, Open Graph images, a sitemap, a web manifest,
   structured data, and a Content Security Policy with no inline scripts allowed except
   by hash
@@ -95,7 +98,9 @@ whose sky, light and water follow the visitor's clock.
 ## Architecture
 
 ```text
-app/                    layout, metadata, the page
+app/                    layout, metadata, the page; firstView.ts picks the opening view's
+                        picture before the first paint (public/first-view/, taken by
+                        scripts/first-view.mjs)
 app/guide/              the field guide, and the same guide as Markdown (llms.txt/)
 app/api/sky/            the visitor's place and weather: validated, cached, rate-limited
 components/             the page, dock, glass panels, focus mode, the album, credits
@@ -119,9 +124,12 @@ components/scene/       the 3D scene
   sceneTone.ts          publishes the scene's light to the page (the glass follows it)
   sceneFrame.ts         the scene's state, computed once per frame and read everywhere
   loadStage.ts          the first view's models first, the rest after (they fade in)
-  landscape.tsx         where each model sits, the volcano and its plume, the palms
+  precompile.ts         every shader compiled ahead, side by side, before it's drawn
+  placements.ts         where each model sits
+  landscape.tsx         the models in their places, the volcano and its plume, the palms
   dolphins/             the dolphins: a pure, tested behavior module and its renderer
   life/Gulls.tsx        seagulls: fly-bys, feeding on the water, perching on the rocks
+  life/rockMap.ts       the rocks' heights and perches, measured ahead from the models (tested)
   life/lifeZones.ts     where gulls float, for the dolphins to keep away
   skyClouds.ts          the sky's clouds, read by the stars to hide behind them
   fx/                   water contact (spray, foam, ripples); rain, snow, hail, lightning;

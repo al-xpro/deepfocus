@@ -112,6 +112,9 @@ export const atmosphere = {
   uHeatClock: { value: 0 },
 };
 
+/** Whether the haze has its first color (measured, or the fallback): the scene isn't drawn before. */
+export const hazeMeasure = { settled: false };
+
 /** At most this many landmarks can ask for the sky right behind them. */
 const MAX_BEHIND = 4;
 
@@ -217,9 +220,15 @@ export function hazeFor(weather: Weather, target: HazeParams, heat = 0): HazePar
  * Reads the sky's color just above the horizon, all around, as the haze color:
  * the sky in eight directions at 2° and 6° (under a cloud deck the band right
  * at the horizon is much brighter than the sky an island stands against),
- * rendered into a 16 × 1 half-float target and read back. Only when the sky
- * changes (with the environment map), never per frame. Returns false where the
- * browser can't read floats back.
+ * rendered into a 16 × 1 half-float target. Only when the sky changes (with
+ * the environment map), never per frame.
+ *
+ * The pixels come back without stopping the page: they're copied into a
+ * buffer on the GPU, and read a frame or two later, once a fence says the copy
+ * is done (`poll`). Read at once, the page waited for the GPU to finish
+ * everything before it, the environment map included, at every step of a
+ * change of weather. A new request while one is on its way is kept and sent
+ * when it lands, so the last sky asked for is always the one measured.
  */
 export class HorizonProbe {
   private static readonly SAMPLES = HAZE_RING * 2;
@@ -234,18 +243,45 @@ export class HorizonProbe {
   private camera = new THREE.PerspectiveCamera(2, 1, 1, 20_000);
   private pixels = new Float32Array(HorizonProbe.WIDTH * 4);
   private direction = new THREE.Vector3();
+  private buffer: WebGLBuffer | null = null;
+  private context: WebGL2RenderingContext | null = null;
+  private fence: WebGLSync | null = null;
+  /** How many samples the read on its way holds (the landmarks may have grown since). */
+  private width = 0;
+  /** A sky asked for while a read was on its way, and what to hide while it's measured. */
+  private wanted: THREE.Scene | null = null;
+  private wantedHidden: THREE.Object3D | null = null;
   private failed = false;
-  /** Failed reads in a row: a stray error left by other code shouldn't switch the haze off for good. */
+  /** Failed reads in a row: a stray miss shouldn't switch the haze off for good. */
   private misses = 0;
   private measured = false;
 
-  /** Measures the ring (atmosphere.uHazeRing) and its average into `out`. */
-  measure(renderer: THREE.WebGLRenderer, scene: THREE.Scene, out: THREE.Color) {
-    if (this.failed) return false;
+  /** Whether the haze has a measured color (false where the browser can't read floats back). */
+  get ready() {
+    return this.measured && !this.failed;
+  }
+
+  /** Whether this browser can't read the sky back (the haze falls back to a table). */
+  get unavailable() {
+    return this.failed;
+  }
+
+  /**
+   * Renders the sky's samples and starts reading them back (`poll` delivers
+   * them). `hidden` is left out of the measure (the environment's night dome).
+   */
+  request(renderer: THREE.WebGLRenderer, scene: THREE.Scene, hidden: THREE.Object3D | null = null) {
+    if (this.failed) return;
+    if (this.fence) {
+      this.wanted = scene;
+      this.wantedHidden = hidden;
+      return;
+    }
+    const wasVisible = hidden?.visible ?? false;
+    if (hidden) hidden.visible = false;
     const count = HorizonProbe.SAMPLES;
     const width = count + skyBehind.length * 2;
     const previous = renderer.getRenderTarget();
-    this.pixels.fill(0);
     this.target.scissorTest = true;
     for (let i = 0; i < width; i++) {
       const behind = i >= count ? skyBehind[(i - count) >> 1] : null;
@@ -261,14 +297,56 @@ export class HorizonProbe {
       renderer.render(scene, this.camera);
     }
     this.target.scissorTest = false;
+    if (hidden) hidden.visible = wasVisible;
     // Read as floats: WebGL 2 always allows RGBA/FLOAT from a float color buffer,
     // while half floats may not be readable (three would ask for HALF_FLOAT).
     const gl = renderer.getContext() as WebGL2RenderingContext;
-    for (let i = 0; i < 32 && gl.getError() !== gl.NO_ERROR; i++); // clear errors from earlier calls
-    gl.readPixels(0, 0, width, 1, gl.RGBA, gl.FLOAT, this.pixels);
-    const readError = gl.getError() !== gl.NO_ERROR;
+    if (this.context !== gl || !this.buffer) {
+      this.context = gl;
+      this.buffer = gl.createBuffer();
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.buffer);
+      gl.bufferData(gl.PIXEL_PACK_BUFFER, this.pixels.byteLength, gl.STREAM_READ);
+    } else {
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.buffer);
+    }
+    gl.readPixels(0, 0, width, 1, gl.RGBA, gl.FLOAT, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     renderer.setRenderTarget(previous);
+    this.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    this.width = width;
+  }
 
+  /**
+   * Once a frame: if the read has landed, the ring (atmosphere.uHazeRing), the
+   * landmarks' skies and the average into `out`. "none" while it's on its way.
+   */
+  poll(renderer: THREE.WebGLRenderer, out: THREE.Color): "none" | "landed" | "missed" {
+    const gl = this.context;
+    if (!this.fence || !gl) return "none";
+    // Never waits: zero timeout.
+    const status = gl.clientWaitSync(this.fence, 0, 0);
+    if (status === gl.TIMEOUT_EXPIRED) return "none";
+    gl.deleteSync(this.fence);
+    this.fence = null;
+    let landed = false;
+    if (status !== gl.WAIT_FAILED) {
+      this.pixels.fill(0);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.buffer);
+      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, this.pixels, 0, this.width * 4);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      landed = this.read(out);
+    }
+    const wanted = this.wanted;
+    const hidden = this.wantedHidden;
+    this.wanted = null;
+    this.wantedHidden = null;
+    if (wanted) this.request(renderer, wanted, hidden);
+    return landed ? "landed" : "missed";
+  }
+
+  private read(out: THREE.Color) {
+    const count = HorizonProbe.SAMPLES;
     let r = 0;
     let g = 0;
     let b = 0;
@@ -277,13 +355,13 @@ export class HorizonProbe {
       g += this.pixels[i * 4 + 1];
       b += this.pixels[i * 4 + 2];
     }
-    if (readError) r = g = b = 0;
     if (!(r + g + b > 0) || !Number.isFinite(r + g + b)) {
-      // Three misses in a row: this browser can't read floats back. Until then the
-      // last good measure stands (the hand-tuned fallback is much paler).
+      // Three misses in a row: this browser can't read floats back (a failed read
+      // leaves the buffer empty). Until then the last good measure stands (the
+      // hand-tuned fallback is much paler).
       this.misses++;
       if (this.misses >= 3) this.failed = true;
-      return this.measured && !this.failed;
+      return false;
     }
     this.misses = 0;
     this.measured = true;
@@ -294,15 +372,23 @@ export class HorizonProbe {
       const j = (i + HAZE_RING) * 4;
       color.setRGB((px[i * 4] + px[j]) / 2, (px[i * 4 + 1] + px[j + 1]) / 2, (px[i * 4 + 2] + px[j + 2]) / 2, THREE.LinearSRGBColorSpace);
     });
-    skyBehind.forEach((entry, n) => {
+    const behind = Math.min(skyBehind.length, (this.width - count) >> 1);
+    for (let n = 0; n < behind; n++) {
       const a = (count + n * 2) * 4;
-      const b = a + 4;
-      entry.color.setRGB((px[a] + px[b]) / 2, (px[a + 1] + px[b + 1]) / 2, (px[a + 2] + px[b + 2]) / 2, THREE.LinearSRGBColorSpace);
-    });
+      const b2 = a + 4;
+      skyBehind[n].color.setRGB((px[a] + px[b2]) / 2, (px[a + 1] + px[b2 + 1]) / 2, (px[a + 2] + px[b2 + 2]) / 2, THREE.LinearSRGBColorSpace);
+    }
     return true;
   }
 
   dispose() {
     this.target.dispose();
+    const gl = this.context;
+    if (gl) {
+      if (this.fence) gl.deleteSync(this.fence);
+      if (this.buffer) gl.deleteBuffer(this.buffer);
+    }
+    this.fence = null;
+    this.buffer = null;
   }
 }

@@ -52,7 +52,11 @@ export default function Drawer({
   const { scrollRef, fadeStyle } = useScrollFade();
   const titleId = useId();
 
-  const y = useMotionValue(0);
+  // Where a closed sheet rests (its `initial` and `exit`). Starting at 0, the
+  // first open jumped it from 0 to 100% just before the spring began, and the
+  // spring read that jump as a fling: the sheet flew up to the top of the screen
+  // and fell back (later opens started from 100% and were smooth).
+  const y = useMotionValue<number | string>("100%");
   const dragStart = useRef<{ y: number } | null>(null);
   const lastMove = useRef<{ y: number; time: number } | null>(null);
   const pressY = useRef(0);

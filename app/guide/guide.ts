@@ -269,13 +269,13 @@ export const GUIDE_SEASONS: GuideSeason[] = [
       {
         id: "frozen-bay",
         name: "The frozen bay",
-        story: "The bay behind you freezes into one sheet cracked into plates, breaking into floes toward its ragged edge; nearer, clear pancakes of ice drift on open water.",
+        story: "The bay behind you freezes into a sheet of clear ice the color of the sea, cracked into plates and breaking into floes toward its ragged edge, the water showing through; nearer, pancakes of the same ice drift on open water.",
         look: "In any weather. Turn round.",
       },
       {
         id: "aurora",
         name: "Aurora",
-        story: "Curtains of green light, violet at their tops, fold slowly low over the pole, to your right up north. The farther from the equator, the brighter; in the tropics, never.",
+        story: "Curtains of green light, violet at their tops, fold slowly low over the pole: on your left beside the volcano up north, on your right down south. The farther from the equator, the brighter; in the tropics, never.",
         look: "Clear winter nights, far from the equator.",
       },
       {
@@ -288,8 +288,8 @@ export const GUIDE_SEASONS: GuideSeason[] = [
     photos: [
       {
         src: frozenBay,
-        alt: "The bay frozen into cracked plates of ice around the sea stacks, in low winter light",
-        caption: "The frozen bay around the sea stacks, late on a winter afternoon.",
+        alt: "The bay around the sea stacks frozen into plates of clear, pale blue-green ice, the sea showing through them",
+        caption: "The frozen bay around the sea stacks, on a winter afternoon.",
       },
       {
         src: aurora,

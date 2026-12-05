@@ -68,7 +68,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={dmSans.variable} data-glass="dark" suppressHydrationWarning>
       <head>
-        {/* Colors the loading panel for the visitor's time before the first paint. */}
+        {/* The colors of the visitor's time behind the scene while it starts, before the first paint. */}
         <script dangerouslySetInnerHTML={{ __html: loaderToneScript }} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
       </head>

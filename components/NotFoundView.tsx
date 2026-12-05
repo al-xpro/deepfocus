@@ -2,6 +2,8 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useState } from "react";
+import FirstView from "./FirstView";
 import { useTimePreference } from "./timePreference";
 
 const OceanCanvas = dynamic(() => import("./OceanCanvas"), {
@@ -15,10 +17,13 @@ const OceanCanvas = dynamic(() => import("./OceanCanvas"), {
  */
 export default function NotFoundView() {
   const timeOverride = useTimePreference();
+  const [ready, setReady] = useState(false);
 
   return (
     <div className="relative min-h-[max(100dvh,34rem)]">
-      <OceanCanvas timeOverrideHour={timeOverride} showModels={false} />
+      <OceanCanvas timeOverrideHour={timeOverride} showModels={false} onReadyChange={setReady} />
+      {/* The colors of the visitor's hour until the sea has drawn (no picture here). */}
+      <FirstView visible={!ready} progress={0} />
       <div className="ocean-veil pointer-events-none absolute inset-0 z-10" />
 
       <div className="pointer-events-none relative z-20 flex min-h-[max(100dvh,34rem)] flex-col">
