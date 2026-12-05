@@ -13,13 +13,15 @@ import { type SceneSnapshot, vecFromSpherical } from "./timeUtils";
 import { publishSceneTone } from "./sceneTone";
 import { daylightOf, getFrameSnapshot, getWeather, hazeColor, lightning, summerLights, updateFrameSnapshot, view } from "./sceneFrame";
 import { motionPrefs } from "./motionPrefs";
-import { atmosphere, Haze, hazeFor, HAZE_RING_GLSL, HorizonProbe, installHaze, skyBehind, type HazeParams } from "./atmosphere";
+import { atmosphere, Haze, hazeFor, hazeMeasure, HAZE_RING_GLSL, HorizonProbe, installHaze, skyBehind, type HazeParams } from "./atmosphere";
 import WallpaperCapture from "./WallpaperCapture";
 import { addCloudMask, CLOUD_COVER_GLSL, skyClouds } from "./skyClouds";
 import { CONSTELLATION_SETS } from "./constellations";
 import Rainbow from "./Rainbow";
 import Aurora from "./Aurora";
 import HeatShimmer from "./HeatShimmer";
+import { precompile, TARGETS_ONLY } from "./precompile";
+import { useFirstViewReady } from "./loadStage";
 
 // Fog is mixed in before tone mapping (atmosphere.ts): set up before any shader compiles.
 installHaze();
@@ -257,6 +259,9 @@ function buildEnvironmentKey(scene: SceneSnapshot) {
     roundToStep(scene.overcast, 0.05).toFixed(2),
   ].join("|");
 }
+
+/** The least time between two environment maps, in seconds. */
+const ENV_MIN_INTERVAL = 0.125;
 
 function setSceneEnvironment(scene: THREE.Scene, texture: THREE.Texture | null) {
   scene.environment = texture;
@@ -930,9 +935,14 @@ function SunGlow() {
 
 // The view turns slowly and endlessly: a full turn in about four minutes. A drag
 // pauses it; it picks up again, easing in, a few seconds after the drag ends.
-// Under reduced motion it never turns on its own.
+// It opens still, on the starting view (the picture the page showed while the
+// scene started), and starts turning a while after the scene is shown: turning
+// at once, the opening view slid away under the visitor (and under a speed
+// test's last frame, which then never matched the first). Under reduced motion
+// it never turns on its own.
 const TURNS_PER_MINUTE = 0.25;
 const RESUME_AFTER = 5; // seconds
+const FIRST_TURN_AFTER = 15; // seconds after the scene is shown
 
 function LookControls() {
   const controls = useRef<OrbitControlsImpl>(null);
@@ -940,13 +950,18 @@ function LookControls() {
   const resumeAt = useRef(0);
   const speed = useRef(0);
   const reduceMotion = useReducedMotion();
+  // Still until a while after the scene is first shown (FIRST_TURN_AFTER).
+  const shown = useFirstViewReady();
+  useEffect(() => {
+    if (shown) resumeAt.current = Math.max(resumeAt.current, performance.now() / 1000 + FIRST_TURN_AFTER);
+  }, [shown]);
 
   useFrame((_, delta) => {
     const c = controls.current;
     if (!c) return;
     const dt = Math.min(delta, 0.1);
     const now = performance.now() / 1000;
-    const target = reduceMotion || dragging.current || now < resumeAt.current ? 0 : TURNS_PER_MINUTE;
+    const target = !shown || reduceMotion || dragging.current || now < resumeAt.current ? 0 : TURNS_PER_MINUTE;
     speed.current += (target - speed.current) * (1 - Math.exp(-dt * 0.8));
     c.autoRotate = speed.current > 0.0005;
     // OrbitControls turns a fixed angle per update: scale it by the frame time,
@@ -1050,15 +1065,23 @@ function SceneHaze() {
   return <primitive object={haze} attach="fog" />;
 }
 
-/** The haze color: the sky's own horizon all around, measured without the night dome. */
+/**
+ * The haze color: the sky's own horizon all around, measured without the night
+ * dome. The measure lands a frame or two later (HorizonProbe.poll).
+ */
 function measureHaze(probe: HorizonProbe, renderer: THREE.WebGLRenderer, envScene: THREE.Scene, nightDome: THREE.Mesh, snapshot: SceneSnapshot) {
-  nightDome.visible = false;
-  if (!probe.measure(renderer, envScene, atmosphere.uHazeColor.value)) {
-    fallbackHaze(snapshot, atmosphere.uHazeColor.value);
-    for (const color of atmosphere.uHazeRing.value) color.copy(atmosphere.uHazeColor.value);
-    for (const entry of skyBehind) entry.color.copy(atmosphere.uHazeColor.value);
+  if (probe.unavailable) {
+    applyFallbackHaze(snapshot);
+    hazeMeasure.settled = true;
+  } else {
+    probe.request(renderer, envScene, nightDome);
   }
-  nightDome.visible = true;
+}
+
+function applyFallbackHaze(snapshot: SceneSnapshot) {
+  fallbackHaze(snapshot, atmosphere.uHazeColor.value);
+  for (const color of atmosphere.uHazeRing.value) color.copy(atmosphere.uHazeColor.value);
+  for (const entry of skyBehind) entry.color.copy(atmosphere.uHazeColor.value);
 }
 
 /**
@@ -1116,9 +1139,22 @@ export default function OceanScene({ showModels = true }: { showModels?: boolean
     return { envSky, nightDome, envScene };
   }, []);
   const probe = useMemo(() => new HorizonProbe(), []);
+  // The environment map's sky (and the probe's) compiled before it's first drawn:
+  // the first frame waits for no compiler (precompile.ts).
+  const envWarm = useRef(false);
+  useEffect(() => {
+    let alive = true;
+    void precompile(gl, envScene, camera, [envScene], TARGETS_ONLY).then(() => {
+      if (alive) envWarm.current = true;
+    });
+    return () => {
+      alive = false;
+    };
+  }, [gl, envScene, camera]);
   const pmremGenerator = useMemo(() => new THREE.PMREMGenerator(gl), [gl]);
   const envTargetRef = useRef<THREE.WebGLRenderTarget | null>(null);
   const envKeyRef = useRef("");
+  const envBuiltAt = useRef(-Infinity);
   const skyTimeRef = useRef(0);
   const _sunPos = useRef(new THREE.Vector3());
 
@@ -1162,13 +1198,25 @@ export default function OceanScene({ showModels = true }: { showModels?: boolean
       skyTimeRef.current
     );
 
-    if (envKey !== envKeyRef.current || !envTargetRef.current) {
+    // At most eight times a second: a change of weather steps the clouds through
+    // the key many times a second, and each step drew the sky six times over
+    // (the environment map) and read it back (the haze), on a phone's GPU too.
+    const envDue = !envTargetRef.current || (envKey !== envKeyRef.current && state.clock.elapsedTime - envBuiltAt.current >= ENV_MIN_INTERVAL);
+    if (envWarm.current && envDue) {
       envKeyRef.current = envKey;
+      envBuiltAt.current = state.clock.elapsedTime;
       updateNightDome(nightDome, scene);
       envTargetRef.current?.dispose();
       envTargetRef.current = pmremGenerator.fromScene(envScene);
       setSceneEnvironment(threeScene, envTargetRef.current.texture);
       measureHaze(probe, state.gl, envScene, nightDome, scene);
+    }
+    // The sky's measure, once it has landed; until there's a first one, or where
+    // the browser can't read it back, the hand-tuned haze.
+    const read = probe.poll(state.gl, atmosphere.uHazeColor.value);
+    if (read !== "none") {
+      if (!probe.ready) applyFallbackHaze(scene);
+      hazeMeasure.settled = true;
     }
 
     state.gl.toneMappingExposure = scene.exposure * (1 + lightning.flash * 0.9);

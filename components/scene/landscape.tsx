@@ -10,7 +10,9 @@ import { frontArcPosition, createSeededRandom } from "./random";
 import { daylightOf, getFrameSnapshot, getWeather } from "./sceneFrame";
 import { hazeToward, watchSkyBehind } from "./atmosphere";
 import { whenFirstViewReady } from "./loadStage";
+import { useWarmed } from "./precompile";
 import type { Obstacle } from "./dolphins/brain";
+import { SPOTS, type Placement } from "./placements";
 
 // The landscape around the camera: where each model sits, the footprints the
 // dolphins avoid, the distant active volcano with its plume, and palms on the
@@ -43,44 +45,16 @@ const VOLCANO_TUNING: MaterialTuning = { envMapIntensity: 0.6, roughness: 0.95, 
  */
 const ROCK_CHROMA = 0.4;
 
-/**
- * `radius` and `angle` place a model on the water (0° straight ahead of the
- * starting view, 90° to its right). `halfExtent` is half the model's widest
- * horizontal size at scale 1 (measured), so the dolphins' obstacles come from
- * the real footprint. `night` scales how much its color is raised at night
- * (landNight): the promontory's canopy faces the sky and gathers more of its
- * light than the steep rocks; the volcano is far out in the haze.
- */
-export interface Placement {
-  url: string;
-  tuning: MaterialTuning;
-  radius: number;
-  angle: number;
-  y: number;
-  scale: number;
-  rotationY: number;
-  halfExtent: number;
-  night?: number;
-  /** The most saturated its own lit color may be (LocalHazeOptions.chroma). */
-  chroma?: number;
-}
+export type { Placement } from "./placements";
 
 export const PLACEMENTS = {
-  // Its base under the sea is cut off in the file at 7 of its units, where y −14 and
-  // scale 2 put the sea (optimize-models.mjs, cutBelow): move one, move the other.
-  promontory: { url: "/models/promontory.glb", tuning: PROMONTORY_TUNING, radius: 2000, angle: 20, y: -14, scale: 2, rotationY: -0.2, halfExtent: 190, night: 0.5 },
-  // DEEP C's "Beach 003": a round scan 0.69 units across, about 175 m here. A bare
-  // sheet of sand (no sides), its dunes 0.008–0.026 above its lowest point, its rim
-  // as high as its middle: shapeBeach lifts its hollows out of the sea and runs its
-  // edge down under it. `y` puts the sea at BEACH_WATERLINE on it. Its pale sand is
-  // kept darker than the rocks at night.
-  beach: { url: "/models/beach.glb", tuning: BEACH_TUNING, radius: 900, angle: 150, y: -2.75, scale: 250, rotationY: 1, halfExtent: 0.35, night: 0.3 },
+  promontory: { ...SPOTS.promontory, tuning: PROMONTORY_TUNING, night: 0.5 },
+  beach: { ...SPOTS.beach, tuning: BEACH_TUNING, night: 0.3 },
   // The stacks near the viewer: their color held back in the low sun (ROCK_CHROMA).
-  cliffRock: { url: "/models/cliff_rock.glb", tuning: CLIFF_TUNING, radius: 200, angle: 200, y: -2, scale: 1, rotationY: 0, halfExtent: 12, chroma: ROCK_CHROMA },
-  seaStacks: { url: "/models/group_of_cliff_1.glb", tuning: SMALL_STACK_TUNING, radius: 170, angle: 210, y: 0, scale: 0.01, rotationY: 0, halfExtent: 1200, chroma: ROCK_CHROMA },
-  seaStacksSmall: { url: "/models/group_of_cliff_2.glb", tuning: COLUMNS_TUNING, radius: 230, angle: 180, y: 0, scale: 0.01, rotationY: 1, halfExtent: 1370, chroma: ROCK_CHROMA },
-  // An active volcano very far out, a small silhouette in the haze (the camera sees 20,000 units).
-  volcano: { url: "/models/volcano.glb", tuning: VOLCANO_TUNING, radius: 18500, angle: 275, y: -2, scale: 22, rotationY: 0.6, halfExtent: 50, night: 60 },
+  cliffRock: { ...SPOTS.cliffRock, tuning: CLIFF_TUNING, chroma: ROCK_CHROMA },
+  seaStacks: { ...SPOTS.seaStacks, tuning: SMALL_STACK_TUNING, chroma: ROCK_CHROMA },
+  seaStacksSmall: { ...SPOTS.seaStacksSmall, tuning: COLUMNS_TUNING, chroma: ROCK_CHROMA },
+  volcano: { ...SPOTS.volcano, tuning: VOLCANO_TUNING, night: 60 },
 } satisfies Record<string, Placement>;
 
 /** The volcano's summit, in model units above its base (measured). */
@@ -286,7 +260,6 @@ export function Landmark({
   children?: ReactNode;
 }) {
   const { model } = useClonedModel(placement.url, placement.tuning);
-  useFadeIn([model], fadeIn);
   const position = useMemo(() => placementPosition(placement), [placement]);
   const haze = useMemo(() => ({ value: new THREE.Color() }), []);
   const night = useMemo(() => ({ value: placement.night ?? 1 }), [placement.night]);
@@ -297,6 +270,10 @@ export function Landmark({
     onModel?.(model);
     addLocalHaze(model, haze, { cap: hazeCap, ceiling: hazeCeiling, silhouette, night, nightCap, chroma });
   }, [model, onModel, haze, hazeCap, hazeCeiling, silhouette, night, nightCap, chroma]);
+  // Arriving after the first view: hidden until its shaders are compiled, then
+  // faded in. The first view's models are compiled with the scene (SceneStart).
+  const warm = useWarmed([model], fadeIn);
+  useFadeIn([model], fadeIn, warm);
 
   useFrame(() => {
     if (sky) haze.value.copy(sky);
@@ -306,7 +283,7 @@ export function Landmark({
   return (
     <>
       <group position={position}>
-        <group scale={placement.scale} rotation={[0, placement.rotationY, 0]}>
+        <group scale={placement.scale} rotation={[0, placement.rotationY, 0]} visible={warm}>
           <primitive object={model} />
         </group>
       </group>
@@ -837,8 +814,10 @@ export function BeachPalms({ beach, fadeIn = false }: { beach: THREE.Object3D | 
       return tree;
     });
   }, [scene, haze]);
-  // The planted palms share these trees' materials: fading the trees fades them.
-  useFadeIn(trees, fadeIn);
+  // The planted palms share these trees' materials: compiling and fading the trees
+  // does them too. Hidden until then.
+  const warm = useWarmed(trees, fadeIn);
+  useFadeIn(trees, fadeIn, warm);
 
   useEffect(() => {
     const holder = group.current;
@@ -895,7 +874,7 @@ export function BeachPalms({ beach, fadeIn = false }: { beach: THREE.Object3D | 
     hazeToward(beachAt.x, beachAt.z, haze.value);
   });
 
-  return <group ref={group} />;
+  return <group ref={group} visible={warm} />;
 }
 
 // The first view's models load with the page; the rest once they're in (loadStage.ts).

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { Preload, useProgress } from "@react-three/drei";
+import { useProgress } from "@react-three/drei";
 import { useReducedMotion } from "framer-motion";
 import * as THREE from "three";
 import OceanScene from "./scene/OceanScene";
@@ -10,11 +10,28 @@ import { setSceneSeason, setSceneTimeOverride } from "./scene/sceneParams";
 import { useSeasonPreference } from "./seasonPreference";
 import { motionPrefs } from "./scene/motionPrefs";
 import { markFirstViewReady, useFirstViewReady } from "./scene/loadStage";
+import { precompile } from "./scene/precompile";
+import { hazeMeasure } from "./scene/atmosphere";
 import { chooseWeather, startSky, useSky } from "./skyStore";
 import { conditionAllowed, fallbackCondition, sceneSeasonName } from "./scene/season";
 import { CLEAR, conditionOf } from "./scene/weather";
 
-function SceneLoadReporter({
+/** If a first-view model never arrives, the scene opens without it after this long. */
+const GIVE_UP_AFTER = 20_000;
+
+/**
+ * The scene's start. Until the first view's models are in, nothing is drawn
+ * (the loading panel covers the canvas). Then every shader the scene may draw
+ * is compiled at once, side by side and off the page's thread (precompile.ts):
+ * the sky, the sea, the first view's models, and everything that shows later
+ * on its own (rain, snow, hail and lightning, each season's drift, the
+ * rainbow, the aurora). Only once they're all ready is the first frame drawn;
+ * two frames later the scene is ready, and the second loading stage starts
+ * (loadStage.ts). Drawing first and compiling each shader on its first use
+ * froze the page for seconds on a slow device, and again at the first drag,
+ * the first winter and the first rain.
+ */
+function SceneStart({
   onProgressChange,
   onReadyChange,
 }: {
@@ -22,11 +39,18 @@ function SceneLoadReporter({
   onReadyChange?: (ready: boolean) => void;
 }) {
   const { active, progress, loaded, total } = useProgress();
-  const [readyLatched, setReadyLatched] = useState(false);
-
-  // If a first-view model never arrives, the rest still loads (the page gives up waiting at 20 s too).
+  const [gaveUp, setGaveUp] = useState(false);
+  const phase = useRef<"loading" | "compiling" | "drawing">("loading");
+  const settled = useRef(0);
+  const drawn = useRef(0);
+  const assetsIn = gaveUp || (total > 0 && loaded >= total && progress >= 99.9 && !active);
+  const assetsInRef = useRef(false);
   useEffect(() => {
-    const timer = window.setTimeout(markFirstViewReady, 20_000);
+    assetsInRef.current = assetsIn;
+  }, [assetsIn]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setGaveUp(true), GIVE_UP_AFTER);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -34,19 +58,31 @@ function SceneLoadReporter({
     onProgressChange?.(progress);
   }, [onProgressChange, progress]);
 
-  useEffect(() => {
-    if (readyLatched) return;
-    const isReady = total > 0 && loaded >= total && progress >= 99.9 && !active;
-    if (!isReady) return;
-
-    const timeout = window.setTimeout(() => {
-      setReadyLatched(true);
-      onReadyChange?.(true);
-      // The first view is in: the rest of the scene may load (loadStage.ts).
-      markFirstViewReady();
-    }, 650);
-    return () => clearTimeout(timeout);
-  }, [active, loaded, onReadyChange, progress, readyLatched, total]);
+  // Priority 1: this callback draws the frame (React Three Fiber stops drawing on its own).
+  useFrame(({ gl, scene, camera }) => {
+    if (phase.current === "drawing") {
+      gl.render(scene, camera);
+      if (++drawn.current === 2) {
+        onReadyChange?.(true);
+        // The first view is in: the rest of the scene may load (loadStage.ts).
+        markFirstViewReady();
+      }
+      return;
+    }
+    if (phase.current !== "loading") return;
+    // The models are in and mounted, with their own changes to their shaders made
+    // (a few frames on); the sky has made the environment map the models' shaders
+    // are compiled with, and measured the haze.
+    settled.current = assetsInRef.current && scene.environment !== null && hazeMeasure.settled ? settled.current + 1 : 0;
+    if (settled.current < 3) return;
+    phase.current = "compiling";
+    void precompile(gl, scene, camera, [scene])
+      // Again, for anything that mounted meanwhile (the rest is compiled already).
+      .then(() => precompile(gl, scene, camera, [scene]))
+      .then(() => {
+        phase.current = "drawing";
+      });
+  }, 1);
 
   return null;
 }
@@ -161,7 +197,12 @@ export default function OceanCanvas({
         far: 20_000,
         position: [0, 22, 90],
       }}
-      onCreated={({ camera }) => camera.lookAt(0, 8, 0)}
+      onCreated={({ gl, camera }) => {
+        camera.lookAt(0, 8, 0);
+        // Checking each shader for errors makes the page wait for the compiler
+        // the first time it's drawn: in development only.
+        gl.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
+      }}
       gl={{
         toneMapping: THREE.ACESFilmicToneMapping,
         toneMappingExposure: 0.1,
@@ -171,8 +212,7 @@ export default function OceanCanvas({
       }}
     >
       <ResolutionCheck onSlow={() => setMaxDpr(1)} />
-      <Preload all />
-      <SceneLoadReporter onProgressChange={onProgressChange} onReadyChange={onReadyChange} />
+      <SceneStart onProgressChange={onProgressChange} onReadyChange={onReadyChange} />
       <OceanScene showModels={showModels} />
     </Canvas>
   );

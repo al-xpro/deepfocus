@@ -134,9 +134,10 @@ const FADE_IN = 1.2;
  * would otherwise see them pop in. Opaque materials dither by their opacity
  * (alpha hash: still drawn as opaque, and at full opacity nothing changes; set
  * before the first draw, so no second shader compile); alpha-tested leaves fade
- * through their own alpha (alpha to coverage). Without `enabled`, nothing.
+ * through their own alpha (alpha to coverage). Without `enabled`, nothing. The
+ * fade begins with `start` (once its shaders are ready: useWarmed).
  */
-export function useFadeIn(objects: readonly (THREE.Object3D | null | undefined)[], enabled: boolean) {
+export function useFadeIn(objects: readonly (THREE.Object3D | null | undefined)[], enabled: boolean, start = true) {
   const materials = useRef<THREE.Material[]>([]);
   const started = useRef(-1);
 
@@ -169,7 +170,7 @@ export function useFadeIn(objects: readonly (THREE.Object3D | null | undefined)[
 
   useFrame((state) => {
     const list = materials.current;
-    if (list.length === 0) return;
+    if (list.length === 0 || !start) return;
     const now = state.clock.elapsedTime;
     if (started.current < 0) started.current = now;
     const t = Math.min(1, (now - started.current) / FADE_IN);
