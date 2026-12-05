@@ -17,7 +17,10 @@ import * as THREE from "three";
 // frame, in turn, by blending: twelve small draws), so the light follows the
 // sky smoothly instead of stepping at each new map, and at rest it is an exact
 // copy of a fresh map: the same light as before. Nothing is allocated per
-// rebuild. The first map is built at once: the scene starts with its light.
+// rebuild. That is for a sky that changes slowly (a weather fading in); when
+// it jumps (another time, season or place: the sun moves at once), the map is
+// built whole and shown on the same frame, as the first one is, so the light
+// on the land never trails the sky.
 //
 // The filters are three's own: their draws are recorded once from the
 // generator and replayed face by face. Should a three update change the
@@ -139,24 +142,39 @@ export class EnvironmentBuilder {
   }
 
   /**
-   * Starts a map of `scene` (the sky as it is now). The first one is built and
-   * shown at once; later ones a slice per `update`.
+   * Starts a map of `scene` (the sky as it is now), built a slice per `update`
+   * and eased in: for a sky that changes slowly (a weather fading in, the sun's
+   * own course). The first map is built and shown at once.
    */
   start(scene: THREE.Scene) {
+    if (!this.insides || this.maps.length === 0) {
+      this.rebuild(scene);
+      return;
+    }
+    this.sky = scene;
+    this.queue = this.plans[1 - this.latest];
+    this.next = 0;
+  }
+
+  /**
+   * Builds a map of `scene` whole, now, and shows it at once: for a sky that
+   * jumped (another time, season or place), whose light can't trail behind it.
+   * A map under way is dropped.
+   */
+  rebuild(scene: THREE.Scene) {
     if (!this.insides) {
       this.whole?.dispose();
       this.whole = this.generator.fromScene(scene);
       return;
     }
-    const first = this.maps.length === 0;
-    if (first) this.prepare(this.insides);
+    if (this.maps.length === 0) this.prepare(this.insides);
     this.sky = scene;
     this.queue = this.plans[1 - this.latest];
     this.next = 0;
-    if (!first) return;
     while (this.building) this.draw(this.queue[this.next++]);
     this.latest = 1 - this.latest;
     for (let lod = 0; lod < this.levels; lod++) this.blendLevel(lod, 1);
+    this.gaps.fill(0);
   }
 
   /**
@@ -174,6 +192,8 @@ export class EnvironmentBuilder {
       if (!this.building) {
         this.latest = 1 - this.latest;
         this.gaps.fill(1);
+        // The ease starts now: a level at rest for a while would otherwise take the new map whole.
+        this.since.fill(0);
       }
     }
     const step = Math.min(delta, 0.1);

@@ -49,7 +49,9 @@ Fast and findable.
   against 1.2 ms for the whole scene). It is now built one draw per frame into a texture
   of its own, and the light the models read eases toward each new one: under 4 ms of
   GPU work in any frame, two to four times less in all, the same light at rest, and the
-  light on the land follows the clouds as smoothly as before.
+  light on the land follows the clouds as smoothly as before. A sky that jumps (another
+  time, season or place) still gets its map whole on the same frame, so the light on the
+  land never trails the sun.
 - On a computer without a GPU, where the browser draws WebGL in software (as
   PageSpeed's servers do), the scene asks for its next frame only once the last one is
   done, instead of at every refresh, and starts at 1× the screen's pixels: the page no

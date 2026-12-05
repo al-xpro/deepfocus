@@ -263,6 +263,12 @@ function buildEnvironmentKey(scene: SceneSnapshot) {
 
 /** The least time between two environment maps, in seconds. */
 const ENV_MIN_INTERVAL = 0.125;
+/**
+ * How far the sun may move between two maps before the sky counts as jumped
+ * (radians, half a degree): its own course takes two minutes for that, a new
+ * time, season or place a frame.
+ */
+const SUN_JUMP = THREE.MathUtils.degToRad(0.5);
 
 function setSceneEnvironment(scene: THREE.Scene, texture: THREE.Texture | null) {
   scene.environment = texture;
@@ -1155,6 +1161,8 @@ export default function OceanScene({ showModels = true }: { showModels?: boolean
   const environment = useMemo(() => new EnvironmentBuilder(gl), [gl]);
   const envKeyRef = useRef("");
   const envBuiltAt = useRef(-Infinity);
+  /** Where the sun was for the latest map. */
+  const envSunRef = useRef(new THREE.Vector3());
   const hazeKeyRef = useRef("");
   const hazeMeasuredAt = useRef(-Infinity);
   const skyTimeRef = useRef(0);
@@ -1202,15 +1210,21 @@ export default function OceanScene({ showModels = true }: { showModels?: boolean
     // The environment map (envBuilder.ts): the first at once, then a draw per
     // frame, the light the models read easing toward each new one. A new map
     // starts once the last is done, at most eight times a second.
+    // A sky that jumps (another time, season or place: the sun moves at once)
+    // gets its map whole, on this frame, so the light on the land never trails it.
     environment.update(delta);
     const now = state.clock.elapsedTime;
-    const envDue =
-      !environment.building && (environment.texture === null || (envKey !== envKeyRef.current && now - envBuiltAt.current >= ENV_MIN_INTERVAL));
+    const jumped = environment.texture !== null && _sunPos.current.angleTo(envSunRef.current) > SUN_JUMP;
+    const envDue = jumped
+      ? now - envBuiltAt.current >= ENV_MIN_INTERVAL
+      : !environment.building && (environment.texture === null || (envKey !== envKeyRef.current && now - envBuiltAt.current >= ENV_MIN_INTERVAL));
     if (envWarm.current && envDue) {
       envKeyRef.current = envKey;
       envBuiltAt.current = now;
+      envSunRef.current.copy(_sunPos.current);
       updateNightDome(nightDome, scene);
-      environment.start(envScene);
+      if (jumped) environment.rebuild(envScene);
+      else environment.start(envScene);
     }
     if (threeScene.environment !== environment.texture) setSceneEnvironment(threeScene, environment.texture);
     // The haze's color: measured as often as the sky changes (eight times a
