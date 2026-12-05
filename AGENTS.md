@@ -29,9 +29,8 @@ then the end-to-end tests.
 ```text
 app/                    layout, metadata (site.ts: the address and author; JSON-LD in the
                         layout), robots, sitemap, manifest, the Open Graph image, the page;
-                        firstView.ts: the opening view's picture, picked inline before the
-                        first paint (pictures in public/first-view/, taken in the scene by
-                        scripts/first-view.mjs; components/FirstView.tsx crossfades it)
+                        loaderTone.ts colors the loading panel (components/SceneLoader.tsx)
+                        for the visitor's hour before the first paint
 app/guide/              the field guide: its content in guide.ts (also served as Markdown by
                         llms.txt/route.ts), the plan of the bay, the dolphins, the gulls, the
                         night sky and the heat shimmer drawn (the weather table from the
@@ -41,9 +40,12 @@ app/api/sky/            the visitor's place and weather (validated, cached, rate
 public/sw.js            the service worker that keeps each album track after its one download
 components/             interface: page, panels, the album (album.ts), the focus bell (bell.ts),
                         loader; timeTrack.ts colors the time scrubber by the day's light
+  Scene.tsx             the scene, or a still backdrop where the browser has no WebGL 2
   skyStore.ts           the live sky: place, weather, the condition chosen to preview
 components/scene/       the 3D scene (React Three Fiber)
   OceanScene.tsx        sky, environment map, stars, moon, sun, camera
+  envBuilder.ts         the environment map, rebuilt one draw per frame, the light easing in
+  softwareGpu.ts        no GPU (software WebGL): frames asked for once the last one is done
   constellations.ts     the constellations the night sky draws (the field guide draws them too)
   skyClouds.ts          the sky's clouds for the stars: they hide behind them
   skyLights.ts          when the rainbow, the aurora, the heat shimmer and the bioluminescence
@@ -105,9 +107,9 @@ public/models/          glTF models (third-party, see CREDITS.md)
   are ready (`useWarmed`); new variants of a material (a define, `transparent`) are
   compiled ahead too. No synchronous reads from the GPU (`readPixels` into a buffer with
   a fence instead), and no geometry work in the page that can be measured ahead
-  (rockMap.ts).
-- **The opening view's pictures:** when the scene's look changes, take them again
-  (`node scripts/first-view.mjs` against `next start`).
+  (rockMap.ts). Heavy GPU work that repeats (the environment map) is spread over frames
+  (envBuilder.ts): measure a change's GPU time per frame with timer queries, not only
+  its frame rate on a fast GPU.
 - **No third-party requests before the visitor acts:** no trackers, no embeds, no CDN
   scripts on load. Self-host fonts, decoders and media. The page talks only to our own
   `/api/sky` and to Vercel Web Analytics on the site's own `/_vercel/insights` (page

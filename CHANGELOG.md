@@ -13,14 +13,6 @@ Fast and findable.
 
 ### Added
 
-- The opening view as a picture while the 3D scene starts: one of seventeen pictures
-  taken in the scene (night, dawn, sunrise, morning, day and a grey sky; afternoon,
-  evening, sunset and dusk with the sun to the left, the center or the right), picked
-  before the first paint for the visitor's time, season and time zone (and a grey
-  weather they chose), 5–61 KB. The interface shows over it at once, and it crossfades
-  into the scene once the scene has drawn its first frames. It replaces the "Loading the
-  ocean" panel; a hairline at the top fills with the download.
-  `scripts/first-view.mjs` takes them again when the scene's look changes.
 - Findable: canonical links, an Open Graph image for the home page, robots,
   sitemap and a web manifest from the app, structured data for the site, the concept
   and its author.
@@ -48,14 +40,28 @@ Fast and findable.
   the first drag, season and weather compile nothing (the first winter froze a frame for
   0.3 s).
 - The horizon's color is read back without stopping the page (into a buffer, picked up
-  a frame or two later), and the sky's environment is redrawn at most eight times a
-  second while the weather changes: a change of weather spent up to 1.5 s waiting on the
-  GPU, now a few milliseconds.
+  a frame or two later), at most eight times a second while the weather changes: a
+  change of weather spent up to 1.5 s waiting on the GPU, now a few milliseconds.
+- A change of weather no longer stutters on a phone. The sky's light on the land and
+  the animals (the environment map) was rebuilt whole, up to eight times a second for
+  the few seconds the clouds take to fade in, and each rebuild was about fifteen frames'
+  worth of GPU work in one frame (measured with an Apple GPU: up to 38 ms in a frame
+  against 1.2 ms for the whole scene). It is now built one draw per frame into a texture
+  of its own, and the light the models read eases toward each new one: under 4 ms of
+  GPU work in any frame, two to four times less in all, the same light at rest, and the
+  light on the land follows the clouds as smoothly as before.
+- On a computer without a GPU, where the browser draws WebGL in software (as
+  PageSpeed's servers do), the scene asks for its next frame only once the last one is
+  done, instead of at every refresh, and starts at 1× the screen's pixels: the page no
+  longer stops for each frame. In a PageSpeed-like Lighthouse run (mobile, software
+  WebGL) the blocking time falls from 145 s to about 16 s, the Speed Index holds at
+  8 s (it swung between 13 and 22 s), and the run always finishes (it timed out every
+  time). Devices with a GPU are unchanged.
 - The gulls' map of the rocks and their perches are measured ahead, from the models
   (`life/rockMap.json`, written by a test), instead of by casting rays in the page as the
   rocks arrived (about 0.7 s on a slow phone).
-- The view opens still, on the picture's view, and starts its slow turn 15 seconds
-  after the scene is shown (as it picks up again after a drag).
+- The view opens still and starts its slow turn 15 seconds after the scene is shown
+  (as it picks up again after a drag).
 - The dolphin and the seagull are new models under CC BY (Sky4gj's dolphin, Julian
   Johnson-Mortimer's "seagull v1"), in place of the NonCommercial ones, so the scene can
   be shown in a studio's portfolio. Both come still; they move in code. The dolphins bend
@@ -86,6 +92,10 @@ Fast and findable.
 
 ### Fixed
 
+- Without WebGL (turned off, a privacy mode, or a GPU the browser won't use with no
+  software fallback) the page gave way to the browser's "This page couldn't load": the
+  scene's renderer couldn't be created. The page now opens over a still night-blue
+  backdrop instead of the scene, the 404 page too, and an end-to-end test checks it.
 - On phones the first panel opened flew up to the top of the screen and fell back into
   place: the sheet's spring started with a fling. Later opens were already smooth.
 - The field guide put the aurora "to your right up north": north is on the left of the

@@ -74,8 +74,7 @@ whose sky, light and water follow the visitor's clock.
   from our own storage only on request, the weather comes through our own route, and
   page views are counted cookieless on the site's own origin (Vercel Web Analytics); the
   place is approximate and never stored
-- Fast on a phone: a picture of the opening view under the closest sky shows at once
-  and crossfades into the scene; the page waits only for what the first view shows (the
+- Fast on a phone: the loading panel waits only for what the first view shows (the
   promontory and the volcano) and loads the rest behind it, fading it in; every shader is
   compiled ahead, side by side, so nothing stalls the first time it shows; models
   simplified to a budget (about 2.7 MB; the promontory's base under the sea is cut off);
@@ -98,15 +97,17 @@ whose sky, light and water follow the visitor's clock.
 ## Architecture
 
 ```text
-app/                    layout, metadata, the page; firstView.ts picks the opening view's
-                        picture before the first paint (public/first-view/, taken by
-                        scripts/first-view.mjs)
+app/                    layout, metadata, the page; loaderTone.ts colors the loading panel
+                        for the visitor's hour before the first paint
 app/guide/              the field guide, and the same guide as Markdown (llms.txt/)
 app/api/sky/            the visitor's place and weather: validated, cached, rate-limited
 components/             the page, dock, glass panels, focus mode, the album, credits
+  Scene.tsx             the scene, or a still backdrop where the browser has no WebGL 2
   skyStore.ts           the live sky: place, weather, a condition chosen to preview
 components/scene/       the 3D scene
   OceanScene.tsx        sky, environment map, stars, constellations, comets, moon, sun
+  envBuilder.ts         the environment map, rebuilt a draw per frame, the light easing in
+  softwareGpu.ts        without a GPU, frames paced to the software renderer
   atmosphere.ts         the haze: measured from the sky's horizon, mixed in before tone mapping
   Ocean.tsx             the water
   waterShader.ts        our changes to the water: light, ripples, rain rings, sea ice, foam,
