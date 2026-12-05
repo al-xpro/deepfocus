@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Canvas, useFrame } from "@react-three/fiber";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useProgress } from "@react-three/drei";
 import { useReducedMotion } from "framer-motion";
 import * as THREE from "three";
@@ -15,6 +15,7 @@ import { hazeMeasure } from "./scene/atmosphere";
 import { chooseWeather, startSky, useSky } from "./skyStore";
 import { conditionAllowed, fallbackCondition, sceneSeasonName } from "./scene/season";
 import { CLEAR, conditionOf } from "./scene/weather";
+import { FramePacer, isSoftwareRenderer } from "./scene/softwareGpu";
 
 /** If a first-view model never arrives, the scene opens without it after this long. */
 const GIVE_UP_AFTER = 20_000;
@@ -34,9 +35,12 @@ const GIVE_UP_AFTER = 20_000;
 function SceneStart({
   onProgressChange,
   onReadyChange,
+  pacerRef,
 }: {
   onProgressChange?: (progress: number) => void;
   onReadyChange?: (ready: boolean) => void;
+  /** Set on a software renderer: the frame's end is marked for it (SoftwarePacing). */
+  pacerRef: RefObject<FramePacer | null>;
 }) {
   const { active, progress, loaded, total } = useProgress();
   const [gaveUp, setGaveUp] = useState(false);
@@ -58,8 +62,7 @@ function SceneStart({
     onProgressChange?.(progress);
   }, [onProgressChange, progress]);
 
-  // Priority 1: this callback draws the frame (React Three Fiber stops drawing on its own).
-  useFrame(({ gl, scene, camera }) => {
+  const frame = ({ gl, scene, camera }: { gl: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.Camera }) => {
     if (phase.current === "drawing") {
       gl.render(scene, camera);
       if (++drawn.current === 2) {
@@ -82,7 +85,42 @@ function SceneStart({
       .then(() => {
         phase.current = "drawing";
       });
+  };
+
+  // Priority 1: this callback draws the frame (React Three Fiber stops drawing on its own).
+  useFrame((state) => {
+    frame(state);
+    pacerRef.current?.drawn();
   }, 1);
+
+  return null;
+}
+
+/**
+ * On a software renderer only (softwareGpu.ts): the next frame is asked for
+ * once the GPU has finished the last one, instead of at every display refresh.
+ */
+function SoftwarePacing({ pacerRef }: { pacerRef: RefObject<FramePacer | null> }) {
+  const gl = useThree((three) => three.gl);
+  const invalidate = useThree((three) => three.invalidate);
+
+  useEffect(() => {
+    const context = gl.getContext();
+    if (!(typeof WebGL2RenderingContext !== "undefined" && context instanceof WebGL2RenderingContext)) return;
+    const paced = new FramePacer(context);
+    pacerRef.current = paced;
+    let request = 0;
+    const tick = () => {
+      if (paced.next()) invalidate();
+      request = requestAnimationFrame(tick);
+    };
+    request = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(request);
+      pacerRef.current = null;
+      paced.dispose();
+    };
+  }, [gl, invalidate, pacerRef]);
 
   return null;
 }
@@ -131,18 +169,15 @@ function ResolutionCheck({ onSlow }: { onSlow: () => void }) {
  * when the page is (a phone held sideways), so the landscape never squashes.
  * `onProgressChange` and `onReadyChange` drive the loading panel.
  */
-export default function OceanCanvas({
-  timeOverrideHour = null,
-  showModels = true,
-  onProgressChange,
-  onReadyChange,
-}: {
+export interface OceanCanvasProps {
   timeOverrideHour?: number | null;
   /** False for a lighter scene: sky, sea and stars, no models (the 404 page). */
   showModels?: boolean;
   onProgressChange?: (progress: number) => void;
   onReadyChange?: (ready: boolean) => void;
-}) {
+}
+
+export default function OceanCanvas({ timeOverrideHour = null, showModels = true, onProgressChange, onReadyChange }: OceanCanvasProps) {
   const reduceMotion = useReducedMotion();
   const season = useSeasonPreference();
 
@@ -177,12 +212,16 @@ export default function OceanCanvas({
   }, []);
 
   // The resolution: up to 1.5× the CSS pixels, or 1× on a device that can't keep up
-  // (ResolutionCheck, decided once).
+  // (ResolutionCheck, decided once), and from the start on a software renderer.
   const [maxDpr, setMaxDpr] = useState(1.5);
+  // No GPU (softwareGpu.ts): frames paced to the renderer, 1× from the start.
+  const [software, setSoftware] = useState(false);
+  const pacer = useRef<FramePacer | null>(null);
 
   return (
     <Canvas
-      dpr={[1, maxDpr]}
+      dpr={[1, software ? 1 : maxDpr]}
+      frameloop={software ? "demand" : "always"}
       style={{
         position: "absolute",
         inset: 0,
@@ -202,6 +241,7 @@ export default function OceanCanvas({
         // Checking each shader for errors makes the page wait for the compiler
         // the first time it's drawn: in development only.
         gl.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
+        if (isSoftwareRenderer(gl.getContext())) setSoftware(true);
       }}
       gl={{
         toneMapping: THREE.ACESFilmicToneMapping,
@@ -211,8 +251,8 @@ export default function OceanCanvas({
         antialias: true,
       }}
     >
-      <ResolutionCheck onSlow={() => setMaxDpr(1)} />
-      <SceneStart onProgressChange={onProgressChange} onReadyChange={onReadyChange} />
+      {software ? <SoftwarePacing pacerRef={pacer} /> : <ResolutionCheck onSlow={() => setMaxDpr(1)} />}
+      <SceneStart onProgressChange={onProgressChange} onReadyChange={onReadyChange} pacerRef={pacer} />
       <OceanScene showModels={showModels} />
     </Canvas>
   );

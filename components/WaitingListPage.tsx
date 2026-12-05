@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Dock from "./Dock";
 import FocusBar, { stopSession, useSession } from "./FocusMode";
@@ -9,13 +8,9 @@ import CreditsPanel from "./CreditsPanel";
 import LookHint from "./LookHint";
 import WaitlistForm from "./WaitlistForm";
 import { Logo } from "./Logo";
-import FirstView from "./FirstView";
+import Scene from "./Scene";
+import SceneLoader from "./SceneLoader";
 import { setTimePreference, useTimePreference } from "./timePreference";
-
-const OceanCanvas = dynamic(() => import("@/components/OceanCanvas"), {
-  ssr: false,
-  loading: () => null,
-});
 
 export default function WaitlistPage() {
   const timeOverride = useTimePreference();
@@ -24,6 +19,9 @@ export default function WaitlistPage() {
   const [ready, setReady] = useState(false);
   // If a model never arrives, the page still opens.
   const [gaveUpWaiting, setGaveUpWaiting] = useState(false);
+  // No scene at all (no WebGL): nothing to wait for.
+  const [noScene, setNoScene] = useState(false);
+  const markNoScene = useCallback(() => setNoScene(true), []);
   const session = useSession();
   const inFocus = focusMode || session !== null;
   const focusButtonRef = useRef<HTMLButtonElement>(null);
@@ -40,6 +38,11 @@ export default function WaitlistPage() {
     const timer = window.setTimeout(() => setGaveUpWaiting(true), 20_000);
     return () => window.clearTimeout(timer);
   }, []);
+
+  // For the page's own checks (and anyone curious): the scene is live.
+  useEffect(() => {
+    if (ready) document.documentElement.dataset.scene = "live";
+  }, [ready]);
 
   // F toggles focus mode, Escape leaves it. Typing in a field never triggers them.
   useEffect(() => {
@@ -63,12 +66,13 @@ export default function WaitlistPage() {
     // The scene fills this page: at least the viewport and 34rem, so a phone
     // held sideways scrolls a whole landscape instead of squashing it.
     <div className="relative min-h-[max(100dvh,34rem)]">
-      <OceanCanvas
+      <SceneLoader visible={!ready && !gaveUpWaiting && !noScene} progress={progress} />
+      <Scene
         timeOverrideHour={timeOverride}
         onProgressChange={setProgress}
         onReadyChange={setReady}
+        onUnavailable={markNoScene}
       />
-      <FirstView visible={!ready && !gaveUpWaiting} progress={progress} />
       <div
         className={`ocean-veil pointer-events-none absolute inset-0 z-10 ${inFocus ? "opacity-30" : "opacity-100"}`}
       />

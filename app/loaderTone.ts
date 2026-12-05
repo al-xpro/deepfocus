@@ -1,7 +1,7 @@
-// Runs inline in <head>, before the first paint: a soft gradient in the colors
-// of the visitor's time (the custom hour they chose, or their clock), behind the
-// first view's picture until it arrives (components/FirstView.tsx). Self-contained,
-// no imports: it's serialized into the page as a string.
+// Runs inline in <head>, before the first paint: colors the loading panel for
+// the visitor's time (the custom hour they chose, or their clock), so it opens
+// already matching the sky it's about to reveal. Self-contained, no imports: it's
+// serialized into the page as a string.
 
 function setLoaderTone() {
   try {
@@ -40,11 +40,24 @@ function setLoaderTone() {
       }
       return out;
     };
+    const lum = function (hex: string) {
+      const w = [0.2126, 0.7152, 0.0722];
+      let sum = 0;
+      for (let c = 0; c < 3; c++) {
+        const v = parseInt(hex.substr(1 + c * 2, 2), 16) / 255;
+        sum += w[c] * (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+      }
+      return sum;
+    };
     const top = mix(a[1], b[1], t);
     const bottom = mix(a[2], b[2], t);
+    // The text sits mid-screen: ink or white, whichever reads better there.
+    const mid = lum(mix(top.slice(1), bottom.slice(1), 0.5));
+    const text = (mid + 0.05) / 0.0526 > 1.05 / (mid + 0.05) ? "#03070f" : "#ffffff";
     const style = document.documentElement.style;
     style.setProperty("--loader-top", top);
     style.setProperty("--loader-bottom", bottom);
+    style.setProperty("--loader-text", text);
   } catch {}
 }
 
