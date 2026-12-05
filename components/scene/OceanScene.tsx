@@ -13,6 +13,7 @@ import { type SceneSnapshot, vecFromSpherical } from "./timeUtils";
 import { publishSceneTone } from "./sceneTone";
 import { daylightOf, getFrameSnapshot, getWeather, hazeColor, lightning, summerLights, updateFrameSnapshot, view } from "./sceneFrame";
 import { motionPrefs } from "./motionPrefs";
+import { EnvironmentBuilder } from "./envBuilder";
 import { atmosphere, Haze, hazeFor, hazeMeasure, HAZE_RING_GLSL, HorizonProbe, installHaze, skyBehind, type HazeParams } from "./atmosphere";
 import WallpaperCapture from "./WallpaperCapture";
 import { addCloudMask, CLOUD_COVER_GLSL, skyClouds } from "./skyClouds";
@@ -1151,10 +1152,11 @@ export default function OceanScene({ showModels = true }: { showModels?: boolean
       alive = false;
     };
   }, [gl, envScene, camera]);
-  const pmremGenerator = useMemo(() => new THREE.PMREMGenerator(gl), [gl]);
-  const envTargetRef = useRef<THREE.WebGLRenderTarget | null>(null);
+  const environment = useMemo(() => new EnvironmentBuilder(gl), [gl]);
   const envKeyRef = useRef("");
   const envBuiltAt = useRef(-Infinity);
+  const hazeKeyRef = useRef("");
+  const hazeMeasuredAt = useRef(-Infinity);
   const skyTimeRef = useRef(0);
   const _sunPos = useRef(new THREE.Vector3());
 
@@ -1162,11 +1164,10 @@ export default function OceanScene({ showModels = true }: { showModels?: boolean
     camera.layers.enable(SKY_OBJECT_LAYER);
 
     return () => {
-      envTargetRef.current?.dispose();
-      pmremGenerator.dispose();
+      environment.dispose();
       probe.dispose();
     };
-  }, [camera, pmremGenerator, probe]);
+  }, [camera, environment, probe]);
 
   useEffect(
     () => () => {
@@ -1198,17 +1199,26 @@ export default function OceanScene({ showModels = true }: { showModels?: boolean
       skyTimeRef.current
     );
 
-    // At most eight times a second: a change of weather steps the clouds through
-    // the key many times a second, and each step drew the sky six times over
-    // (the environment map) and read it back (the haze), on a phone's GPU too.
-    const envDue = !envTargetRef.current || (envKey !== envKeyRef.current && state.clock.elapsedTime - envBuiltAt.current >= ENV_MIN_INTERVAL);
+    // The environment map (envBuilder.ts): the first at once, then a draw per
+    // frame, the light the models read easing toward each new one. A new map
+    // starts once the last is done, at most eight times a second.
+    environment.update(delta);
+    const now = state.clock.elapsedTime;
+    const envDue =
+      !environment.building && (environment.texture === null || (envKey !== envKeyRef.current && now - envBuiltAt.current >= ENV_MIN_INTERVAL));
     if (envWarm.current && envDue) {
       envKeyRef.current = envKey;
-      envBuiltAt.current = state.clock.elapsedTime;
+      envBuiltAt.current = now;
       updateNightDome(nightDome, scene);
-      envTargetRef.current?.dispose();
-      envTargetRef.current = pmremGenerator.fromScene(envScene);
-      setSceneEnvironment(threeScene, envTargetRef.current.texture);
+      environment.start(envScene);
+    }
+    if (threeScene.environment !== environment.texture) setSceneEnvironment(threeScene, environment.texture);
+    // The haze's color: measured as often as the sky changes (eight times a
+    // second at most), not only with each new map, which comes every half
+    // second while the weather changes: the land's haze stepped with it.
+    if (envWarm.current && envKey !== hazeKeyRef.current && now - hazeMeasuredAt.current >= ENV_MIN_INTERVAL) {
+      hazeKeyRef.current = envKey;
+      hazeMeasuredAt.current = now;
       measureHaze(probe, state.gl, envScene, nightDome, scene);
     }
     // The sky's measure, once it has landed; until there's a first one, or where
