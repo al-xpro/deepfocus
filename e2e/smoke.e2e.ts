@@ -39,17 +39,13 @@ test("the ocean page loads with its scene and copy", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("the opening view shows as a picture until the scene has drawn, then the scene takes over", async ({ page }) => {
+test("the loading panel shows until the scene has drawn, then fades away", async ({ page }) => {
   const errors = watchErrors(page);
-  const picture = page.waitForResponse((response) => response.url().includes("/first-view/"));
   await page.goto("/");
-  // Noon in summer, in Rome (the time zone's city): the plain day.
-  const response = await picture;
-  expect(response.url()).toContain("/first-view/day.webp");
-  expect(response.status()).toBe(200);
+  await expect(page.getByText("Loading the ocean")).toBeVisible();
   // Compiling every shader in software rendering takes a while.
   await expect(page.locator("html")).toHaveAttribute("data-scene", "live", { timeout: 45_000 });
-  await expect(page.locator("[data-first-view-layer]")).toHaveCSS("opacity", "0");
+  await expect(page.locator("[data-scene-loader]")).toHaveCSS("opacity", "0");
   expect(errors).toEqual([]);
 });
 
