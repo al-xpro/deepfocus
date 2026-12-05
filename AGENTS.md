@@ -28,7 +28,10 @@ then the end-to-end tests.
 
 ```text
 app/                    layout, metadata (site.ts: the address and author; JSON-LD in the
-                        layout), robots, sitemap, manifest, the Open Graph image, the page
+                        layout), robots, sitemap, manifest, the Open Graph image, the page;
+                        firstView.ts: the opening view's picture, picked inline before the
+                        first paint (pictures in public/first-view/, taken in the scene by
+                        scripts/first-view.mjs; components/FirstView.tsx crossfades it)
 app/guide/              the field guide: its content in guide.ts (also served as Markdown by
                         llms.txt/route.ts), the plan of the bay, the dolphins, the gulls, the
                         night sky and the heat shimmer drawn (the weather table from the
@@ -55,12 +58,19 @@ components/scene/       the 3D scene (React Three Fiber)
   dolphins/             the pod: brain.ts (pure behavior, tested) and Dolphins.tsx
   life/Gulls.tsx        seagulls: fly-bys, feeding on the water, perching on the rocks
   life/gullPose.ts      the gull's poses without a rig: its wings in a shader, head, legs, feet
+  life/rockMap.ts       the rocks' heights and the gulls' perches, measured from the models
+                        by rockMap.test.ts into rockMap.json (`npx vitest run -u` again
+                        when a rock or its place changes)
   life/lifeZones.ts     where gulls float, for the dolphins to keep away
   fx/                   water contact (spray, foam, ripples); rain, snow, hail, lightning;
                         what drifts on the water each season: blossoms, seaweed, leaves,
                         floes (SeasonDrift.tsx, seasonShapes.ts)
   sceneFrame.ts         the snapshot for this frame, where the view looks, the haze color
   loadStage.ts          two loading stages: the first view's models, then the rest
+  precompile.ts         shaders compiled ahead, side by side: the whole scene before its
+                        first frame (SceneStart in OceanCanvas.tsx), later models before
+                        they show (useWarmed)
+  placements.ts         where each model sits (landscape.tsx adds its look)
   sceneConfig.ts        day, twilight and night values for every scene parameter
   timeUtils.ts          sun position and the scene snapshot for a moment
   sceneParams.ts        the time override, the place, the weather the scene fades toward
@@ -90,6 +100,14 @@ public/models/          glTF models (third-party, see CREDITS.md)
 - **The frame loop:** no allocations inside `useFrame` (reuse vectors, colors and
   arrays), and no React state updates per frame. Read the scene snapshot; don't recompute
   it per component.
+- **No stalls:** nothing may compile a shader on its first draw. Anything mounted from the
+  start is compiled with the scene; a model that arrives later is hidden until its shaders
+  are ready (`useWarmed`); new variants of a material (a define, `transparent`) are
+  compiled ahead too. No synchronous reads from the GPU (`readPixels` into a buffer with
+  a fence instead), and no geometry work in the page that can be measured ahead
+  (rockMap.ts).
+- **The opening view's pictures:** when the scene's look changes, take them again
+  (`node scripts/first-view.mjs` against `next start`).
 - **No third-party requests before the visitor acts:** no trackers, no embeds, no CDN
   scripts on load. Self-host fonts, decoders and media. The page talks only to our own
   `/api/sky` and to Vercel Web Analytics on the site's own `/_vercel/insights` (page
