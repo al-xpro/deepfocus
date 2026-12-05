@@ -94,6 +94,11 @@ const ZONES: Record<string, [number, number, string]> = {
   "America/Sao_Paulo": [-23.55, -46.6, "São Paulo"],
 };
 
+/** The cities of the time zones we know, [latitude, longitude]: the home page guesses the sky from them before it loads (app/firstView.ts). */
+export function timeZoneCoordinates() {
+  return Object.fromEntries(Object.entries(ZONES).map(([zone, [latitude, longitude]]) => [zone, [latitude, longitude]])) as Record<string, [number, number]>;
+}
+
 /** A place for a time zone, if it's one we know. */
 export function placeFromTimeZone(raw: string | null): Place | null {
   if (!raw || raw.length > 64 || !TIME_ZONE.test(raw)) return null;

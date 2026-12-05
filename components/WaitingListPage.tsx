@@ -9,7 +9,7 @@ import CreditsPanel from "./CreditsPanel";
 import LookHint from "./LookHint";
 import WaitlistForm from "./WaitlistForm";
 import { Logo } from "./Logo";
-import SceneLoader from "./SceneLoader";
+import FirstView from "./FirstView";
 import { setTimePreference, useTimePreference } from "./timePreference";
 
 const OceanCanvas = dynamic(() => import("@/components/OceanCanvas"), {
@@ -63,12 +63,12 @@ export default function WaitlistPage() {
     // The scene fills this page: at least the viewport and 34rem, so a phone
     // held sideways scrolls a whole landscape instead of squashing it.
     <div className="relative min-h-[max(100dvh,34rem)]">
-      <SceneLoader visible={!ready && !gaveUpWaiting} progress={progress} />
       <OceanCanvas
         timeOverrideHour={timeOverride}
         onProgressChange={setProgress}
         onReadyChange={setReady}
       />
+      <FirstView visible={!ready && !gaveUpWaiting} progress={progress} />
       <div
         className={`ocean-veil pointer-events-none absolute inset-0 z-10 ${inFocus ? "opacity-30" : "opacity-100"}`}
       />
