@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { atmosphere, HAZE_RING_GLSL } from "./atmosphere";
 import { MAX_RINGS } from "./fx/waterPools";
-import { ICE_LOBES } from "./ice";
+import { ICE_LOBES, ICE_OPACITY, ICE_TINTS } from "./ice";
 import { PLACEMENTS, placementPosition } from "./landscape";
 
 // Our changes to three's Water shader, in one place. Each block names what it
@@ -54,6 +54,12 @@ export const waterUniforms = {
 };
 
 const f = (value: number) => value.toFixed(1);
+
+/** The floes' tints, in linear light (the shader's own). */
+const iceTints = ICE_TINTS.map((hex) => {
+  const color = new THREE.Color(hex);
+  return `vec3( ${color.r.toFixed(3)}, ${color.g.toFixed(3)}, ${color.b.toFixed(3)} )`;
+});
 
 const lobes = ICE_LOBES.map(
   (lobe) => `inside = max( inside, ${f(lobe.radius)} - length( xz - vec2( ${f(lobe.x)}, ${f(lobe.z)} ) ) );`
@@ -180,7 +186,7 @@ const DECLARATIONS = /* glsl */ `
     return sum * ( 1.0 - smoothstep( 50.0, 240.0, eyeDistance ) );
   }
 
-  // The frozen sea at a point: x = ice (0 … 1), y = a crack, z = the floe's own random value.
+  // The frozen sea at a point: x = ice (0 … 1), y = the plate's rim, z = the plate's own random value.
   vec3 seaIce( vec2 xz ) {
     if ( uIce <= 0.001 ) return vec3( 0.0 );
     float inside = -1e5;
@@ -208,25 +214,31 @@ const DECLARATIONS = /* glsl */ `
     }
     float edge = sqrt( d2 ) - sqrt( d1 );
     float cellRandom = seaHash( nearest * 1.37 ).x;
-    // Deep inside, one sheet with thin cracks; toward the edge, floes with open water between, fewer and fewer.
+    // Deep inside, one sheet of plates with thin seams of new ice between them;
+    // toward the edge, floes with open water between, fewer and fewer.
     float pack = smoothstep( -70.0, 50.0, inside );
     float present = step( cellRandom, pack * 1.25 - 0.1 );
     float gap = mix( 0.26, 0.025, pack );
     float floe = present * smoothstep( gap, gap + 0.05, edge );
-    float crack = present * ( 1.0 - smoothstep( 0.0, 0.06, edge ) ) * pack;
-    return vec3( floe, crack, cellRandom );
+    float seam = present * pack * 0.6;
+    float rim = floe * ( 1.0 - smoothstep( gap + 0.04, gap + 0.16, edge ) );
+    return vec3( max( floe, seam ), rim, cellRandom );
   }
 
-  // Ice in the light: snowy or bare, cracks darker, lit by the sky and the sun,
-  // with a little sky reflected. The sky's light is the horizon's brightness,
-  // mostly without its color (the horizon is tinted by the sun's glow; the dome
-  // over the ice is not), a little cool.
-  vec3 iceLight( vec3 ice, vec2 xz, vec3 reflectionSample ) {
+  // Ice in the light: clear ice the color of the water it floats in, like the
+  // pancakes and floes adrift nearer (fx/SeasonDrift.tsx, ICE_TINTS), each
+  // plate a little lighter or darker, paler along its rim (where it stands out
+  // of the water), lit by the sky and the sun. It's laid over the sea at the
+  // floes' own opacity (ICE_OPACITY): the water shows through, and the cracks
+  // between the plates are open water. The sky's light is the horizon's
+  // brightness, mostly without its color (the horizon is tinted by the sun's
+  // glow; the dome over the ice is not), a little cool.
+  vec3 iceLight( vec3 ice, vec2 xz ) {
     float n1 = texture2D( normalSampler, xz / 37.0 ).r;
     float n2 = texture2D( normalSampler, xz / 151.0 ).g;
-    float snowy = smoothstep( 0.3, 0.7, ice.z * 0.45 + n2 * 0.7 - 0.05 );
-    vec3 albedo = mix( vec3( 0.52, 0.68, 0.78 ), vec3( 0.9, 0.94, 0.97 ), snowy );
-    albedo *= 1.0 - 0.55 * ice.y;
+    vec3 tint = ice.z < 0.34 ? ${iceTints[0]} : ice.z < 0.67 ? ${iceTints[1]} : ${iceTints[2]};
+    tint *= 0.88 + 0.17 * fract( ice.z * 7.13 );
+    tint = mix( tint, vec3( 0.84, 0.92, 0.95 ), 0.4 * ice.y );
     vec3 n = normalize( vec3( ( n1 - 0.5 ) * 0.3, 1.0, ( n2 - 0.5 ) * 0.3 ) );
     float sun = max( dot( n, uIceSunDir ), 0.0 );
     float skyBrightness = dot( uHazeColor, vec3( 0.2126, 0.7152, 0.0722 ) );
@@ -234,7 +246,7 @@ const DECLARATIONS = /* glsl */ `
     // At night, a dim grey-blue (as the land keeps its own dark color): lit only by the
     // night's sky and the moon, the frozen bay was black.
     vec3 nightLight = vec3( 0.8, 0.88, 1.0 ) * uIceNight;
-    return albedo * ( skyLight * 0.6 + uIceSun * sun + nightLight ) + reflectionSample * 0.06 * ( 1.0 - snowy );
+    return tint * ( skyLight * 0.6 + uIceSun * sun + nightLight );
   }
 `;
 
@@ -314,8 +326,9 @@ export function patchWater(material: THREE.ShaderMaterial) {
     float crest = clamp( length( surfaceNormal.xz ) * 2.2, 0.0, 1.0 );
     outgoingLight += seaGlow( worldPosition.xz, eyeDistance, crest, length( rainHere ) * uRain );
     if ( iceHere.x > 0.0 ) {
-      outgoingLight = mix( outgoingLight, iceLight( iceHere, worldPosition.xz, reflectionSample ), iceHere.x );
-      seaAlpha = mix( seaAlpha, 1.0, iceHere.x );
+      float iceCover = iceHere.x * ${ICE_OPACITY.toFixed(2)};
+      outgoingLight = mix( outgoingLight, iceLight( iceHere, worldPosition.xz ), iceCover );
+      seaAlpha = mix( seaAlpha, 1.0, iceCover );
     }
     // The far sea by its own density (the horizon goes), the near sea by the mist, as the rocks.
     float seaHaze = 1.0 - exp( - uSeaFog * uSeaFog * distance * distance ) * exp( - pow( uMist * distance, 0.6 ) );

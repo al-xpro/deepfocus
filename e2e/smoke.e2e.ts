@@ -39,6 +39,41 @@ test("the ocean page loads with its scene and copy", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("the opening view shows as a picture until the scene has drawn, then the scene takes over", async ({ page }) => {
+  const errors = watchErrors(page);
+  const picture = page.waitForResponse((response) => response.url().includes("/first-view/"));
+  await page.goto("/");
+  // Noon in summer, in Rome (the time zone's city): the plain day.
+  const response = await picture;
+  expect(response.url()).toContain("/first-view/day.webp");
+  expect(response.status()).toBe(200);
+  // Compiling every shader in software rendering takes a while.
+  await expect(page.locator("html")).toHaveAttribute("data-scene", "live", { timeout: 45_000 });
+  await expect(page.locator("[data-first-view-layer]")).toHaveCSS("opacity", "0");
+  expect(errors).toEqual([]);
+});
+
+test("a phone's panel slides up into place, the first time too", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "phones open panels as a sheet");
+  await page.goto("/");
+  // Hydrated: the time chip shows the clock.
+  await expect(page.getByRole("button", { name: /Scene time/ })).toContainText(/AM|PM/);
+  const tops = await page.evaluate(async () => {
+    document.querySelector<HTMLButtonElement>('button[aria-label^="Scene time"]')?.click();
+    const seen: number[] = [];
+    const start = performance.now();
+    while (performance.now() - start < 1000) {
+      await new Promise(requestAnimationFrame);
+      const sheet = document.querySelector('[role="dialog"][aria-modal="true"]');
+      if (sheet) seen.push(sheet.getBoundingClientRect().top);
+    }
+    return seen;
+  });
+  expect(tops.length).toBeGreaterThan(5);
+  // It never rises past where it rests (it flew up to the top of the screen and fell back).
+  expect(Math.min(...tops)).toBeGreaterThan(tops[tops.length - 1] - 8);
+});
+
 test("the time panel opens and closes by keyboard, and gives focus back", async ({ page, isMobile }) => {
   test.skip(isMobile, "the phone's sheet is checked by hand");
   await page.goto("/");
