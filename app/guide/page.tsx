@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import type { ReactNode } from "react";
-import CreditsPanel from "@/components/CreditsPanel";
+import { Fragment, type ReactNode } from "react";
 import { Logo } from "@/components/Logo";
+import SiteFooter from "@/components/SiteFooter";
 import BayPlan from "./BayPlan";
 import DolphinsDrawing from "./DolphinsDrawing";
 import GuideImage from "./GuideImage";
@@ -99,7 +99,7 @@ function Entry({ entry, children }: { entry: GuideEntry; children?: ReactNode })
           {entry.name}
         </h3>
         <p className="mt-3 text-[1.0625rem] font-light leading-relaxed text-white/80">{entry.story}</p>
-        <p className="mt-3 text-[0.875rem] font-light leading-relaxed text-white/55">{entry.look}</p>
+        <p className="mt-3 text-[0.875rem] font-light leading-relaxed text-white/60">{entry.look}</p>
       </div>
       {entry.photo || children ? (
         <div className={`${WIDE} mt-8 flex flex-col gap-12 sm:mt-10`}>
@@ -160,20 +160,16 @@ export default function GuidePage() {
           </div>
         </nav>
         <div className={`${GUTTER} mt-auto pb-10 sm:pb-14`}>
-          <div className={WIDE}>
-            <h1 className="text-[clamp(2.75rem,min(8.5vw,13svh),6.5rem)] font-normal leading-[0.9] tracking-[-0.05em]">
-              The DeepFocus
-              <br />
-              ocean
+          <hgroup className={`${WIDE} md:grid md:grid-cols-12 md:gap-x-8`}>
+            <h1 className="rule-b rule-strong pb-8 text-[clamp(2.75rem,min(8.5vw,13svh),6.5rem)] font-normal leading-[0.9] tracking-[-0.05em] md:col-span-12">
+              <span className="block">The DeepFocus</span> <span className="block">ocean</span>
               <span className="sr-only">: a field guide</span>
             </h1>
-            <div className="rule-t rule-strong mt-8 grid gap-4 pt-5 md:grid-cols-12 md:gap-8">
-              <p className="max-w-[30ch] text-lg font-light leading-snug sm:text-xl md:col-span-6">{GUIDE_LEAD}</p>
-              <p className="text-[0.8125rem] font-light leading-relaxed text-white/60 md:col-span-5 md:col-start-8 md:text-right">
-                {GUIDE_COVER_CAPTION}
-              </p>
-            </div>
-          </div>
+            <p className="max-w-[30ch] pt-5 text-lg font-light leading-snug sm:text-xl md:col-span-6">{GUIDE_LEAD}</p>
+            <p className="pt-4 text-[0.8125rem] font-light leading-relaxed text-white/60 md:col-span-5 md:col-start-8 md:pt-5 md:text-right">
+              {GUIDE_COVER_CAPTION}
+            </p>
+          </hgroup>
         </div>
       </header>
 
@@ -255,11 +251,13 @@ export default function GuidePage() {
                     </h3>
                     <dl className="mt-2 flex flex-col">
                       {season.entries.map((entry) => (
-                        <div key={entry.id} id={entry.id} className={`${ANCHOR} pt-6`}>
-                          <dt className="text-[1.0625rem] font-normal">{entry.name}</dt>
+                        <Fragment key={entry.id}>
+                          <dt id={entry.id} className={`${ANCHOR} pt-6 text-[1.0625rem] font-normal`}>
+                            {entry.name}
+                          </dt>
                           <dd className="mt-1.5 text-[1rem] font-light leading-relaxed text-white/75">{entry.story}</dd>
-                          <dd className="mt-2 text-[0.8125rem] font-light text-white/55">{entry.look}</dd>
-                        </div>
+                          <dd className="mt-2 text-[0.8125rem] font-light text-white/60">{entry.look}</dd>
+                        </Fragment>
                       ))}
                     </dl>
                   </div>
@@ -290,28 +288,14 @@ export default function GuidePage() {
           </div>
         </main>
 
-        <aside className="hidden pt-[clamp(4rem,9vw,7rem)] xl:col-start-3 xl:block">
+        <div className="hidden pt-[clamp(4rem,9vw,7rem)] xl:col-start-3 xl:block">
           <TocAside chapters={CONTENTS} />
-        </aside>
+        </div>
       </div>
 
-      <footer className={`${GUTTER} mt-16`}>
-        <div className={`${WIDE} flex select-none flex-wrap items-center justify-between gap-x-5 gap-y-2 py-5 text-[0.8125rem] font-light text-white/70 sm:py-8`}>
-          <span>© 2026 DeepFocus</span>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-            <Link href="/" className="rounded-sm hover:text-text">
-              The ocean
-            </Link>
-            <CreditsPanel />
-            <a href="https://alxpro.com" target="_blank" rel="noreferrer" className="rounded-sm hover:text-text">
-              AlxPro
-            </a>
-            <a href="/guide/llms.txt" target="_blank" rel="noreferrer" className="rounded-sm hover:text-text">
-              For agents
-            </a>
-          </div>
-        </div>
-      </footer>
+      <div className={`${GUTTER} mt-16`}>
+        <SiteFooter current="/guide" agents="/guide/llms.txt" className={`${WIDE} py-5 text-white/70 sm:py-8`} />
+      </div>
     </div>
   );
 }

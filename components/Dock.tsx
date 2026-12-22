@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type Ref } from "react";
+import { useId, useState, type Ref } from "react";
 import GlassPanel from "./GlassPanel";
 import TimePanel, { isAllLive } from "./TimePanel";
 import WallpaperPanel from "./WallpaperPanel";
@@ -39,6 +39,7 @@ export default function Dock({
   const label = minutes === null ? "12:00 PM" : formatMinutes(minutes);
   const clock = clockParts(minutes ?? 720);
   const [timeOpen, setTimeOpen] = useState(false);
+  const timeTitleId = useId();
   // The dot by the time: something in the sky is chosen, not live (the time, the season or the weather).
   const live = isAllLive(timeOverride, useSeasonPreference(), useSky().choice);
 
@@ -47,17 +48,18 @@ export default function Dock({
     <div data-panel-edge className="glass flex items-center gap-0.5 rounded-full p-1">
       <GlassPanel
         title="Scene time"
+        titleId={timeTitleId}
         open={timeOpen}
         onOpenChange={setTimeOpen}
         trigger={
           <button
             type="button"
-            aria-label={`Scene time, ${label}${live ? ", live" : ""}. Change the time, season or weather`}
             className="glass-control flex h-10 cursor-pointer items-center gap-1.5 pl-3 pr-3.5 text-sm font-normal"
           >
+            <span className="sr-only">{`Scene time, ${label}${live ? ", live" : ""}. Change the time, season or weather`}</span>
             {/* The custom-sky dot keeps its space when hidden, so the time never moves. */}
             <span
-              className={`h-1 w-1 rounded-full bg-current transition-opacity duration-(--duration-base) ${
+              className={`mark-fill h-1 w-1 rounded-full bg-current transition-opacity duration-(--duration-base) ${
                 live ? "opacity-0" : "opacity-60"
               }`}
               aria-hidden="true"
@@ -71,9 +73,8 @@ export default function Dock({
           </button>
         }
       >
-        <TimePanel value={timeOverride} minutes={minutes ?? 0} onChange={onTimeChange} />
+        <TimePanel titleId={timeTitleId} value={timeOverride} minutes={minutes ?? 0} onChange={onTimeChange} />
       </GlassPanel>
-
 
       <AlbumPanel />
 
@@ -82,12 +83,12 @@ export default function Dock({
       <button
         ref={focusButtonRef}
         type="button"
-        aria-label="Focus mode"
         aria-keyshortcuts="F"
         onClick={onFocus}
         className="glass-control flex h-10 w-10 cursor-pointer items-center justify-center"
       >
         <FocusIcon />
+        <span className="sr-only">Focus mode</span>
       </button>
     </div>
   );

@@ -3,7 +3,7 @@ import { Analytics } from "@vercel/analytics/next";
 import { DM_Sans } from "next/font/google";
 import "./globals.css";
 import { loaderToneScript } from "./loaderTone";
-import { AUTHOR, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "./site";
+import { AUTHOR, SITE_DESCRIPTION, SITE_KEYWORDS, SITE_NAME, SITE_URL } from "./site";
 
 // One calm, soft family for everything: titles at normal or medium, body light.
 const dmSans = DM_Sans({
@@ -22,6 +22,7 @@ export const metadata: Metadata = {
   title,
   description,
   applicationName: SITE_NAME,
+  keywords: SITE_KEYWORDS,
   authors: [{ name: AUTHOR.name, url: AUTHOR.url }],
   creator: AUTHOR.name,
   alternates: { canonical: "/" },
@@ -37,20 +38,44 @@ export const metadata: Metadata = {
 
 /**
  * For search engines and agents: the site, a creative work (a concept, made by
- * AlxPro), and its field guide. Data, not a script: a CSP doesn't apply to it.
+ * AlxPro), and its field guide; and the studio, under the same `@id` and with the
+ * same details as on alxpro.com. Data, not a script: a CSP doesn't apply to it.
  */
+const STUDIO_ID = `${AUTHOR.url}/#business`;
 const jsonLd = {
   "@context": "https://schema.org",
   "@graph": [
-    { "@type": "WebSite", "@id": `${SITE_URL}/#website`, url: `${SITE_URL}/`, name: SITE_NAME, description, publisher: { "@id": `${AUTHOR.url}/#studio` } },
-    { "@type": "Organization", "@id": `${AUTHOR.url}/#studio`, name: AUTHOR.name, url: AUTHOR.url },
+    {
+      "@type": "WebSite",
+      "@id": `${SITE_URL}/#website`,
+      url: `${SITE_URL}/`,
+      name: SITE_NAME,
+      description,
+      inLanguage: "en",
+      keywords: SITE_KEYWORDS,
+      publisher: { "@id": STUDIO_ID },
+    },
+    {
+      "@type": "Organization",
+      "@id": STUDIO_ID,
+      name: AUTHOR.name,
+      url: AUTHOR.url,
+      description: AUTHOR.description,
+      email: AUTHOR.email,
+      vatID: AUTHOR.vat,
+      founder: { "@type": "Person", "@id": `${AUTHOR.url}/#person`, name: AUTHOR.owner, url: AUTHOR.url },
+      address: { "@type": "PostalAddress", addressCountry: AUTHOR.country },
+      contactPoint: { "@type": "ContactPoint", contactType: "business enquiries", email: AUTHOR.email, url: AUTHOR.contact },
+      sameAs: AUTHOR.profiles,
+    },
     {
       "@type": "CreativeWork",
       "@id": `${SITE_URL}/#concept`,
       name: `${SITE_NAME}, a concept landing page`,
       description: "A concept landing page for a fictional focus app, over a real-time 3D ocean whose sky follows the visitor's clock, place and weather.",
       url: `${SITE_URL}/`,
-      creator: { "@id": `${AUTHOR.url}/#studio` },
+      keywords: SITE_KEYWORDS,
+      creator: { "@id": STUDIO_ID },
       isAccessibleForFree: true,
       hasPart: { "@type": "WebPage", name: "Field guide — the DeepFocus ocean", url: `${SITE_URL}/guide` },
     },

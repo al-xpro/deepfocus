@@ -36,12 +36,15 @@ export default function Drawer({
   open,
   onOpenChange,
   title,
+  titleId: givenTitleId,
   tone,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  /** The heading's id, when a control in the sheet is named by it. */
+  titleId?: string;
   /** "dark": its glass stays dark whatever the hour (GlassPanel's `tone`). */
   tone?: "dark";
   children: ReactNode;
@@ -50,7 +53,8 @@ export default function Drawer({
   const mounted = useSyncExternalStore(subscribeNothing, () => true, () => false);
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const { scrollRef, fadeStyle } = useScrollFade();
-  const titleId = useId();
+  const ownTitleId = useId();
+  const titleId = givenTitleId ?? ownTitleId;
 
   // Where a closed sheet rests (its `initial` and `exit`). Starting at 0, the
   // first open jumped it from 0 to 100% just before the spring began, and the

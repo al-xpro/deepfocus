@@ -55,7 +55,7 @@ test("a phone's panel slides up into place, the first time too", async ({ page, 
   // Hydrated: the time chip shows the clock.
   await expect(page.getByRole("button", { name: /Scene time/ })).toContainText(/AM|PM/);
   const tops = await page.evaluate(async () => {
-    document.querySelector<HTMLButtonElement>('button[aria-label^="Scene time"]')?.click();
+    [...document.querySelectorAll("button")].find((button) => button.textContent?.startsWith("Scene time"))?.click();
     const seen: number[] = [];
     const start = performance.now();
     while (performance.now() - start < 1000) {
@@ -82,6 +82,28 @@ test("the time panel opens and closes by keyboard, and gives focus back", async 
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
   await expect(trigger).toBeFocused();
+});
+
+test("a panel and its arrow are one outline, pointing at the trigger", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones open panels as a sheet");
+  await page.goto("/");
+  for (const name of [/Scene time/, /Music/, /Save this sky/, "Credits"]) {
+    const trigger = page.getByRole("button", { name });
+    await trigger.click();
+    const surface = page.locator(".panel-surface");
+    await expect(surface).toHaveCSS("clip-path", /Q/);
+    // Past the opening animation, the arrow's tip is under (or over) the trigger's middle.
+    await expect(async () => {
+      const box = (await trigger.boundingBox())!;
+      const panel = (await surface.boundingBox())!;
+      // The outline's curves: the arrow's foot, its tip, its other foot.
+      const outline = await surface.evaluate((element) => element.querySelector("path")?.getAttribute("d") ?? "");
+      const tip = [...outline.matchAll(/Q([\d.]+)/g)][1]?.[1];
+      expect(Math.abs(panel.x + Number(tip) - (box.x + box.width / 2))).toBeLessThan(1.5);
+    }).toPass();
+    await page.keyboard.press("Escape");
+    await expect(surface).toHaveCount(0);
+  }
 });
 
 test("every control in the dock has a name", async ({ page }) => {
@@ -114,13 +136,58 @@ test("the field guide loads, with its contents and credits", async ({ page }) =>
   expect(errors).toEqual([]);
 });
 
+test("the privacy page loads, and every footer has the studio's VAT number", async ({ page }) => {
+  const errors = watchErrors(page);
+  for (const path of ["/", "/guide", "/privacy"]) {
+    await page.goto(path);
+    await expect(page.getByRole("contentinfo")).toContainText("VAT IT03164000303");
+  }
+  await expect(page.getByRole("heading", { level: 1, name: "Privacy" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("a page asked for as Markdown answers in Markdown, a missing one too", async ({ request }) => {
+  const headers = { accept: "text/markdown" };
+  for (const [path, text] of [
+    ["/", "## When to use"],
+    ["/guide", "# The DeepFocus ocean"],
+    ["/privacy", "# Privacy"],
+  ]) {
+    const response = await request.get(path, { headers });
+    expect(response.status(), path).toBe(200);
+    expect(response.headers()["content-type"], path).toContain("text/markdown");
+    expect(response.headers()["vary"]?.toLowerCase(), path).toContain("accept");
+    expect(await response.text(), path).toContain(text);
+  }
+  for (const path of ["/nowhere", "/nowhere/at/all"]) {
+    const response = await request.get(path, { headers });
+    expect(response.status(), path).toBe(404);
+    expect(response.headers()["content-type"], path).toContain("text/markdown");
+    expect(await response.text(), path).toContain("llms.txt");
+  }
+  // A browser gets the page itself, and a file is left alone.
+  const html = await request.get("/", { headers: { accept: "text/html" } });
+  expect(html.headers()["content-type"]).toContain("text/html");
+  expect((await request.get("/robots.txt", { headers })).headers()["content-type"]).toContain("text/plain");
+});
+
+test("structured data says who is behind the site", async ({ request }) => {
+  const html = await (await request.get("/", { headers: { accept: "text/html" } })).text();
+  const data = JSON.parse(/<script type="application\/ld\+json">([^<]*)<\/script>/.exec(html)?.[1] ?? "{}");
+  const studio = data["@graph"].find((each: { "@type": string }) => each["@type"] === "Organization");
+  expect(studio).toMatchObject({ name: "AlxPro", vatID: "IT03164000303", address: { addressCountry: "IT" } });
+  expect(studio.description).toBeTruthy();
+  expect(studio.contactPoint.email).toBeTruthy();
+});
+
 test("search engines and agents find what they read", async ({ request }) => {
   const guide = await request.get("/guide/llms.txt");
   expect(guide.headers()["content-type"]).toContain("text/markdown");
   expect(await guide.text()).toContain("# The DeepFocus ocean");
   expect(await (await request.get("/llms.txt")).text()).toContain("# DeepFocus");
   expect(await (await request.get("/robots.txt")).text()).toContain("Sitemap: https://deepfocus.alxpro.com/sitemap.xml");
-  expect(await (await request.get("/sitemap.xml")).text()).toContain("https://deepfocus.alxpro.com/guide");
+  const sitemap = await (await request.get("/sitemap.xml")).text();
+  for (const path of ["/guide", "/privacy"]) expect(sitemap).toContain(`https://deepfocus.alxpro.com${path}<`);
   const manifest = await (await request.get("/manifest.webmanifest")).json();
   expect(manifest.name).toBe("DeepFocus");
 });

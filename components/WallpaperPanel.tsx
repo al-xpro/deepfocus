@@ -49,8 +49,9 @@ export default function WallpaperPanel() {
         if (next) setStatus("idle");
       }}
       trigger={
-        <button type="button" aria-label="Save this sky as an image" className="glass-control flex h-10 w-10 cursor-pointer items-center justify-center">
+        <button type="button" className="glass-control flex h-10 w-10 cursor-pointer items-center justify-center">
           <FrameIcon />
+          <span className="sr-only">Save this sky as an image</span>
         </button>
       }
     >

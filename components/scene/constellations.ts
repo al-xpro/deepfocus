@@ -138,6 +138,7 @@ export const CONSTELLATION_SETS = [
       [12, 13],
     ],
   },
+  // Cepheus
   {
     stars: [
       { elevation: 12.8, azimuth: 140.7 },

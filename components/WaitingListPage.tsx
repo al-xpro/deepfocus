@@ -3,13 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Dock from "./Dock";
 import FocusBar, { stopSession, useSession } from "./FocusMode";
-import Link from "next/link";
-import CreditsPanel from "./CreditsPanel";
 import LookHint from "./LookHint";
 import WaitlistForm from "./WaitlistForm";
 import { Logo } from "./Logo";
 import Scene from "./Scene";
 import SceneLoader from "./SceneLoader";
+import SiteFooter from "./SiteFooter";
 import { setTimePreference, useTimePreference } from "./timePreference";
 
 export default function WaitlistPage() {
@@ -83,7 +82,7 @@ export default function WaitlistPage() {
           inFocus ? "opacity-0" : "opacity-100"
         }`}
       >
-        <nav className="pointer-events-auto mx-auto flex w-full min-w-[320px] max-w-5xl items-center justify-between px-5 py-4 animate-fade-in sm:px-10 sm:py-8">
+        <header className="pointer-events-auto mx-auto flex w-full min-w-[320px] max-w-5xl items-center justify-between px-5 py-4 animate-fade-in sm:px-10 sm:py-8">
           <div className="flex select-none items-center gap-2.5 text-ocean-strong">
             <Logo className="h-8 w-8 text-accent drop-shadow-[0_1px_10px_rgb(0_0_0/0.55)]" />
             <span className="sr-only text-[1.0625rem] font-normal tracking-[-0.01em] sm:not-sr-only">
@@ -96,7 +95,7 @@ export default function WaitlistPage() {
             onFocus={enterFocus}
             focusButtonRef={focusButtonRef}
           />
-        </nav>
+        </header>
 
         <main className="mx-auto flex w-full min-w-[320px] max-w-5xl flex-1 select-none flex-col items-center justify-center px-6 pb-10 text-center">
           <p className="mb-6 flex items-center gap-2.5 text-xs font-normal uppercase tracking-[0.24em] text-ocean-strong animate-fade-up [animation-delay:300ms]">
@@ -113,23 +112,13 @@ export default function WaitlistPage() {
             <WaitlistForm id="email" />
             <p className="mt-4 text-[0.8125rem] font-light text-muted text-ocean">A concept. Nothing is sent.</p>
           </div>
+          <LookHint hidden={inFocus} />
         </main>
 
-        <footer className="pointer-events-auto mx-auto flex flex-wrap w-full min-w-[320px] max-w-5xl select-none items-center justify-between gap-x-5 px-5 py-5 text-[0.8125rem] font-light text-muted text-ocean animate-fade-in sm:px-10 sm:py-8">
-          <span>© 2026 DeepFocus</span>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-            <Link href="/guide" className="rounded-sm hover:text-text">
-              Field guide
-            </Link>
-            <CreditsPanel />
-            <a href="https://alxpro.com" target="_blank" rel="noreferrer" className="rounded-sm hover:text-text">
-              AlxPro
-            </a>
-            <a href="/llms.txt" target="_blank" rel="noreferrer" className="rounded-sm hover:text-text">
-              For agents
-            </a>
-          </div>
-        </footer>
+        <SiteFooter
+          current="/"
+          className="pointer-events-auto mx-auto min-w-[320px] max-w-5xl px-5 py-5 text-muted text-ocean animate-fade-in sm:px-10 sm:py-8"
+        />
       </div>
 
       {inFocus ? (
@@ -137,8 +126,6 @@ export default function WaitlistPage() {
           <FocusBar onExit={exitFocus} onComplete={enterFocus} />
         </div>
       ) : null}
-
-      <LookHint hidden={inFocus} />
     </div>
   );
 }

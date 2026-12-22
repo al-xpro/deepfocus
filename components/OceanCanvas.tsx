@@ -220,6 +220,13 @@ export default function OceanCanvas({ timeOverrideHour = null, showModels = true
 
   return (
     <Canvas
+      // Read in the canvas's place by a screen reader.
+      fallback={
+        <span>
+          A real-time 3D ocean: open water under a sky that follows your clock, place and weather. Drag, or press the arrow keys, to
+          look around.
+        </span>
+      }
       dpr={[1, software ? 1 : maxDpr]}
       frameloop={software ? "demand" : "always"}
       style={{

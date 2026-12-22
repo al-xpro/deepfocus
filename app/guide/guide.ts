@@ -50,35 +50,35 @@ export const SETTING: GuideChapter = {
   id: "setting",
   title: "The setting",
   intro:
-    "You float on open water, a little above the waves. Everything around you stays where it is: turn round and it's all there, at every hour, in every weather.",
+    "You float on open water, just over the waves. Everything stays where it is: turn, and it's all there, at every hour, in every weather. Bearings are given as on a clock face, with the starting view at twelve.",
   entries: [
     {
       id: "promontory",
       name: "The promontory",
       story:
-        "A high, wooded island about 2 km out, the first thing you see. Its forest takes the light: green by day, gold at sunset, a dark green shape under the moon.",
-      look: "Ahead, a little to the right of the starting view.",
+        "A high, wooded island about 2 km out, the first thing you see. Its forest takes the light: green by day, gold at sunset, a dark green outline under the moon.",
+      look: "Ahead, just before one o'clock.",
     },
     {
       id: "sea-stacks",
       name: "The sea stacks",
       story:
-        "Three rocks stand close behind you, 170 to 230 m away: a tall pointed stack, a smaller one beside it, and a low cluster of basalt columns. The gulls like their flat tops.",
-      look: "Behind the starting view. Drag to turn round.",
+        "Three rocks stand close behind you, 170 to 230 m away: a tall pointed stack, a shorter one next to it, and a low cluster of basalt columns. The gulls like their flat tops.",
+      look: "Behind you, between six and seven o'clock. Drag, or press an arrow key, to turn.",
     },
     {
       id: "beach",
       name: "The beach and its palms",
       story:
         "About 900 m out, a low island of sand some 170 m across, running down into the sea at its edges, with four palms moving in the wind. Seen against the morning sun, light comes through the fronds; in snow they turn white.",
-      look: "Behind you, over your right shoulder.",
+      look: "Behind you, at five o'clock.",
     },
     {
       id: "volcano",
       name: "The volcano",
       story:
         "An island volcano 18.5 km away, so far that it's always a silhouette in the color of the sky behind it. By day it breathes a thin plume of steam; at night a faint glow sits over its crater.",
-      look: "Left of the starting view, at any hour.",
+      look: "At nine o'clock, by day and by night.",
     },
   ],
 };
@@ -103,8 +103,8 @@ export const LIFE: GuideChapter = {
       id: "gulls",
       name: "Gulls",
       story:
-        "Gulls pass in small, loose groups. Some drop onto the water to feed, heads under, then go; others land on the flat tops of the sea stacks and stand a while, preening a wing before they leave.",
-      look: "By day, in calm weather. Turn round to the sea stacks.",
+        "Gulls pass in loose groups of a few. Some drop onto the water to feed, heads under, then go; others land on the flat tops of the sea stacks and stand a while, preening a wing before they leave.",
+      look: "By day, in calm weather. Watch the sea stacks.",
       figure: "Gulls pass in a loose group, feed on the water with their heads under, and rest on the flat top of a sea stack.",
     },
   ],
@@ -156,7 +156,7 @@ export const SKY: GuideChapter = {
       id: "night-sky",
       name: "Stars and shooting stars",
       story:
-        "On clear nights the stars come right down to the horizon, with constellations drawn among them, and every half minute or so a shooting star crosses part of the sky. Clouds hide both: on a partly cloudy night some constellations show between them.",
+        "On clear nights the stars come all the way down to the horizon, with constellations drawn among them, and every half minute or so a shooting star crosses part of the sky. Clouds hide both: on a partly cloudy night some constellations show between them.",
       look: "On clear nights, once the last light has gone. Look up.",
       figure:
         "The night sky all the way round, as the scene draws it, and a shooting star.",
@@ -270,12 +270,12 @@ export const GUIDE_SEASONS: GuideSeason[] = [
         id: "frozen-bay",
         name: "The frozen bay",
         story: "The bay behind you freezes into a sheet of clear ice the color of the sea, cracked into plates and breaking into floes toward its ragged edge, the water showing through; nearer, pancakes of the same ice drift on open water.",
-        look: "In any weather. Turn round.",
+        look: "In any weather, behind you.",
       },
       {
         id: "aurora",
         name: "Aurora",
-        story: "Curtains of green light, violet at their tops, fold slowly low over the pole: on your left beside the volcano up north, on your right down south. The farther from the equator, the brighter; in the tropics, never.",
+        story: "Curtains of green light, violet at their tops, fold slowly low over the pole: at nine o'clock, by the volcano, up north; at three o'clock down south. The farther from the equator, the brighter; in the tropics, never.",
         look: "Clear winter nights, far from the equator.",
       },
       {
@@ -312,4 +312,4 @@ export const GUIDE_TITLE = "The DeepFocus ocean";
 export const GUIDE_LEAD = "A field guide to what happens on the water, and when to see it.";
 export const GUIDE_COVER_CAPTION = "The basalt columns and the promontory as the sun meets the sea, at the autumn equinox.";
 export const GUIDE_VISIT =
-  "This ocean keeps your hours: its sun, moon and weather are yours, for where you are. To visit another hour, season or weather, open the clock at the top of the ocean page; Live brings back your own sky. Drag to look round.";
+  "This ocean keeps your hours: its sun, moon and weather are yours, for where you are. To visit another hour, season or weather, open the clock on the ocean page; Live brings back your own sky. Drag, or press the arrow keys, to look around.";
