@@ -174,7 +174,7 @@ export default function FocusBar({ onExit, onComplete }: { onExit: () => void; o
                 }`}
               >
                 <span
-                  className="block h-full origin-left rounded-full bg-accent transition-transform duration-1000 ease-linear"
+                  className="mark-fill block h-full origin-left rounded-full bg-accent transition-transform duration-1000 ease-linear"
                   style={{ transform: `scaleX(${progress})` }}
                 />
               </span>

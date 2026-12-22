@@ -53,6 +53,24 @@ const nextConfig: NextConfig = {
     if (process.env.NODE_ENV !== "production") return [];
     return [{ source: "/:path*", headers: securityHeaders }];
   },
+  /**
+   * Markdown for whoever asks for it: a request with `Accept: text/markdown` (an
+   * agent's; browsers never send it) gets the page at that address as Markdown,
+   * or a Markdown 404 (app/markdown/). Decided in the routing, before the static
+   * pages, which stay static. Next's and Vercel's own paths, the API and anything
+   * with a file extension (llms.txt, robots.txt, images) are left alone.
+   */
+  async rewrites() {
+    const has = [{ type: "header" as const, key: "accept", value: ".*text/markdown.*" }];
+    return {
+      beforeFiles: [
+        { source: "/", has, destination: "/markdown" },
+        { source: "/:path((?!_next/|_vercel/|api/|markdown(?:/|$))(?!.*\\.\\w+$).+)", has, destination: "/markdown/:path" },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
 };
 
 export default nextConfig;

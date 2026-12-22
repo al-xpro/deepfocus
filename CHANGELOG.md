@@ -5,7 +5,42 @@ All notable changes to this project, newest first. Versions follow
 
 ## Unreleased
 
-Nothing yet.
+Ready for agents, and for everyone.
+
+### Added
+
+- A Privacy page: what the site knows about a visit (a rough place for the sky, a
+  cookieless page count), and who to write to.
+- Markdown for agents: every page answers in Markdown at its own address when it's asked
+  for with `Accept: text/markdown`, a missing one with a Markdown 404. `llms.txt` says
+  when to send someone here, and when not to.
+- The studio behind the site, in the structured data (description, contact, address, VAT
+  number) and in every footer, with its VAT number.
+- The left and right arrow keys look around, for whoever doesn't drag.
+- High contrast mode (`forced-colors`): the glass gets edges, and what's chosen or marked
+  takes the system's highlight.
+
+### Changed
+
+- The glass turns dark with white text under a dim sky by day too (overcast, fog, rain,
+  snow), not only at dusk and night; panels have a little more body, and their quieter
+  text is stronger. The dock, the panels and the email field now keep a contrast of 4.5:1
+  or more in the 16 skies they were measured in (at worst, the typed email had 1.7:1, on a
+  cloudy winter noon).
+- The email field is dark glass at every hour: it sits on the shade behind the headline.
+- The field guide gives bearings as on a clock face ("at five o'clock"), not by left and
+  right alone.
+
+### Fixed
+
+- The arrow of each panel: it was a second piece of glass laid over a gap in the panel's
+  edge, a slightly different color, its edges not meeting the panel's, and in Safari the
+  gap never opened, so a line crossed its foot. Panel and arrow are now cut from one piece,
+  to one outline.
+- What IBM's Equal Access checker found: content outside landmarks, names that didn't
+  match their visible labels, an unnamed complementary region, redundant table roles,
+  definition lists, links that opened a new tab without saying so, and a canvas without a
+  description.
 
 ## v1.4 · 2026-12-05
 

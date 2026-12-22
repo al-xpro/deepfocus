@@ -950,6 +950,10 @@ function SunGlow() {
 const TURNS_PER_MINUTE = 0.25;
 const RESUME_AFTER = 5; // seconds
 const FIRST_TURN_AFTER = 15; // seconds after the scene is shown
+/** How far one press of an arrow key turns the view (radians); held down, it keeps turning. */
+const KEY_TURN = 0.35;
+/** Where the arrow keys already mean something else. */
+const KEYS_TAKEN = "input, textarea, select, [contenteditable], [role=dialog]";
 
 function LookControls() {
   const controls = useRef<OrbitControlsImpl>(null);
@@ -962,6 +966,25 @@ function LookControls() {
   useEffect(() => {
     if (shown) resumeAt.current = Math.max(resumeAt.current, performance.now() / 1000 + FIRST_TURN_AFTER);
   }, [shown]);
+
+  // The left and right arrow keys look around too, for whoever doesn't drag.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      if ((event.target as HTMLElement | null)?.closest?.(KEYS_TAKEN)) return;
+      const c = controls.current;
+      if (!c) return;
+      event.preventDefault();
+      speed.current = 0;
+      c.autoRotate = false;
+      resumeAt.current = performance.now() / 1000 + RESUME_AFTER;
+      // The controls ease into it (their damping).
+      c.setAzimuthalAngle(c.getAzimuthalAngle() + (event.key === "ArrowLeft" ? KEY_TURN : -KEY_TURN));
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   useFrame((_, delta) => {
     const c = controls.current;

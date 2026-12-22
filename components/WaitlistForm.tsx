@@ -15,7 +15,8 @@ type Status = "idle" | "vanishing" | "done";
 /**
  * The waitlist, as a concept: nothing is sent and nothing is kept. On submit
  * the address dissolves into particles (a fade under reduced motion), and the
- * button says so.
+ * button says so. Its glass is dark whatever the hour: it sits on the soft shade
+ * behind the headline, where ink text on clear glass couldn't be read.
  */
 export default function WaitlistForm({ id }: { id: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -111,7 +112,12 @@ export default function WaitlistForm({ id }: { id: string }) {
   const vanishing = status === "vanishing";
 
   return (
-    <form onSubmit={handleSubmit} className="glass flex h-14 w-full items-center gap-2 overflow-hidden rounded-full pl-5 pr-1.5">
+    <form
+      onSubmit={handleSubmit}
+      data-glass="dark"
+      style={{ "--glass-base": "rgb(0 0 0 / 0.24)" } as React.CSSProperties}
+      className="glass flex h-14 w-full items-center gap-2 overflow-hidden rounded-full pr-1.5"
+    >
       <canvas
         ref={canvasRef}
         aria-hidden="true"
@@ -132,7 +138,7 @@ export default function WaitlistForm({ id }: { id: string }) {
         placeholder="Email"
         value={value}
         onChange={(event) => status === "idle" && setValue(event.target.value)}
-        className={`h-full min-w-0 flex-1 truncate bg-transparent text-base font-light text-on-glass outline-none transition-opacity duration-300 placeholder:text-on-glass-muted ${
+        className={`h-full min-w-0 flex-1 truncate bg-transparent pl-5 text-base font-light text-on-glass outline-none transition-opacity duration-300 placeholder:text-on-glass-muted ${
           vanishing ? (reduceMotion ? "opacity-0" : "text-transparent!") : ""
         }`}
       />

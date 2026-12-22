@@ -36,12 +36,20 @@ app/guide/              the field guide: its content in guide.ts (also served as
                         night sky and the heat shimmer drawn (the weather table from the
                         scene's own rules); pictures (photos/) taken in photo mode (?camera=,
                         ?drift=); the Open Graph image is the hero (opengraph-image.jpg)
+app/privacy/            the Privacy page: its content in privacy.ts (written as Markdown by
+                        app/markdown.ts)
+app/markdown.ts         the site as Markdown for agents: /llms.txt, and every page at its own
+                        address for `Accept: text/markdown` (rewrites in next.config.ts, to
+                        app/markdown/)
 app/api/sky/            the visitor's place and weather (validated, cached, rate-limited)
 public/sw.js            the service worker that keeps each album track after its one download
 components/             interface: page, panels, the album (album.ts), the focus bell (bell.ts),
                         loader; timeTrack.ts colors the time scrubber by the day's light
   Scene.tsx             the scene, or a still backdrop where the browser has no WebGL 2
   skyStore.ts           the live sky: place, weather, the condition chosen to preview
+  GlassPanel.tsx        the panels: a popover on desktop, a sheet on phones; the popover's glass
+                        and its arrow are one outline (panelShape.ts, tested)
+  SiteFooter.tsx        every page's footer, with the studio's VAT number
 components/scene/       the 3D scene (React Three Fiber)
   OceanScene.tsx        sky, environment map, stars, moon, sun, camera
   envBuilder.ts         the environment map, rebuilt one draw per frame, the light easing in
@@ -121,7 +129,12 @@ public/models/          glTF models (third-party, see CREDITS.md)
   for scripts.
 - **Accessibility:** one focus style on `:focus-visible`; every control has a name that
   says what it does; panels close on Escape and return focus; respect
-  `prefers-reduced-motion`; text contrast AA in day and night states.
+  `prefers-reduced-motion`; text contrast AA in day and night states and in every weather
+  (measure it over the scene: a checker can't see through the glass); a state shown as a
+  fill also shows in high contrast mode (`forced-colors` in globals.css).
+- **The Privacy page says what the code does:** a change to what's asked, sent or kept
+  (`api/sky`, `skyStore.ts`, `sw.js`, local storage, analytics) changes
+  `app/privacy/privacy.ts` too.
 - **Interface copy and comments in English.**
 - **Secrets:** environment variable names only, never values. `.env*` files are never
   committed.

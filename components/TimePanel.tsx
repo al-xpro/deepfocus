@@ -98,10 +98,13 @@ function goLive(onChange: (hour: number | null) => void) {
  * its own.
  */
 export default function TimePanel({
+  titleId,
   value,
   minutes,
   onChange,
 }: {
+  /** The panel's heading, which names the scrubber. */
+  titleId: string;
   /** The chosen hour, or null for the live time. */
   value: number | null;
   /** Minutes since midnight currently shown by the scene. */
@@ -217,7 +220,7 @@ export default function TimePanel({
           step={5}
           value={minutes - (minutes % 5)}
           onChange={(event) => setMinutes(Number(event.target.value))}
-          aria-label="Scene time"
+          aria-labelledby={titleId}
           aria-valuetext={formatMinutes(minutes)}
           style={sunDay ? ({ "--time-track": sunDay.track } as React.CSSProperties) : undefined}
           className="time-range w-full"

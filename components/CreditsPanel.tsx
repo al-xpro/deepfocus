@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useScrollFade } from "./useScrollFade";
+import ExternalLink from "./ExternalLink";
 import GlassPanel from "./GlassPanel";
 import { CREDITS } from "./credits";
 
@@ -43,15 +44,15 @@ export default function CreditsPanel() {
               <ul className="flex flex-col gap-3">
                 {items.map((item) => (
                   <li key={item.title}>
-                    <a href={item.source} target="_blank" rel="noreferrer" className={`font-normal ${link}`}>
+                    <ExternalLink href={item.source} className={`font-normal ${link}`}>
                       {item.title}
-                    </a>
+                    </ExternalLink>
                     <span className="block text-on-glass-muted">
                       {item.author} ·{" "}
                       {item.licenseUrl ? (
-                        <a href={item.licenseUrl} target="_blank" rel="noreferrer" className={link}>
+                        <ExternalLink href={item.licenseUrl} className={link}>
                           {item.license}
-                        </a>
+                        </ExternalLink>
                       ) : (
                         item.license
                       )}

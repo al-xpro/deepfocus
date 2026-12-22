@@ -77,10 +77,10 @@ export default function AlbumPanel() {
       trigger={
         <button
           type="button"
-          aria-label={current && playing ? `Music, playing ${current.title}. Open the album` : "Music. Open the album"}
           className="glass-control flex h-10 w-10 cursor-pointer items-center justify-center"
         >
           <NoteIcon playing={status === "playing"} />
+          <span className="sr-only">{current && playing ? `Music, playing ${current.title}. Open the album` : "Music. Open the album"}</span>
         </button>
       }
     >
@@ -91,26 +91,26 @@ export default function AlbumPanel() {
             <button
               type="button"
               onClick={() => void skip(-1)}
-              aria-label="Previous track"
               className="glass-control flex h-9 w-9 cursor-pointer items-center justify-center rounded-full"
             >
               <SkipIcon back />
+              <span className="sr-only">Previous track</span>
             </button>
             <button
               type="button"
               onClick={toggleAlbum}
-              aria-label={playing ? "Pause" : "Play"}
               className="glass-selected flex h-11 w-11 cursor-pointer items-center justify-center rounded-full"
             >
               <PlayPauseIcon playing={playing} />
+              <span className="sr-only">{playing ? "Pause" : "Play"}</span>
             </button>
             <button
               type="button"
               onClick={() => void skip(1)}
-              aria-label="Next track"
               className="glass-control flex h-9 w-9 cursor-pointer items-center justify-center rounded-full"
             >
               <SkipIcon />
+              <span className="sr-only">Next track</span>
             </button>
             <div className="ml-2 min-w-0 flex-1" aria-live="polite">
               <p className="truncate text-[0.875rem] font-normal">{current ? current.title : "Thirteen pieces"}</p>
@@ -147,18 +147,17 @@ export default function AlbumPanel() {
                   type="button"
                   onClick={() => (active ? toggleAlbum() : void playTrack(i))}
                   aria-current={active ? "true" : undefined}
-                  aria-label={`${track.title}, ${Math.round(track.duration / 60)} minutes${active && playing ? ", playing" : ""}`}
                   className={`flex w-full cursor-pointer items-center gap-3 rounded-control px-2 py-2 text-left transition-colors duration-(--duration-fast) ${
                     active ? "bg-(--glass-well)" : "hover:bg-(--glass-well)"
                   }`}
                 >
-                  <span className="w-5 shrink-0 text-right text-[0.6875rem] font-light tabular-nums text-on-glass-muted">
+                  <span aria-hidden="true" className="w-5 shrink-0 text-right text-[0.6875rem] font-light tabular-nums text-on-glass-muted">
                     {active && status === "playing" ? (
-                      <span className="inline-flex h-3 items-end gap-[2px]" aria-hidden="true">
+                      <span className="inline-flex h-3 items-end gap-[2px]">
                         {[0, 1, 2].map((bar) => (
                           <span
                             key={bar}
-                            className="block h-3 w-[1.5px] origin-bottom rounded-full bg-current"
+                            className="mark-fill block h-3 w-[1.5px] origin-bottom rounded-full bg-current"
                             style={{ animation: `waveform ${0.9 + bar * 0.15}s ease-in-out ${bar * 0.12}s infinite` }}
                           />
                         ))}
@@ -169,8 +168,9 @@ export default function AlbumPanel() {
                   </span>
                   <span className={`min-w-0 flex-1 truncate text-[0.8125rem] ${active ? "font-normal" : "font-light"}`}>
                     {track.title}
+                    <span className="sr-only">{`, ${Math.round(track.duration / 60)} minutes${active && playing ? ", playing" : ""}`}</span>
                   </span>
-                  <span className="shrink-0 text-[0.6875rem] font-light tabular-nums text-on-glass-muted">
+                  <span aria-hidden="true" className="shrink-0 text-[0.6875rem] font-light tabular-nums text-on-glass-muted">
                     {formatDuration(track.duration)}
                   </span>
                 </button>

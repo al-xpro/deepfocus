@@ -1,16 +1,24 @@
 "use client";
 
-import { cloneElement, useEffect, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
+import {
+  cloneElement,
+  useCallback,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { Popover } from "radix-ui";
 import Drawer from "./Drawer";
+import { ARROW, panelPath } from "./panelShape";
 import { useScrollFade } from "./useScrollFade";
 
 const PHONE_QUERY = "(max-width: 639px)";
 
-/** The caret's width (its glass and its two edges are drawn in CSS: `.panel-caret`). */
-const CARET_WIDTH = 20;
-/** The caret keeps off the panel's rounded corners (1.75rem) by this much at least. */
-const CARET_PADDING = 32;
+/** The arrow keeps off the panel's rounded corners (1.75rem) by this much at least. */
+const ARROW_PADDING = 32;
 
 function subscribePhone(onChange: () => void) {
   const query = window.matchMedia(PHONE_QUERY);
@@ -30,6 +38,8 @@ interface GlassPanelProps {
   /** The button that opens the panel. */
   trigger: ReactElement<Record<string, unknown>>;
   title: string;
+  /** The heading's id, for a control in the panel that it names. */
+  titleId?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Desktop only: which side of the trigger the popover opens on. */
@@ -45,6 +55,92 @@ interface GlassPanelProps {
 }
 
 /**
+ * The popover's glass: the panel and its arrow cut from one piece, to one
+ * outline (panelShape.ts), and the light on its rim drawn along that same line.
+ * They were two layers, the arrow laid over a gap in the panel's edge: two
+ * slightly different glasses, edges that didn't meet, and in Safari no gap at
+ * all, so the panel's edge crossed the arrow's foot. The outline follows the
+ * panel's size and the place Radix gives the arrow (`arrow`, on its wrapper).
+ */
+function PanelSurface({ arrow }: { arrow: HTMLSpanElement | null }) {
+  const id = useId();
+  const rimRef = useRef<SVGLinearGradientElement>(null);
+  const edgeRef = useRef<SVGLinearGradientElement>(null);
+
+  const surfaceRef = useCallback(
+    (surface: HTMLDivElement | null) => {
+      const wrapper = arrow?.parentElement;
+      const content = surface?.parentElement;
+      if (!surface || !content) return;
+
+      const draw = () => {
+        const width = content.offsetWidth;
+        const height = content.offsetHeight;
+        const radius = parseFloat(getComputedStyle(content).borderTopLeftRadius) || 0;
+        const placed = wrapper && wrapper.style.left !== "" && wrapper.style.visibility !== "hidden";
+        const path = panelPath({
+          width,
+          height,
+          radius,
+          arrowX: placed ? parseFloat(wrapper.style.left) + ARROW.width / 2 : null,
+          // A panel above its trigger points down at it.
+          edge: content.dataset.side === "top" ? "bottom" : "top",
+        });
+        surface.style.clipPath = `path("${path}")`;
+        surface.querySelectorAll("path").forEach((line) => line.setAttribute("d", path));
+
+        // The rim catches the light at the top left: a 135° gradient, as on the other glass (`glass::before`).
+        const reach = (width + height) / 4;
+        const [x, y] = [width / 2, ARROW.height + height / 2];
+        const set = (gradient: SVGLinearGradientElement | null, x1: number, y1: number, x2: number, y2: number) =>
+          Object.entries({ x1, y1, x2, y2 }).forEach(([name, value]) => gradient?.setAttribute(name, String(value)));
+        set(rimRef.current, x - reach, y - reach, x + reach, y + reach);
+        // The edges' own light is gone where the corners end.
+        const tall = height + 2 * ARROW.height;
+        const corner = (ARROW.height + radius) / tall;
+        set(edgeRef.current, 0, 0, 0, tall);
+        edgeRef.current?.querySelectorAll("stop").forEach((stop, i) => stop.setAttribute("offset", String([0, corner, 1 - corner, 1][i])));
+      };
+
+      draw();
+      const resized = new ResizeObserver(draw);
+      resized.observe(content);
+      const moved = new MutationObserver(draw);
+      if (wrapper) moved.observe(wrapper, { attributes: true, attributeFilter: ["style"] });
+      return () => {
+        resized.disconnect();
+        moved.disconnect();
+      };
+    },
+    [arrow]
+  );
+
+  return (
+    <div ref={surfaceRef} aria-hidden="true" className="panel-surface pop-fade">
+      <svg className="panel-rim">
+        <defs>
+          <linearGradient ref={rimRef} id={`${id}rim`} gradientUnits="userSpaceOnUse">
+            <stop offset="0" stopColor="var(--glass-rim)" />
+            <stop offset="0.4" stopColor="var(--glass-rim-low)" />
+            <stop offset="0.6" stopColor="var(--glass-rim-low)" />
+            <stop offset="1" stopColor="color-mix(in oklab, var(--glass-rim), transparent 40%)" />
+          </linearGradient>
+          {/* The brighter light along the top edge (and an arrow on it), the fainter one along the bottom. */}
+          <linearGradient ref={edgeRef} id={`${id}edge`} gradientUnits="userSpaceOnUse">
+            <stop stopColor="var(--glass-rim)" />
+            <stop stopColor="var(--glass-rim)" stopOpacity="0" />
+            <stop stopColor="var(--glass-rim-low)" stopOpacity="0" />
+            <stop stopColor="var(--glass-rim-low)" />
+          </linearGradient>
+        </defs>
+        <path stroke={`url(#${id}rim)`} />
+        <path stroke={`url(#${id}edge)`} />
+      </svg>
+    </div>
+  );
+}
+
+/**
  * A glass panel: a popover anchored to its trigger on desktop (Radix: dialog
  * semantics, Escape, focus in and back to the trigger, `aria-expanded`), a
  * bottom sheet on phones (Drawer). Only one of the two is ever in the DOM.
@@ -53,17 +149,16 @@ interface GlassPanelProps {
  * the layout viewport): past that, its content scrolls inside, fading at the
  * edge that has more, its scrollbar thin and within the glass.
  *
- * On desktop a caret points from the panel to its trigger, as in alxpro's
+ * On desktop an arrow points from the panel to its trigger, as in alxpro's
  * navigation. Inside a `data-panel-edge` container (the dock) the panel lines
  * up with the container's edge instead of the trigger's, so every panel of the
- * dock hangs from the same place and only the caret moves. The caret is glass
- * too: it and the panel's surface are siblings, each blurring the scene (a
- * glass nested in glass only blurs the glass), and the surface's rim opens
- * where the caret joins it, so the two read as one piece.
+ * dock hangs from the same place and only the arrow moves. The panel and its
+ * arrow are one piece of glass, cut to one outline (PanelSurface).
  */
 export default function GlassPanel({
   trigger,
   title,
+  titleId,
   open,
   onOpenChange,
   side = "bottom",
@@ -74,8 +169,7 @@ export default function GlassPanel({
   const isPhone = useIsPhone();
   const { scrollRef, fadeStyle } = useScrollFade();
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const surfaceRef = useRef<HTMLDivElement>(null);
-  const caretRef = useRef<HTMLSpanElement>(null);
+  const [arrow, setArrow] = useState<HTMLSpanElement | null>(null);
   const [alignOffset, setAlignOffset] = useState(0);
 
   // Opening inside the dock: line up with its edge (a negative offset reaches past the trigger).
@@ -89,23 +183,8 @@ export default function GlassPanel({
     onOpenChange(next);
   };
 
-  // Where the caret sits (Radix places it, on its wrapper), for the gap in the surface's rim.
-  useEffect(() => {
-    const wrapper = caretRef.current?.parentElement;
-    const surface = surfaceRef.current;
-    if (!open || !wrapper || !surface) return;
-    const sync = () => {
-      const shown = wrapper.style.left !== "" && wrapper.style.visibility !== "hidden";
-      surface.style.setProperty("--caret-x", shown ? wrapper.style.left : `-${CARET_WIDTH * 2}px`);
-    };
-    sync();
-    const observer = new MutationObserver(sync);
-    observer.observe(wrapper, { attributes: true, attributeFilter: ["style"] });
-    return () => observer.disconnect();
-  }, [open, isPhone]);
-
   const heading = (
-    <h2 className="mb-5 shrink-0 text-[0.6875rem] font-normal uppercase tracking-[0.22em] text-on-glass-muted">
+    <h2 id={titleId} className="mb-5 shrink-0 text-[0.6875rem] font-normal uppercase tracking-[0.22em] text-on-glass-muted">
       {title}
     </h2>
   );
@@ -118,7 +197,7 @@ export default function GlassPanel({
           "aria-expanded": open,
           "aria-haspopup": "dialog",
         })}
-        <Drawer open={open} onOpenChange={onOpenChange} title={title} tone={tone}>
+        <Drawer open={open} onOpenChange={onOpenChange} title={title} titleId={titleId} tone={tone}>
           {children}
         </Drawer>
       </>
@@ -135,21 +214,17 @@ export default function GlassPanel({
           side={side}
           align={align}
           alignOffset={alignOffset}
-          sideOffset={6}
-          arrowPadding={CARET_PADDING}
+          sideOffset={8}
+          arrowPadding={ARROW_PADDING}
           collisionPadding={16}
           aria-label={title}
           data-glass={tone}
           className="popover relative isolate z-50 flex max-h-[min(var(--radix-popover-content-available-height),calc(100dvh-6.5rem))] w-[21rem] flex-col rounded-panel p-5 text-(--glass-fg) outline-none"
         >
-          <div ref={surfaceRef} aria-hidden="true" className="panel-surface pop-fade glass glass-panel absolute! inset-0 -z-10 rounded-[inherit]" />
+          <PanelSurface arrow={arrow} />
+          {/* Only the arrow's place, for Radix to point at the trigger: the surface draws it. */}
           <Popover.Arrow asChild>
-            <span ref={caretRef} aria-hidden="true" className="panel-caret" style={{ width: CARET_WIDTH }}>
-              <span className="pop-fade" />
-              <svg viewBox="0 0 20 12" preserveAspectRatio="none" className="pop-fade">
-                <path d="M0 2 L10 11.6 L20 2" />
-              </svg>
-            </span>
+            <span ref={setArrow} aria-hidden="true" className="block" style={ARROW} />
           </Popover.Arrow>
           <div className="pop-fade flex min-h-0 flex-col">
             {heading}

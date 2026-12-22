@@ -114,7 +114,7 @@ export function TocBar({ chapters }: { chapters: TocChapter[] }) {
                     active ? "text-white" : "text-white/60 hover:text-white"
                   }`}
                 >
-                  <span className={`h-1.5 w-1.5 rounded-full bg-accent ${active ? "" : "opacity-0"}`} aria-hidden="true" />
+                  <span className={`mark-fill h-1.5 w-1.5 rounded-full bg-accent ${active ? "" : "opacity-0"}`} aria-hidden="true" />
                   {item.title}
                 </a>
               </li>
@@ -167,7 +167,7 @@ export function TocAside({ chapters }: { chapters: TocChapter[] }) {
                     <li key={entry.id} className="relative">
                       {/* The mark of where you are: the accent, on the line. */}
                       <span
-                        className={`absolute -left-px top-1/2 h-4 w-px -translate-y-1/2 bg-accent ${active ? "" : "opacity-0"}`}
+                        className={`mark-fill absolute -left-px top-1/2 h-4 w-px -translate-y-1/2 bg-accent ${active ? "" : "opacity-0"}`}
                         aria-hidden="true"
                       />
                       <a

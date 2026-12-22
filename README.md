@@ -28,8 +28,8 @@ whose sky, light and water follow the visitor's clock.
 - Time of day from the visitor's clock: day, twilight and night blend the sky, light,
   water and exposure, and a time panel sets any hour on a 12-hour clock, its scrubber
   colored by the day's own light (long blue nights in winter), sunrise and sunset marked
-- Glass controls in sync with the scene: white by day, black at dawn, dusk and night,
-  tinted by the scene's light
+- Glass controls in sync with the scene: white under a bright sky, black at dawn, dusk and
+  night and under a dim one, tinted by the scene's light, their text at 4.5:1 or better
 - A night sky drawn from canvas textures, with no image downloads: about 3,700 stars,
   constellation lines, shooting stars, a moon and a sun glow
 - A living sea: a pod of dolphins that cruise, breathe at the surface and leap together on
@@ -41,8 +41,10 @@ whose sky, light and water follow the visitor's clock.
 - Focus mode (`F`): the page steps aside for the scene, with 5, 15, 30 or 60-minute focus
   sessions shown as a progress bar; they survive a reload, and a zen bell rings as each
   starts and ends
-- The view turns slowly and endlessly; drag to look around
-- A 404 page on the open sea at night, and an `llms.txt` for agents
+- The view turns slowly and endlessly; drag, or press the arrow keys, to look around
+- A 404 page on the open sea at night
+- For agents: an `llms.txt` that says when to use the site, and every page as Markdown at
+  its own address (`Accept: text/markdown`), 404s included
 - At night the islands and rocks keep a dark version of their own color, never black
 - The visitor's real sky: the sun, the moon and its phase, and the weather where they
   are (clouds, overcast, fog, rain, storms with lightning, snow, hail), from the
@@ -100,6 +102,8 @@ whose sky, light and water follow the visitor's clock.
 app/                    layout, metadata, the page; loaderTone.ts colors the loading panel
                         for the visitor's hour before the first paint
 app/guide/              the field guide, and the same guide as Markdown (llms.txt/)
+app/privacy/            the privacy page, its content in privacy.ts
+app/markdown.ts         the site as Markdown for agents (llms.txt, markdown/)
 app/api/sky/            the visitor's place and weather: validated, cached, rate-limited
 components/             the page, dock, glass panels, focus mode, the album, credits
   Scene.tsx             the scene, or a still backdrop where the browser has no WebGL 2
