@@ -75,8 +75,8 @@ describe("the gulls' map of the rocks", () => {
     await expect(format(fields)).toMatchFileSnapshot("./rockMap.json");
   }, 60_000);
 
-  it("has spots to perch on the two stacks with flat tops (the tall cliff rock has none)", () => {
-    for (const name of ["seaStacks", "seaStacksSmall"] as const) {
+  it("has a spot to perch on each of the three stacks, the tall one in the middle too", () => {
+    for (const name of NAMES) {
       const perches = perchesOn([name]);
       expect(perches.length).toBeGreaterThanOrEqual(1);
       for (const perch of perches) expect(perch.y).toBeGreaterThan(4);

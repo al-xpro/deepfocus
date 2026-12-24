@@ -1,23 +1,51 @@
 import * as THREE from "three/webgpu";
-import { clamp, dot, exp, float, floor, Fn, fract, If, length, Loop, max, mix, normalize, pow, sin, smoothstep, sqrt, step, uniform, uniformArray, vec2, vec3 } from "three/tsl";
+import { clamp, dFdx, dFdy, dot, exp, float, floor, Fn, fract, If, length, Loop, max, mix, normalize, pow, select, sin, smoothstep, sqrt, step, uniform, uniformArray, vec2, vec3, vec4 } from "three/tsl";
 import { MAX_RINGS } from "../fx/waterPools";
-import { ICE_LOBES, ICE_OPACITY, ICE_TINTS } from "../ice";
+import { ICE_LOBES } from "../ice";
+import { landSnow } from "../models";
 import { SPOTS } from "../placements";
 import { frontArcPosition } from "../random";
-import { hash2, luma, noise, type Node } from "../nodes";
+import { hash2, live, luma, noise, type Node } from "../nodes";
 
 // What's on the water besides its waves:
 //
 // - Ripples from a splash or a gull: a packet of a few crests behind a front that
 //   slows as it spreads, so it melts into the sea instead of being stamped on it.
 // - Rain: tiny rings near the viewer, one drop per cell, each on its own clock.
-// - Ice: winter's frozen bay, plates breaking into floes toward its edge.
+// - Ice: winter's frozen bay, drift ice: floes, the smaller ones between them, and brash.
 // - Summer's foam: long, lacy lines along the current, drifting with it.
 // - Plankton: on summer nights, blue light where the water moves.
 
 const shores = [SPOTS.cliffRock, SPOTS.seaStacks, SPOTS.seaStacksSmall].map((placement) => {
   const at = frontArcPosition(placement.radius, placement.angle, placement.y);
   return { x: at.x, z: at.z, radius: placement.halfExtent * placement.scale };
+});
+
+/** The snow settling on the land settles on the ice too. */
+const snowfall = live(landSnow);
+
+/** Irregular plates (a Voronoi net): x, how far in from the edge (0 at it, about 1 in the middle); y and z, the plate's own random numbers. */
+const plates: Node = Fn(([p]: Node[]) => {
+  const cell = floor(p).toVar();
+  const within = fract(p).toVar();
+  const first = float(8).toVar();
+  const second = float(8).toVar();
+  const nearest = cell.toVar();
+  for (let y = -1; y <= 1; y++) {
+    for (let x = -1; x <= 1; x++) {
+      const g = vec2(x, y);
+      const r = g.add(hash2(cell.add(g))).sub(within).toVar();
+      const d = dot(r, r).toVar();
+      If(d.lessThan(first), () => {
+        second.assign(first);
+        first.assign(d);
+        nearest.assign(cell.add(g));
+      }).ElseIf(d.lessThan(second), () => {
+        second.assign(d);
+      });
+    }
+  }
+  return vec3(sqrt(second).sub(sqrt(first)), hash2(nearest.mul(1.37).add(5.7)));
 });
 
 export class SeaExtras {
@@ -78,45 +106,52 @@ export class SeaExtras {
     })();
   }
 
-  /** The frozen sea at a point: x, ice (0 … 1); y, the plate's rim; z, the plate's own random value. */
-  ice(at: Node): Node {
+  /**
+   * The frozen sea at a point, for a pixel this wide (metres): x, ice (0 … 1); y, how
+   * high it stands out of the water; z, how much snow lies on it; w, the ledge of
+   * clear ice under the water at its edge.
+   *
+   * Drift ice, as the wind breaks it: big floes, smaller ones filling the leads
+   * between them, and brash, the rubble they grind off each other. Their edges are
+   * worn, no two alike (one even net of cells read as a drawing).
+   */
+  ice(at: Node, pixel: Node): Node {
     return Fn(() => {
-      const found = vec3(0).toVar();
+      const found = vec4(0).toVar();
       const frozen = this.frozen as Node;
       If(frozen.greaterThan(0.001), () => {
         const inside = float(-1e5).toVar();
         for (const lobe of ICE_LOBES) inside.assign(max(inside, float(lobe.radius).sub(length(at.sub(vec2(lobe.x, lobe.z))))));
-        inside.addAssign(noise(at.div(160)).sub(0.5).mul(100).add(noise(at.div(42)).sub(0.5).mul(40)).sub(frozen.oneMinus().mul(380)));
-        If(inside.greaterThan(-70), () => {
-          // Floes: Voronoi cells about 21 units across.
-          const p = at.div(21).toVar();
-          const cell = floor(p).toVar();
-          const within = fract(p).toVar();
-          const first = float(8).toVar();
-          const second = float(8).toVar();
-          const nearest = cell.toVar();
-          for (let y = -1; y <= 1; y++) {
-            for (let x = -1; x <= 1; x++) {
-              const g = vec2(x, y);
-              const r = g.add(hash2(cell.add(g))).sub(within).toVar();
-              const d = dot(r, r).toVar();
-              If(d.lessThan(first), () => {
-                second.assign(first);
-                first.assign(d);
-                nearest.assign(cell.add(g));
-              }).ElseIf(d.lessThan(second), () => {
-                second.assign(d);
-              });
-            }
-          }
-          const edge = sqrt(second).sub(sqrt(first)).toVar();
-          const own = hash2(nearest.mul(1.37)).x.toVar();
-          // Deep inside, plates with thin seams of new ice; toward the edge, floes, fewer and fewer.
-          const pack = smoothstep(-70, 50, inside).toVar();
-          const present = step(own, pack.mul(1.25).sub(0.1)).toVar();
-          const gap = mix(float(0.26), float(0.025), pack).toVar();
-          const floe = present.mul(smoothstep(gap, gap.add(0.05), edge)).toVar();
-          found.assign(vec3(max(floe, present.mul(pack).mul(0.6)), floe.mul(smoothstep(gap.add(0.04), gap.add(0.16), edge).oneMinus()), own));
+        inside.addAssign(noise(at.div(150)).sub(0.5).mul(130).add(noise(at.div(38)).sub(0.5).mul(56)).sub(frozen.oneMinus().mul(380)));
+        If(inside.greaterThan(-110), () => {
+          const pack = smoothstep(-110, 70, inside).toVar();
+          // Worn edges: the whole net bent by wide and fine noise.
+          const bend = (scale: number, by: number) => vec2(noise(at.div(scale).add(3.1)), noise(at.div(scale).add(31.7))).sub(0.5).mul(by);
+          const worn = at.add(bend(17, 13)).add(bend(4.1, 3.4)).add(bend(1.1, 0.8)).toVar();
+          const soft = max(pixel.mul(1.1), 0.12).toVar();
+          const left = float(1).toVar();
+          const lay = (size: number, from: number, most: number, narrow: number, wide: number, thick: number) => {
+            const cell = plates(worn.div(size).add(from)).toVar();
+            const there = step(cell.y, pack.mul(most));
+            // Metres in from the plate's edge; the lead around it, wider toward the open sea.
+            const gap = mix(float(wide), float(narrow), pack).mul(cell.z.mul(0.9).add(0.55));
+            const within = cell.x.mul(size * 0.55).sub(gap).toVar();
+            const plate = smoothstep(0, soft, within).mul(there).mul(left).toVar();
+            // Rounded shoulders, a ridge pushed up where floes have pressed together, a hummocky top.
+            const shoulder = smoothstep(0, thick * 1.6, within);
+            const ridge = smoothstep(0.2, 1, within).mul(smoothstep(1.2, 3.4, within).oneMinus()).mul(noise(at.div(2.7).add(from))).mul(0.55);
+            const high = shoulder.mul(cell.z.mul(0.5).add(0.6)).add(ridge).mul(thick);
+            const powder = smoothstep(0.3, 0.72, noise(at.div(13).add(cell.y.mul(40))).mul(0.55).add(noise(at.div(3.3)).mul(0.3)).add(cell.z.sub(0.42).mul(0.75))).mul(smoothstep(0.3, 2.2, within));
+            const ledge = smoothstep(-1.9, -0.05, within).mul(there).mul(left).mul(plate.oneMinus());
+            found.assign((vec4 as Node)(found.x.add(plate), found.y.add(high.mul(plate)), mix(found.z, powder, plate), max(found.w, ledge.mul(0.55 + thick * 0.4))));
+            left.mulAssign(plate.oneMinus());
+          };
+          lay(40, 0, 0.8, 0.3, 5, 0.7);
+          lay(12.5, 7.3, 0.97, 0.2, 2.2, 0.46);
+          // Too fine to draw far off.
+          If(pixel.lessThan(1.6), () => lay(2.9, 19.1, 0.82, 0.12, 0.7, 0.26));
+          // Hoarfrost and wind-scour, close up.
+          found.y.addAssign(found.x.mul(noise(at.mul(1.7)).mul(0.07).add(noise(at.mul(5.3)).mul(0.025))).mul(smoothstep(0.15, 0.6, pixel).oneMinus()));
         });
       });
       return found;
@@ -164,7 +199,15 @@ export class SeaExtras {
   }
 
   /** The water's color with all of it laid over. */
-  over(color: Node, { rest, distance, ice, rain, slope, foam, ambient, normal }: Record<"rest" | "distance" | "ice" | "rain" | "slope" | "foam" | "ambient" | "normal", Node>): Node {
+  over(color: Node, { rest, distance, ice, rain, slope, foam, ambient, view }: Record<"rest" | "distance" | "ice" | "rain" | "slope" | "foam" | "ambient" | "view", Node>): Node {
+    // The ice's relief, from how its height changes across the pixel (asked for outside any branch).
+    const acrossX = (dFdx(rest) as Node).toVar();
+    const acrossY = (dFdy(rest) as Node).toVar();
+    const riseX = (dFdx(ice.y) as Node).toVar();
+    const riseY = (dFdy(ice.y) as Node).toVar();
+    const area = acrossX.x.mul(acrossY.y).sub(acrossX.y.mul(acrossY.x)).toVar();
+    const tilt: Node = (vec2 as Node)(riseX.mul(acrossY.y).sub(riseY.mul(acrossX.y)), riseY.mul(acrossX.x).sub(riseX.mul(acrossY.x))).div(select(area.abs().lessThan(1e-7), float(1e-7), area));
+    const relief: Node = (normalize as Node)(vec3(clamp(tilt.x, -0.8, 0.8).negate(), 1, clamp(tilt.y, -0.8, 0.8).negate())).toVar();
     return Fn(() => {
       const c = color.toVar();
       If((this.foam as Node).greaterThan(0.001).and(distance.lessThan(700)), () => {
@@ -174,19 +217,21 @@ export class SeaExtras {
       If((this.glow as Node).greaterThan(0.001).and(distance.lessThan(900)), () => {
         c.addAssign(this.plankton(rest, distance, clamp(length(slope).mul(4), 0, 1), rain, foam));
       });
-      If(ice.x.greaterThan(0), () => {
-        // Clear ice the color of the water it floats in, each plate a little lighter or
-        // darker, paler along its rim, lit by the sky and the sun; the sea shows through.
-        const [a, b, d] = ICE_TINTS.map((hex) => {
-          const t = new THREE.Color(hex);
-          return vec3(t.r, t.g, t.b) as Node;
-        });
-        const tint = mix(mix(a, b, step(0.34, ice.z)), d, step(0.67, ice.z)).mul(fract(ice.z.mul(7.13)).mul(0.17).add(0.88)).toVar();
-        tint.assign(mix(tint, vec3(0.84, 0.92, 0.95), ice.y.mul(0.4)));
-        const facing = normalize(vec3(noise(rest.div(5)).sub(0.5).mul(0.3), 1, noise(rest.div(19)).sub(0.5).mul(0.3)).add(normal.mul(0.2)));
-        const sky = mix(vec3(luma(ambient)), ambient, 0.45).mul(vec3(0.9, 0.96, 1));
-        const lit = tint.mul(sky.mul(1.1).add((this.iceSun as Node).mul(max(dot(facing, this.iceSunWay), 0))));
-        c.assign(mix(c, lit, ice.x.mul(ICE_OPACITY)));
+      If(ice.x.add(ice.w).greaterThan(0.001), () => {
+        const light = (this.iceSun as Node).mul(max(dot(relief, this.iceSunWay), 0)).toVar();
+        const sky = mix(ambient, vec3(luma(ambient)), 0.35).toVar();
+        // Under the water at its edge, clear ice glows a pale green-blue.
+        c.assign(mix(c, vec3(0.05, 0.2, 0.22).mul(sky.add(light)), ice.w.mul(0.75)));
+        // Bare, it's grey and lets the sea through; under snow, nearly white. Its edge is wet, and darker.
+        const bare = mix(vec3(0.24, 0.33, 0.37), vec3(0.46, 0.54, 0.57), smoothstep(0.1, 0.6, ice.y));
+        const snowy = max(ice.z, (snowfall as Node).mul(0.9)).toVar();
+        const face = mix(bare, vec3(0.74, 0.775, 0.8), snowy).toVar();
+        // The low places between hummocks see less of the sky.
+        const open = smoothstep(-0.05, 0.55, ice.y).mul(0.45).add(0.55);
+        const lit = face.mul(sky.mul(open).add(light)).toVar();
+        // A wet, glazed sheen at a low angle, where there's no snow.
+        lit.addAssign(sky.mul(pow(max(dot(relief, view), 0).oneMinus(), 5)).mul(snowy.oneMinus()).mul(0.5));
+        c.assign(mix(c, lit, ice.x.mul(mix(float(0.84), float(0.98), snowy))));
       });
       return c;
     })();

@@ -5,7 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three/webgpu";
 import { attribute, cameraViewMatrix, cos, Fn, instancedDynamicBufferAttribute, length, max, positionLocal, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 import { atmosphere } from "../atmosphere";
-import { points, type Node } from "../nodes";
+import { blendOver, points, type Node } from "../nodes";
 import type { Waves } from "../sea/waves";
 import { useWorld } from "../world";
 import { MAX_FOAM, MAX_PARTICLES, foam, particles, stepWaterFx } from "./waterPools";
@@ -72,6 +72,7 @@ class Splashes {
     geometry.setAttribute("aFoam", this.state);
     const material = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
     material.fog = false;
+    blendOver(material);
     // Lying on the waves.
     material.positionNode = Fn(() => {
       const p = (positionLocal as Node).toVar();

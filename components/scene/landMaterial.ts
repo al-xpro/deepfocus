@@ -2,7 +2,7 @@ import * as THREE from "three/webgpu";
 import { atan, cameraPosition, clamp, dot, exp, float, Fn, length, materialColor, materialRoughness, max, min, mix, modelWorldMatrix, normalize, normalWorld, output, positionLocal, positionView, positionWorld, pow, saturate, select, sin, smoothstep, sqrt, uniform, vec3, vec4 } from "three/tsl";
 import { atmosphere } from "./atmosphere";
 import { landSnow, landWet } from "./models";
-import { live, luma, toNodeMaterial, type Node } from "./nodes";
+import { farness, live, luma, toNodeMaterial, type Node } from "./nodes";
 
 // The land's materials: its haze, its night look, the snow and the rain on it, the
 // wind in the palms. A landmark takes the haze of the sky behind it, not the average
@@ -100,8 +100,7 @@ function landOutput(edges: boolean, { haze, cap, ceiling, silhouette, night, flo
     dim.assign(mix(dim, vec3(0.8, 0.88, 1).mul(nightLight), uShape));
     color.assign(select(gain.greaterThan(1), max(color, dim), color));
     // Its alpha says how far it is, for the heat shimmer (picture.ts); in the sea's mirror, that it's there.
-    const far = select((cameraPosition as Node).y.lessThan(0), float(1), smoothstep(500, 1100, positionView.z.negate()));
-    return vec4(color, edges ? (output as Node).a : far);
+    return vec4(color, edges ? (output as Node).a : farness);
   })();
 }
 

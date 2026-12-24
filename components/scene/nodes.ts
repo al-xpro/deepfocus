@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { cos, dot, float, Fn, fract, mix, sin, uniform, vec2, vec3 } from "three/tsl";
+import { cameraPosition, cos, dot, float, Fn, fract, mix, output, positionView, select, sin, smoothstep, uniform, vec2, vec3, vec4 } from "three/tsl";
 
 // What the scene's shaders share. They're written as three's nodes (TSL), which
 // become WGSL on WebGPU and GLSL on its WebGL 2 fallback: one shader, both.
@@ -14,6 +14,28 @@ export const live = (source: { value: number }): Node => (uniform(source.value) 
 /** A value of the object being drawn: one material serves many objects, each with its own. */
 export function perObject<T extends number | THREE.Vector2 | THREE.Vector3>(start: T, read: (object: THREE.Object3D) => T): Node {
   return (uniform(start as never) as Node).onObjectUpdate(({ object }: { object: THREE.Object3D }) => read(object));
+}
+
+/**
+ * How far a point is, 0 near … 1 far: what a material leaves in the picture's
+ * alpha, so that the summer's heat shimmer moves only what's far off
+ * (picture.ts). In the sea's mirror (drawn from under the water) alpha says that
+ * something is there: 1.
+ */
+export const farness: Node = Fn(() => select(cameraPosition.y.lessThan(0), float(1), smoothstep(900, 1700, (positionView as Node).z.negate())))();
+
+/** For a standard material: its color as it is, its distance in the alpha. */
+export function markDistance(material: THREE.NodeMaterial) {
+  material.outputNode = vec4((output as Node).rgb, farness);
+}
+
+/** Blending that leaves the picture's alpha (the distance of what's behind) alone. */
+export function blendOver(material: THREE.Material, additive = false) {
+  material.blending = THREE.CustomBlending;
+  material.blendSrc = THREE.SrcAlphaFactor;
+  material.blendDst = additive ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor;
+  material.blendSrcAlpha = THREE.ZeroFactor;
+  material.blendDstAlpha = THREE.OneFactor;
 }
 
 export const luma = (color: Node): Node => dot(color, vec3(0.2126, 0.7152, 0.0722));
@@ -73,7 +95,7 @@ export function points(count: number, { at, size, color, opacity, additive = fal
   material.sizeNode = typeof size === "number" ? (float(size) as Node) : size;
   material.colorNode = color;
   material.opacityNode = opacity;
-  if (additive) material.blending = THREE.AdditiveBlending;
+  blendOver(material, additive);
   const sprite = new THREE.Sprite(material as unknown as THREE.SpriteMaterial);
   sprite.count = count;
   sprite.frustumCulled = false;

@@ -4,14 +4,14 @@ import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three/webgpu";
 import { Fn, positionLocal, smoothstep, vec3 } from "three/tsl";
-import type { Node } from "../nodes";
+import { markDistance, type Node } from "../nodes";
 import { seasonal } from "../sceneFrame";
 import type { Waves } from "../sea/waves";
 import { useWorld } from "../world";
 import { OBSTACLES } from "../landscape";
 import { motionPrefs } from "../motionPrefs";
 import { seaCurrent } from "./waterPools";
-import { ICE_OPACITY, ICE_TINTS } from "../ice";
+import { ICE_TINTS } from "../ice";
 import {
   birchGeometry,
   flowerGeometry,
@@ -66,17 +66,8 @@ interface Kind {
   material?: THREE.MeshStandardMaterialParameters;
 }
 
-/**
- * Winter's ice: translucent, the color of the water it floats in (ice.ts, as the
- * frozen bay), glassy, a little paler where it stands out of the water.
- */
-const ICE_MATERIAL: THREE.MeshStandardMaterialParameters = {
-  transparent: true,
-  opacity: ICE_OPACITY,
-  depthWrite: false,
-  roughness: 0.18,
-  envMapIntensity: 1.2,
-};
+/** Winter's ice: grey and pale, snow on it, wet at its edge (its colors are the shapes', seasonShapes.ts). */
+const ICE_MATERIAL: THREE.MeshStandardMaterialParameters = { roughness: 0.55, envMapIntensity: 0.95 };
 
 const KINDS: Kind[] = [
   {
@@ -172,9 +163,9 @@ const KINDS: Kind[] = [
   {
     feature: "floes",
     geometry: pancakeGeometry,
-    count: 12,
+    count: 30,
     colors: ICE_TINTS,
-    size: [2, 4],
+    size: [1.2, 4],
     air: () => 0,
     fall: [1, 1],
     float: [80, 160],
@@ -184,9 +175,9 @@ const KINDS: Kind[] = [
   {
     feature: "floes",
     geometry: floeGeometry,
-    count: 7,
+    count: 9,
     colors: ICE_TINTS,
-    size: [3, 6],
+    size: [3, 7],
     air: () => 0,
     fall: [1, 1],
     float: [80, 160],
@@ -203,7 +194,7 @@ const KINDS: Kind[] = [
     fall: [1, 1],
     float: [80, 160],
     solid: true,
-    material: { ...ICE_MATERIAL, flatShading: true },
+    material: ICE_MATERIAL,
   },
 ];
 
@@ -257,6 +248,8 @@ interface Swarm {
   spin: Float32Array;
   /** The orientation when it landed, to settle flat from. */
   landed: Float32Array;
+  /** Which items have found a place on the water (0 or 1). */
+  placed: Uint8Array;
   /** Placed yet: each swarm is scattered the first time its season shows. */
   ready: boolean;
 }
@@ -286,19 +279,38 @@ function insideRock(x: number, z: number) {
   return false;
 }
 
+/** Whether a piece of ice there would lie on another. */
+function onIce(drift: Drift, mine: Swarm, index: number, x: number, z: number) {
+  for (const other of drift.swarms) {
+    if (!other.kind.solid || !other.placed) continue;
+    for (let j = 0; j < other.kind.count; j++) {
+      if (other === mine && j === index) continue;
+      if (other.placed[j] === 0) continue;
+      const room = (other.scale[j] + mine.scale[index]) * 0.5;
+      if (Math.hypot(other.position[j * 3] - x, other.position[j * 3 + 2] - z) < room) return true;
+    }
+  }
+  return false;
+}
+
 /** A spot on the water near the viewer, in one of the rafts, out of the rocks. */
 function placeAfloat(drift: Drift, swarm: Swarm, i: number) {
   const p = swarm.position;
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const r = Math.floor(Math.random() * RAFTS) * 3;
-    const along = gaussian() * 22;
-    const across = gaussian() * 7;
+  // Ice gathers in fewer, tighter rafts, plate against plate.
+  const solid = swarm.kind.solid === true;
+  for (let attempt = 0; attempt < (solid ? 40 : 8); attempt++) {
+    const r = Math.floor(Math.random() * (solid ? 4 : RAFTS)) * 3;
+    const along = gaussian() * (solid ? 19 : 22);
+    const across = gaussian() * (solid ? 9 : 7);
     const heading = drift.rafts[r + 2];
     const x = drift.rafts[r] + Math.cos(heading) * along - Math.sin(heading) * across;
     const z = drift.rafts[r + 1] + Math.sin(heading) * along + Math.cos(heading) * across;
     if (insideRock(x, z) || Math.hypot(x - drift.eye.x, z - drift.eye.z) < NEAR - 15) continue;
+    // Ice jostles side by side: it never lies on other ice.
+    if (swarm.kind.solid && attempt < 39 && onIce(drift, swarm, i, x, z)) continue;
     p[i * 3] = x;
     p[i * 3 + 2] = z;
+    swarm.placed[i] = 1;
     break;
   }
   p[i * 3 + 1] = 0;
@@ -345,6 +357,7 @@ function createSwarm(kind: Kind, waves: Waves): Swarm {
     ...kind.material,
   });
   // What's on the water lies on its waves; what's still in the air doesn't feel them.
+  markDistance(material);
   material.positionNode = Fn(() => {
     const p = (positionLocal as Node).toVar();
     return p.add(vec3(0, waves.heightAt(p.xz).mul(smoothstep(1.5, 5, p.y).oneMinus()), 0));
@@ -381,6 +394,7 @@ function createSwarm(kind: Kind, waves: Waves): Swarm {
     angle: new Float32Array(n),
     spin: new Float32Array(n),
     landed: new Float32Array(n * 4),
+    placed: new Uint8Array(n),
     ready: false,
   };
 }

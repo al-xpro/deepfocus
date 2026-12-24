@@ -205,7 +205,7 @@ function skyFunction(air: Air, { disc, fogged, lights = 0 }: { disc: boolean; fo
     // The night's own light: deep blue, paler toward the horizon, more under a moon; and the
     // blue hour, on the side away from the sun.
     const high = smoothstep(0, 0.55, direction.y).toVar();
-    const L0 = mix(vec3(0.095, 0.138, 0.215), vec3(0.04, 0.063, 0.125), high).mul(u.night).mul(u.moonlit.mul(0.9).add(1)).toVar();
+    const L0 = mix(vec3(0.048, 0.07, 0.108), vec3(0.025, 0.039, 0.07), high).mul(u.night).mul(u.moonlit.mul(0.35).add(1)).toVar();
     L0.addAssign(mix(vec3(0.17, 0.25, 0.36), vec3(0.08, 0.15, 0.3), high).mul(u.dusk).mul(smoothstep(-0.4, 0.95, cosTheta).mul(-0.6).add(1)));
 
     // As bright as the buffer holds, all colors together: clipped one by one, a golden sun turned white.
@@ -255,7 +255,7 @@ function skyFunction(air: Air, { disc, fogged, lights = 0 }: { disc: boolean; fo
     // An overcast sky: a grey of its own brightness, darkest at the horizon.
     // Its light is the sun's too, sifted through the deck, not only the blue sky's.
     const sifted = dot(u.light, vec3(0.2126, 0.7152, 0.0722)).mul(max(u.sun.y, 0)).mul(0.15);
-    const luminance = dot(color, vec3(0.2126, 0.7152, 0.0722)).mul(0.6).add(sifted);
+    const luminance = dot(color, vec3(0.2126, 0.7152, 0.0722)).mul(mix(float(0.6), float(2.1), u.night)).add(sifted);
     const deck = mix(float(0.5), float(1), smoothstep(0, 0.45, direction.y));
     color.assign(mix(color, mix(vec3(0.95, 0.97, 1), vec3(0.8, 0.96, 0.98), u.storm).mul(luminance).mul(0.82).mul(deck).mul(deckNoise).add(vec3(0.8, 0.88, 1).mul(u.flash).mul(deckNoise).mul(0.5)), u.overcast));
     if (fogged) color.assign(mix(color, hazeToward(direction), u.fog.mul(smoothstep(float(0), max(u.fogTop, 0.001), direction.y).oneMinus())));

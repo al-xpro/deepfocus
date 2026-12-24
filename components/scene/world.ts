@@ -52,6 +52,12 @@ export class World {
   private readonly moonlight = new THREE.Color();
   private readonly haze: HazeParams = { density: 0, mist: 0, seaFog: 0, skyFog: 0, skyFogTop: 0 };
 
+  constructor() {
+    // Out of the sea's mirror: in it, the sun's disc is a few pixels wide and thousands of times
+    // brighter than the rest, and the sun's path flickered as the view turned.
+    this.sky.dome.layers.set(SKY_LAYER);
+  }
+
   attach(scene: THREE.Scene, camera: THREE.Camera) {
     camera.layers.enable(SKY_LAYER);
     this.sea.mirrorOnly(camera, 0);

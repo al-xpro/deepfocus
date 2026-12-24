@@ -25,7 +25,7 @@
 
 import * as THREE from "three/webgpu";
 import { cameraPosition, float, Fn, materialColor, mix, normalize, normalLocal, output, positionLocal, positionWorld, select, smoothstep, varyingProperty, vec3, vec4 } from "three/tsl";
-import { perObject, toNodeMaterial, turnX, turnY, turnZ, type Node } from "../nodes";
+import { farness, perObject, toNodeMaterial, turnX, turnY, turnZ, type Node } from "../nodes";
 import type { SkyLight } from "../skyLight";
 
 /** Gliding: the arm a little above level (radians). */
@@ -183,7 +183,7 @@ function addFade(material: THREE.MeshStandardNodeMaterial, sky: SkyLight) {
   material.outputNode = Fn(() => {
     const drawn = (output as Node).toVar();
     const behind = sky.mirrored(normalize((positionWorld as Node).sub(cameraPosition)), float(0.01));
-    return vec4(mix(behind, drawn.rgb, fade), drawn.a);
+    return vec4(mix(behind, drawn.rgb, fade), farness);
   })();
 }
 

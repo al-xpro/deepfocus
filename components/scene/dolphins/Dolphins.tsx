@@ -9,7 +9,7 @@ import { clamp, cos, float, Fn, normalLocal, positionLocal, select, sin, step, v
 import { createPod, GRAVITY, LEAP_HEIGHT, stepPod, type Dolphin, type DolphinEvents, type World } from "./brain";
 import { waterFx } from "../fx/waterPools";
 import { useWarmed } from "../precompile";
-import { perObject, toNodeMaterial, type Node } from "../nodes";
+import { markDistance, perObject, toNodeMaterial, type Node } from "../nodes";
 import { useWorld } from "../world";
 import { daylightOf, frozen, getFrameSnapshot, lifeWelcome, view } from "../sceneFrame";
 import { ICE_OBSTACLES } from "../ice";
@@ -80,6 +80,7 @@ function bodyMaterial(source: THREE.MeshStandardMaterial) {
     p.x.addAssign(bend.x.mul(k));
     return p.sub(offset).div(scale);
   })();
+  markDistance(material);
   return material;
 }
 

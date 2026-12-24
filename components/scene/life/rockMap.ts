@@ -68,13 +68,23 @@ function measureHeights(rock: THREE.Object3D) {
   return { x0, z0, nx, nz, top: box.max.y, heights };
 }
 
-/**
- * Where gulls perch: the flat tops of the sea stacks and the cliff rock. Only
- * near each rock's summit, on ground that is nearly level, with room for the
- * feet all round (a gull on a steep ledge stood half in the air beside the
- * rock). At most two, a body length apart.
- */
+/** How level the ground must be for a gull: how upright, and how much higher or lower a step away. */
+const FLAT = { steps: 18, upright: 0.9, uneven: 0.55 };
+/** On a rock with no flat top (the tall stack in the middle), the gentle saddle by its summit will do. */
+const SADDLE = { steps: 42, upright: 0.76, uneven: 0.98 };
+
+/** Where gulls perch on a rock: its flat top, or else the gentlest place by its summit. */
 function measurePerches(rock: THREE.Object3D) {
+  const flat = perchesWithin(rock, FLAT);
+  return flat.length > 0 ? flat : perchesWithin(rock, SADDLE);
+}
+
+/**
+ * Only near the rock's summit, with room for the feet all round (a gull on a
+ * steep ledge stood half in the air beside the rock). At most two, a body
+ * length apart.
+ */
+function perchesWithin(rock: THREE.Object3D, { steps, upright, uneven }: typeof FLAT) {
   const raycaster = new THREE.Raycaster();
   const down = new THREE.Vector3(0, -1, 0);
   const box = new THREE.Box3();
@@ -87,7 +97,6 @@ function measurePerches(rock: THREE.Object3D) {
   rock.updateWorldMatrix(true, true);
   box.setFromObject(rock);
   const hits: THREE.Vector3[] = [];
-  const steps = 18;
   for (let i = 0; i <= steps; i++) {
     for (let j = 0; j <= steps; j++) {
       const x = box.min.x + ((box.max.x - box.min.x) * i) / steps;
@@ -95,14 +104,14 @@ function measurePerches(rock: THREE.Object3D) {
       const hit = groundAt(x, z, box.max.y);
       if (!hit || hit.point.y < 4) continue;
       const normal = hit.face?.normal.clone().transformDirection(hit.object.matrixWorld);
-      if (!normal || normal.y < 0.9) continue;
+      if (!normal || normal.y < upright) continue;
       hits.push(hit.point.clone());
     }
   }
   if (hits.length === 0) return points;
   const summit = Math.max(...hits.map((hit) => hit.y));
   for (const hit of hits.sort((a, b) => b.y - a.y)) {
-    if (hit.y < summit - 3) break;
+    if (hit.y < summit - 4) break;
     // Room for the feet, whichever way the gull turns: the ground a little way
     // off on every side is about as high.
     const level = [
@@ -116,7 +125,7 @@ function measurePerches(rock: THREE.Object3D) {
       [-1.1, -1.1],
     ].every(([dx, dz]) => {
       const around = groundAt(hit.x + dx, hit.z + dz, box.max.y);
-      return around !== undefined && Math.abs(around.point.y - hit.y) < 0.55;
+      return around !== undefined && Math.abs(around.point.y - hit.y) < uneven;
     });
     if (!level) continue;
     if (points.some((p) => p.distanceTo(hit) < 9)) continue; // a body length apart
