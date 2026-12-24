@@ -1,5 +1,6 @@
 import * as THREE from "three/webgpu";
 import { cameraPosition, clamp, dFdx, dFdy, dot, exp, float, Fn, length, max, min, mix, normalize, positionLocal, positionWorld, pow, reflect, reflector, saturate, screenSize, screenUV, smoothstep, sqrt, texture, uniform, varyingProperty, vec2, vec3, vec4 } from "three/tsl";
+import { cloudShade } from "../clouds";
 import { hazeAt } from "../landMaterial";
 import { noise, type Node } from "../nodes";
 import { hazeToward, skyLights, type SkyLight } from "../skyLight";
@@ -212,10 +213,14 @@ export class SeaSurface {
     const folding = saturate(float(0.68).sub(jacobian).div(0.2)).mul(waves.whitecaps);
     const density = max(saturate(max(left, folding)).mul(vOpen), surf.x).toVar();
 
+    // The sunlight that gets here between the clouds.
+    const shade = cloudShade(rest, waves.eye, sky.sun).toVar();
+    const sunlight = (sky.sunlight as Node).mul(shade).toVar();
+
     // The water itself: the light that goes in and comes back.
     const lit = saturate(dot(normal, sky.sun)).toVar();
     const scatter = vec3(...SCATTER).add(vec3(...BUBBLES).mul(saturate(density.mul(1.6))));
-    const body = scatter.mul(sky.ambient.add(sky.sunlight.mul(lit).div(Math.PI))).toVar();
+    const body = scatter.mul(sky.ambient.add(sunlight.mul(lit).div(Math.PI))).toVar();
     // At night the water keeps a deep blue of its own, as eyes used to the dark see it.
     body.addAssign(vec3(0.007, 0.018, 0.04).mul(skyLights.night));
     // Light through the thin top of a crest, seen against a low sun: turquoise.
@@ -226,7 +231,7 @@ export class SeaSurface {
     const thin = rise.mul(rise).mul(rise.mul(-2).add(3)).mul(saturate(float(0.92).sub(jacobian).mul(4))).mul(smoothstep(0.08, 0.38, view.y).oneMinus());
     const low = smoothstep(0.15, 0.6, sky.sun.y).oneMinus();
     const near = smoothstep(150, 600, distance).oneMinus();
-    body.addAssign(vec3(0.06, 0.42, 0.36).mul(0.12).mul(sky.sunlight).mul(pow(against, 4)).mul(thin).mul(saturate(facing.mul(1.5))).mul(low).mul(near));
+    body.addAssign(vec3(0.06, 0.42, 0.36).mul(0.12).mul(sunlight).mul(pow(against, 4)).mul(thin).mul(saturate(facing.mul(1.5))).mul(low).mul(near));
 
     const color = reflection.add(body.mul(fresnel.oneMinus())).toVar();
 
@@ -241,7 +246,7 @@ export class SeaSurface {
     const steep = mix(float(1), float(0.22), smoothstep(0.22, 0.62, view.y)).toVar();
     const facets = a2.div(bump.mul(bump).mul(Math.PI));
     const hidden = float(0.5).div(max(nl.mul(sqrt(nv.mul(nv).mul(a2.oneMinus()).add(a2))).add(nv.mul(sqrt(nl.mul(nl).mul(a2.oneMinus()).add(a2)))), 1e-5));
-    color.addAssign((this.light as Node).mul(min(facets.mul(hidden).mul(schlick(max(dot(view, half), 0))).mul(nl).mul(steep), 2000)));
+    color.addAssign((this.light as Node).mul(shade).mul(min(facets.mul(hidden).mul(schlick(max(dot(view, half), 0))).mul(nl).mul(steep), 2000)));
 
     // Whitecaps: where the crests fold, and the foam they leave, worn into lace.
     const fine = smoothstep(0.5, 4, mean).oneMinus();
@@ -253,7 +258,7 @@ export class SeaSurface {
     const ragged = thread(0.8, 0).mul(0.5).add(thread(2.1, 9.1).mul(0.32)).add(thread(5.7, 3.7).mul(0.18)).toVar();
     const lace = smoothstep(ragged.sub(0.05), ragged.add(0.45), density.mul(0.8)).toVar();
     const foam = mix(density.mul(density).mul(0.5), lace, fine).mul(smoothstep(0.01, 0.12, density)).mul(min(float(1), float(9).div(max(long, 1)))).mul(0.9).toVar();
-    const foamLight = vec3(0.86, 0.89, 0.9).mul(sky.ambient.mul(1.05).add(sky.sunlight.mul(saturate(dot(normal, sky.sun).mul(0.5).add(0.5))).div(Math.PI)));
+    const foamLight = vec3(0.86, 0.89, 0.9).mul(sky.ambient.mul(1.05).add(sunlight.mul(saturate(dot(normal, sky.sun).mul(0.5).add(0.5))).div(Math.PI)));
     color.assign(mix(color, foamLight, clamp(foam, 0, 1)));
 
     color.assign(this.extras.over(color, { rest, distance, ice, rain, slope, foam, ambient: sky.ambient, view }));

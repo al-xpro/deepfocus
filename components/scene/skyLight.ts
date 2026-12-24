@@ -1,9 +1,12 @@
 import * as THREE from "three/webgpu";
-import { acos, asin, atan, cameraPosition, clamp, cos, dot, exp, float, floor, Fn, fract, If, int, length, Loop, max, min, mix, normalize, positionWorld, pow, sin, smoothstep, step, sub, texture, textureLoad, ivec2, uniform, uniformArray, uv, vec2, vec3, vec4 } from "three/tsl";
+import { acos, asin, atan, cameraPosition, clamp, cos, dot, exp, float, floor, Fn, fract, If, int, length, max, min, mix, normalize, positionWorld, pow, sin, smoothstep, sqrt, step, sub, texture, textureLoad, ivec2, uniform, uniformArray, uv, vec2, vec3, vec4 } from "three/tsl";
 import { daylightOf } from "./sceneFrame";
 import { atmosphere, HAZE_RING, hazeMeasure, skyBehind } from "./atmosphere";
 import type { SceneSnapshot } from "./timeUtils";
 import { Air } from "./air";
+import { breeze } from "./breeze";
+import { Clouds, cloudsAt, fineCloudsAt } from "./clouds";
+import { motionPrefs } from "./motionPrefs";
 import { luma, noise as smooth, type Node } from "./nodes";
 import { pass } from "./sea/waves";
 
@@ -32,11 +35,7 @@ const u = {
   gain: uniform(6),
   /** The sun's light through the air, in the scene's units. */
   light: uniform(new THREE.Vector3()),
-  time: uniform(0),
-  cloudScale: uniform(0),
-  cloudSpeed: uniform(0),
   coverage: uniform(0),
-  density: uniform(0),
   elevation: uniform(0.5),
   overcast: uniform(0),
   moonOnClouds: uniform(0),
@@ -81,49 +80,14 @@ export const hazeToward: Node = Fn(([direction]: Node[]) => {
     .add(at(2).mul(t3.div(6)));
 });
 
-const gradient: Node = Fn(([i]: Node[]) => {
-  const p: Node = (fract(i.xyx.mul(vec3(0.1031, 0.103, 0.0973))) as Node).toVar();
-  p.addAssign(dot(p, p.yzx.add(33.33)));
-  return fract(p.xx.add(p.yz).mul(p.zy)).mul(2).sub(1);
-});
-
-const noise: Node = Fn(([p]: Node[]) => {
-  const i = floor(p).toVar();
-  const f: Node = (fract(p) as Node).toVar();
-  const w = f.mul(f).mul(f).mul(f.mul(f.mul(6).sub(15)).add(10)).toVar();
-  const corner = (x: number, y: number) => dot(gradient(i.add(vec2(x, y))), f.sub(vec2(x, y)));
-  return mix(mix(corner(0, 0), corner(1, 0), w.x), mix(corner(0, 1), corner(1, 1), w.x), w.y).mul(1.6);
-});
-
-const fbm: Node = Fn(([position, drift]: Node[]) => {
-  const p = vec2(position).toVar();
-  const result = float(0).toVar();
-  const amplitude = float(1).toVar();
-  Loop(4, () => {
-    result.addAssign(amplitude.mul(noise(p)));
-    amplitude.mulAssign(0.5);
-    p.assign(p.mul(2).add(drift));
-  });
-  return result;
-});
-
-/** The clouds in a direction: how thick, where they start, and how they fade at the horizon. */
-const cloudField = (direction: Node) => {
-  const at = direction.xz.div(direction.y.mul(mix(float(1), float(0.1), u.elevation))).mul(u.cloudScale).add(u.time.mul(u.cloudSpeed)).toVar();
-  const evolve = u.time.mul(u.cloudSpeed).mul(300);
-  const thickness = clamp(fbm(at.mul(1000), vec2(evolve)).mul(0.7).add(0.5), 0, 1).toVar();
-  const region = noise(at.mul(300)).mul(0.37).add(0.5);
-  const threshold = clamp(u.coverage.add(region.sub(0.5).mul(0.6)), 0, 1).oneMinus().toVar();
-  const horizonFade = smoothstep(float(0), u.elevation.mul(0.06).add(0.03), direction.y).toVar();
-  return { thickness, threshold, horizonFade };
-};
+/** How the clouds fade at the horizon, where there's more air than cloud. */
+const cloudHorizon = (direction: Node): Node => smoothstep(float(0), u.elevation.mul(0.06).add(0.03), direction.y);
 
 /** How much a cloud hides what's behind it in a direction: the stars, a shooting star. A thin veil dims a star a lot. */
 export const cloudCover: Node = Fn(([direction]: Node[]) => {
   const cover = float(0).toVar();
   If(direction.y.greaterThan(0.0001).and(u.coverage.greaterThan(0)), () => {
-    const { thickness, threshold, horizonFade } = cloudField(direction);
-    cover.assign(clamp(exp(max(0, thickness.sub(threshold)).mul(u.density).mul(-16)).oneMinus().mul(horizonFade).mul(1.15), 0, 1));
+    cover.assign(clamp(sqrt(cloudsAt(direction).w).mul(cloudHorizon(direction)).mul(1.1), 0, 1));
   });
   return cover;
 });
@@ -221,27 +185,25 @@ function skyFunction(air: Air, { disc, fogged, lights = 0 }: { disc: boolean; fo
     const deckNoise = float(1).toVar();
 
     If(direction.y.greaterThan(0.0001).and(u.coverage.greaterThan(0)), () => {
-      const { thickness, threshold, horizonFade } = cloudField(direction);
+      // What the light does in the clouds there (clouds.ts); the light itself is given here.
+      const clouds: Node = (disc ? fineCloudsAt(direction) : cloudsAt(direction)).toVar();
+      const alpha = clouds.w.mul(cloudHorizon(direction)).toVar();
+      const inside = max(clouds.w, 1e-3).toVar();
+      const lit = clouds.x.div(inside).toVar();
+      const open = clouds.y.div(inside).toVar();
       // A deck isn't one grey: thicker and thinner places drift through it.
-      const place = direction.xz.div(direction.y.mul(0.5).add(0.09)).mul(0.75).add(u.time.mul(u.cloudSpeed).mul(260)).toVar();
-      const heap = smoothstep(-0.55, 0.75, fbm(place, vec2(u.time.mul(0.006)))).toVar();
-      deckNoise.assign(mix(float(1), heap.mul(mix(float(0.7), float(1.15), u.storm)).add(mix(float(0.68), float(0.4), u.storm)), horizonFade));
-      const mask = smoothstep(threshold, threshold.add(0.3), thickness).mul(horizonFade).toVar();
+      deckNoise.assign(mix(mix(float(1.3), float(1.12), u.storm), mix(float(0.66), float(0.3), u.storm), clouds.z));
 
       const sunColor = u.light.mul(mix(float(0.36), float(0.24), u.overcast)).toVar();
       const ambient = day.mul(0.8).add(vec3(luma(day)).mul(0.35)).add(L0.mul(0.5));
-      const depth = max(0, thickness.sub(threshold)).toVar();
-      const beer = exp(depth.mul(-4)).toVar();
-      const shade = mix(mix(float(0.78), float(0.45), u.overcast), float(1), clamp(beer.mul(sub(1, beer.mul(beer))).mul(2.6), 0, 1)).toVar();
+      // Toward the sun a cloud's thin edges shine: its light goes on, mostly, the way it was going.
       const silver = clamp(float(0.51).div(pow(sub(1.49, cosTheta.mul(1.4)), 1.5)), 0, 3);
-      const edge = mask.mul(mask.oneMinus()).mul(4);
-      const cloud = ambient.add(sunColor.mul(shade)).add(sunColor.mul(silver).mul(edge).mul(0.6)).toVar();
+      const cloud = ambient.mul(open).add(sunColor.mul(lit).mul(silver.mul(0.55).mul(sub(1.25, clouds.w)).add(0.86))).toVar();
       cloud.mulAssign(max(smoothstep(-0.08, 0.3, u.sun.y), 0.03));
       // At night: skyglow and moonlight on the clouds.
-      cloud.addAssign(L0.mul(0.9).add(vec3(0.02, 0.024, 0.032)).mul(u.moonOnClouds.mul(1.6).add(1)).mul(u.night).mul(shade));
-      cloud.addAssign(vec3(0.8, 0.88, 1).mul(u.flash).mul(shade).mul(0.9));
+      cloud.addAssign(L0.mul(0.9).add(vec3(0.02, 0.024, 0.032)).mul(open.mul(0.6).add(lit.mul(u.moonOnClouds).mul(2)).add(0.3)).mul(u.night));
+      cloud.addAssign(vec3(0.8, 0.88, 1).mul(u.flash).mul(open).mul(0.9));
 
-      const alpha = exp(depth.mul(u.density).mul(-12)).oneMinus().mul(horizonFade).toVar();
       color.subAssign(sunDisc.add(moon).mul(alpha));
       color.assign(mix(color, mix(color, cloud, Fex), alpha));
     });
@@ -295,6 +257,7 @@ const READS = RING_READS + BEHIND_READS + DOME_READS;
 export class SkyLight {
   readonly dome: THREE.Mesh;
   private readonly air = new Air();
+  private readonly clouds = new Clouds();
   /** The sky as the eye sees it; as the sea mirrors it; as it lights things (its own horizon, no fog). */
   private readonly visible = skyFunction(this.air, { disc: true, fogged: true, lights: 1 });
   private readonly mirroredSky = skyFunction(this.air, { disc: false, fogged: true, lights: 0.6 });
@@ -344,10 +307,9 @@ export class SkyLight {
     return (texture(this.reflected.texture, mapPlace(direction)) as Node).level(level).rgb;
   }
 
-  update(renderer: THREE.WebGPURenderer, scene: SceneSnapshot, sun: THREE.Vector3, moon: THREE.Vector3, time: number, now: number, cloud: number, storm: number, dimming: number) {
+  update(renderer: THREE.WebGPURenderer, scene: SceneSnapshot, sun: THREE.Vector3, moon: THREE.Vector3, dt: number, now: number, cloud: number, storm: number, dimming: number) {
     u.storm.value = storm;
     u.sun.value.copy(sun);
-    u.time.value = time;
     u.dusk.value = THREE.MathUtils.smoothstep(-scene.sunElev, -3, 2) * (1 - THREE.MathUtils.smoothstep(-scene.sunElev, 7, 13));
     this.air.update(renderer, sun.y);
     Air.sunlight(sun.y, this.direct);
@@ -357,10 +319,7 @@ export class SkyLight {
     // The weather's own dimming (weather.ts) stays; the rest of the live scene's exposure is undone.
     u.gain.value = (open * 0.6) / Math.max(0.02, scene.exposure / dimming);
     u.light.value.copy(this.direct).multiplyScalar(u.gain.value);
-    u.cloudScale.value = scene.cloudScale;
-    u.cloudSpeed.value = scene.cloudSpeed;
     u.coverage.value = scene.cloudCoverage;
-    u.density.value = scene.cloudDensity;
     u.elevation.value = scene.cloudElevation;
     u.overcast.value = scene.overcast;
     u.night.value = 1 - THREE.MathUtils.smoothstep(scene.sunElev, -13, -3);
@@ -376,6 +335,10 @@ export class SkyLight {
     this.sunlight.value.copy(u.light.value).multiplyScalar(1 - 0.97 * THREE.MathUtils.smoothstep(cloud, 0.4, 0.95));
 
     const target = renderer.getRenderTarget();
+    // Lit by the sun until it's well down, then by the moon. High up, the wind blows harder.
+    const { strength, x, z } = breeze;
+    const pace = (10 + 52 * strength) * (motionPrefs.reduced ? 0.3 : 1);
+    this.clouds.update(renderer, dt, cloud, scene.sunElev > -8 || moon.y < 0.05 ? sun : moon, x * pace, z * pace);
     renderer.setRenderTarget(this.reflected);
     this.drawReflected.render(renderer);
     // The land's light and the haze: only when the sky changes, eight times a second at most.
@@ -449,6 +412,7 @@ export class SkyLight {
 
   dispose() {
     this.air.dispose();
+    this.clouds.dispose();
     for (const made of [this.environment, this.reflected, this.probe, this.directions]) made.dispose();
     for (const quad of [this.drawReflected, this.drawEnvironment, this.drawProbe]) (quad.material as THREE.Material).dispose();
     this.dome.geometry.dispose();

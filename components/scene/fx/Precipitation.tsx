@@ -5,6 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three/webgpu";
 import { atan, attribute, cameraViewMatrix, clamp, cos, dot, float, Fn, fract, instancedBufferAttribute, length, max, mix, normalize, select, sin, smoothstep, step, uniform, uv, varyingProperty, vec2, vec3, vec4 } from "three/tsl";
 import { atmosphere } from "../atmosphere";
+import { breeze } from "../breeze";
 import { motionPrefs } from "../motionPrefs";
 import { points, type Node } from "../nodes";
 import { getWeather, lightning } from "../sceneFrame";
@@ -54,6 +55,8 @@ function rainMaterial(u: Controls, length_: Node, curtains: Node) {
     const speed = (u.speed as Node).mul(fract(seed.x.mul(7.13).add(seed.z.mul(3.7))).mul(0.3).add(0.85));
     const y = seed.y.sub((u.time as Node).mul(speed)).mod(HEIGHT).toVar();
     const p = vec3((u.center as Node).x.add(seed.x), y, (u.center as Node).z.add(seed.z)).toVar();
+    // It falls the way it slants.
+    p.xz.addAssign((u.wind as Node).mul(float(HEIGHT * 0.35).sub(y)));
     p.subAssign(normalize(vec3((u.wind as Node).x, -1, (u.wind as Node).y)).mul(end).mul(length_));
     const d = length(p.xz.sub((u.center as Node).xz)).toVar();
     // Curtains: bands of heavier and lighter rain sweeping past with the wind.
@@ -81,7 +84,7 @@ function snowField(u: Controls, drift: Node, scale: Node) {
     vSpin.assign(phase.add(time.mul(fract(phase.mul(5.3)).sub(0.5)).mul(1.4)));
     const y = seed.y.sub(time.mul(u.speed).mul(fract(phase).mul(0.4).add(0.8))).mod(HEIGHT).toVar();
     // Driven sideways by the wind, wrapping around the box.
-    const xz = seed.xz.add(BOX).add((u.wind as Node).mul(drift)).mod(BOX * 2).sub(BOX);
+    const xz = seed.xz.add(BOX).add(drift).mod(BOX * 2).sub(BOX);
     const p = vec3((u.center as Node).x.add(xz.x), y, (u.center as Node).z.add(xz.y)).toVar();
     p.x.addAssign(sin(time.mul(0.7).add(phase)).mul(1.6).add((u.wind as Node).x.mul(float(HEIGHT).sub(y)).mul(0.15)));
     p.z.addAssign(cos(time.mul(0.53).add(phase)).mul(1.6).add((u.wind as Node).y.mul(float(HEIGHT).sub(y)).mul(0.15)));
@@ -167,7 +170,7 @@ class Falling {
   private readonly icy = controls();
   private readonly length = uniform(6);
   private readonly curtains = uniform(0);
-  private readonly drift = uniform(0);
+  private readonly drift = uniform(new THREE.Vector2());
   private readonly scale = uniform(600);
 
   constructor(waves: Waves) {
@@ -184,19 +187,21 @@ class Falling {
     }
   }
 
-  update(camera: THREE.PerspectiveCamera, height: number, { time, wind, gust, drift, reduced }: { time: number; wind: number; gust: number; drift: number; reduced: boolean }) {
+  update(camera: THREE.PerspectiveCamera, height: number, { time, reduced }: { time: number; reduced: boolean }) {
     const weather = getWeather();
     const much = (amount: number) => Math.min(1, reduced ? amount * 0.4 : amount);
     this.scale.value = height / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    this.drift.value = drift;
+    this.drift.value.set(breeze.x * breeze.carried, breeze.z * breeze.carried);
+    // Its slant: the wind's, more in a gust, most of all in a storm's.
+    const slant = breeze.strength * (0.6 + (0.25 + 0.55 * weather.storm) * breeze.gust);
     // They take the air's own color, a little lighter: grey by day, dark at night.
     const { r, g, b } = atmosphere.uHazeColor.value;
     const flash = lightning.flash;
-    const set = (u: Controls, light: number, opacity: number, speed: number, across: number) => {
+    const set = (u: Controls, light: number, opacity: number, speed: number, leans: number) => {
       u.time.value = time;
       u.speed.value = speed;
       u.center.value.copy(camera.position);
-      u.wind.value.set(wind * (0.45 + 0.5 * gust), across * wind);
+      u.wind.value.set(breeze.x, breeze.z).multiplyScalar(slant * leans);
       u.color.value.set(r, g, b).multiplyScalar(light).addScalar(flash * 0.8);
       u.opacity.value = opacity;
     };
@@ -208,17 +213,17 @@ class Falling {
     this.rain.geometry.setDrawRange(0, Math.floor(RAIN * Math.pow(rain, 1.35)) * 2);
     this.length.value = 4 + 10 * heavy;
     this.curtains.value = reduced ? 0 : weather.storm * 0.9;
-    set(this.rainy, 1.7, 0.24 + 0.3 * rain + flash * 0.3, reduced ? 28 : 55 + 50 * heavy, 0.15);
+    set(this.rainy, 1.7, 0.24 + 0.3 * rain + flash * 0.3, reduced ? 28 : 55 + 50 * heavy, 1);
 
     const snow = much(weather.snow);
     this.snow.visible = snow > 0.02;
     this.snow.count = Math.max(1, Math.floor(SNOW * Math.pow(snow, 1.3)));
-    set(this.snowy, 1.6, 0.42 + 0.2 * snow, reduced ? 4 : 8 + 5 * wind, 0.1);
+    set(this.snowy, 1.6, 0.42 + 0.2 * snow, reduced ? 4 : 8 + 5 * breeze.strength, 0.9);
 
     const hail = much(weather.hail);
     this.hail.visible = hail > 0.02;
     this.hail.count = Math.max(1, Math.floor(HAIL * Math.pow(hail, 1.2)));
-    set(this.icy, 1.7, 0.45 + flash * 0.3, reduced ? 50 : 140, 0.1);
+    set(this.icy, 1.7, 0.45 + flash * 0.3, reduced ? 50 : 140, 0.5);
   }
 
   dispose() {
@@ -249,7 +254,7 @@ function boltPoints() {
 export default function Precipitation() {
   const world = useWorld();
   const boltRef = useRef<THREE.Line>(null);
-  const storm = useRef({ next: 6, start: -10, drift: 0 });
+  const storm = useRef({ next: 6, start: -10 });
 
   const fields = useMemo(() => new Falling(world.waves), [world]);
 
@@ -270,16 +275,11 @@ export default function Precipitation() {
     [fields, bolt]
   );
 
-  useFrame((state, delta) => {
+  useFrame((state) => {
     const weather = getWeather();
     const time = state.clock.elapsedTime;
     const reduced = motionPrefs.reduced;
-    // Gusts: in a storm the slant swells and eases every few seconds.
-    const gust = reduced ? 0 : weather.storm * (0.5 + 0.5 * Math.sin(time * 0.61) * Math.sin(time * 0.23 + 1.3));
-    // The slant is the weather's own wind, or the visitor's where that blows harder.
-    const wind = Math.max(weather.wind * 0.6, world.wind);
-    storm.current.drift += Math.min(delta, 0.1) * (reduced ? 2 : 6 + 22 * wind);
-    fields.update(state.camera as THREE.PerspectiveCamera, state.size.height, { time, wind, gust, drift: storm.current.drift, reduced });
+    fields.update(state.camera as THREE.PerspectiveCamera, state.size.height, { time, reduced });
 
     // Lightning: now and then a distant bolt and a double flash, while it storms
     // (rarely in a hailstorm: its thunder is further off).

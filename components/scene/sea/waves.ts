@@ -24,6 +24,8 @@ const TAU = Math.PI * 2;
 /** The sea's mesh (sea.ts): rings around the eye, each this much wider than the last. */
 export const RING_GROWTH = 1.026;
 export const RING_SCALE = 25;
+/** A buoy feels the water's slope over this many meters. */
+const BESIDE = 2;
 /** How many floating things can ask how high the water is under them. */
 const BUOYS = 64;
 const place: () => Node = () => uv();
@@ -111,11 +113,16 @@ export class Waves {
 
   /** Where the eye is, over the water. */
   readonly eye = uniform(new THREE.Vector2());
-  private readonly buoys: Array<{ x: number; z: number; y: number; found: number; wanted: boolean }> = [];
+  private readonly buoys: Array<{ x: number; z: number; y: number; slope: { x: number; z: number }; found: number[]; wanted: boolean }> = [];
   private askedAt = 0;
   private readonly asked = new THREE.DataTexture(new Float32Array(BUOYS * 4), BUOYS, 1, THREE.RGBAFormat, THREE.FloatType);
   private readonly answers = target(BUOYS, 1);
-  private readonly ask = pass(Fn(() => vec4(this.heightAt((textureLoad as Node)(this.asked, (ivec2 as Node)(place().mul(vec2(BUOYS, 1)).floor())).xy), 0, 0, 1))());
+  private readonly ask = pass(Fn(() => {
+    const at = (textureLoad as Node)(this.asked, (ivec2 as Node)(place().mul(vec2(BUOYS, 1)).floor())).xy.toVar();
+    const high = this.heightAt(at).toVar();
+    const rise = (x: number, z: number) => this.heightAt(at.add(vec2(x, z))).sub(high).div(BESIDE);
+    return (vec4 as Node)(high, rise(BESIDE, 0), rise(0, BESIDE), 1);
+  })());
   private asking = false;
 
   private wind = -1;
@@ -185,11 +192,15 @@ export class Waves {
     return this.carried(place.sub(this.carried(place, distance).xz), distance).y;
   }
 
-  /** For something afloat: `at(x, z)` says how high the water is there (a moment ago, eased). Ask only while it's afloat. */
+  /**
+   * For something afloat: `at(x, z)` says how high the water is there (a moment ago, eased),
+   * and `slope` how it leans (its rise along x and along z). Ask only while it's afloat.
+   */
   buoy() {
-    const slot = { x: 0, z: 0, y: 0, found: 0, wanted: false };
+    const slot = { x: 0, z: 0, y: 0, slope: { x: 0, z: 0 }, found: [0, 0, 0], wanted: false };
     if (this.buoys.length < BUOYS) this.buoys.push(slot);
     return {
+      slope: slot.slope as Readonly<{ x: number; z: number }>,
       at: (x: number, z: number) => {
         slot.x = x;
         slot.z = z;
@@ -201,7 +212,12 @@ export class Waves {
 
   /** Reading back from the GPU costs a frame on some: a few times a second is enough for a swell. */
   private askHeights(renderer: THREE.WebGPURenderer, delta: number) {
-    for (const slot of this.buoys) slot.y += (slot.found - slot.y) * (1 - Math.exp(-delta * 9));
+    const ease = 1 - Math.exp(-delta * 9);
+    for (const slot of this.buoys) {
+      slot.y += (slot.found[0] - slot.y) * ease;
+      slot.slope.x += (slot.found[1] - slot.slope.x) * ease;
+      slot.slope.z += (slot.found[2] - slot.slope.z) * ease;
+    }
     this.askedAt += delta;
     if (this.asking || this.askedAt < 0.09 || !this.buoys.some((slot) => slot.wanted)) return;
     this.askedAt = 0;
@@ -218,7 +234,7 @@ export class Waves {
       .readRenderTargetPixelsAsync(this.answers, 0, 0, BUOYS, 1)
       .then((raw) => {
         const half = raw as unknown as Uint16Array;
-        this.buoys.forEach((slot, i) => (slot.found = THREE.DataUtils.fromHalfFloat(half[i * 4])));
+        this.buoys.forEach((slot, i) => slot.found.forEach((_, j) => (slot.found[j] = THREE.DataUtils.fromHalfFloat(half[i * 4 + j]))));
       })
       .catch(() => {})
       .finally(() => (this.asking = false));

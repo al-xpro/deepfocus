@@ -8,6 +8,7 @@ import { createSoftTexture, preloadModel, useClonedModel, useFadeIn, type Materi
 import { frontArcPosition, createSeededRandom } from "./random";
 import { daylightOf, getFrameSnapshot, getWeather } from "./sceneFrame";
 import { hazeToward, watchSkyBehind } from "./atmosphere";
+import { breeze } from "./breeze";
 import { dressLand } from "./landMaterial";
 import { whenFirstViewReady } from "./loadStage";
 import { useWarmed } from "./precompile";
@@ -334,7 +335,6 @@ export function Volcano() {
 
 const PUFFS = 14;
 const PUFF_LIFE = 40; // seconds from the crater to gone
-const WIND = new THREE.Vector3(1, 0, 0.35).normalize();
 
 /**
  * The plume: a thin column of puffs that leave the crater, rise and slow, widen
@@ -346,23 +346,26 @@ function Plume({ origin, sky }: { origin: THREE.Vector3; sky: THREE.Color }) {
   const texture = useMemo(() => createSoftTexture(true), []);
   const sprites = useRef<Array<THREE.Sprite | null>>([]);
   const smoke = useRef(new THREE.Color());
+  // The wind up there, slow to change: the whole plume leans over, it never jumps.
+  const blowing = useRef(breeze.strength);
 
   useEffect(() => () => texture.dispose(), [texture]);
 
-  useFrame((state) => {
+  useFrame((state, delta) => {
     const snapshot = getFrameSnapshot();
     const daylight = daylightOf(snapshot);
     // Never brighter than the sky behind it: a faint veil, not a white column.
     smoke.current.copy(sky).multiplyScalar(0.94 + 0.06 * daylight);
 
     const time = state.clock.elapsedTime;
+    blowing.current += (breeze.strength - blowing.current) * (1 - Math.exp(-Math.min(delta, 0.1) / 9));
     sprites.current.forEach((sprite, i) => {
       if (!sprite) return;
       const age = (time + (i * PUFF_LIFE) / PUFFS) % PUFF_LIFE;
       const t = age / PUFF_LIFE;
       const rise = 620 * (1 - Math.exp(-age / 14));
-      const drift = age * 9 * t;
-      sprite.position.set(origin.x + WIND.x * drift, origin.y + rise, origin.z + WIND.z * drift);
+      const drift = age * (4 + 26 * blowing.current) * t;
+      sprite.position.set(origin.x + breeze.x * drift, origin.y + rise * (1 - 0.45 * blowing.current), origin.z + breeze.z * drift);
       const size = 70 + 260 * Math.sqrt(t);
       sprite.scale.set(size, size * 0.85, 1);
       sprite.material.opacity =

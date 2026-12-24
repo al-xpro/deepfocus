@@ -66,6 +66,9 @@ components/scene/       the 3D scene (React Three Fiber, on three's WebGPURender
                         or its place changes), and the surge that moves all the surf;
                         shoreNodes.ts the surf in the shaders: foam, breakers, wet rock, swash
   air.ts                sunlight in a real atmosphere (Hillaire), and the sun's disc
+  clouds.ts             the clouds, with their volume: marched into a map of the sky a strip a frame;
+                        their shadows on the sea
+  breeze.ts             the wind for everything airborne: clouds, rain, petals, the plume, the gulls
   skyLight.ts           the sky as one function of a direction: air, clouds, moon, aurora,
                         rainbow, night. The dome, the reflections, the land's light and the
                         haze all read it

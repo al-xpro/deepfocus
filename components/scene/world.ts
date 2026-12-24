@@ -3,6 +3,7 @@ import * as THREE from "three/webgpu";
 import { float, fog, positionView, uniform } from "three/tsl";
 import { getWind } from "../windPreference";
 import { atmosphere, hazeFor, type HazeParams } from "./atmosphere";
+import { stepBreeze } from "./breeze";
 import { MAX_RINGS, rings, seaCurrent } from "./fx/waterPools";
 import { hazeAt, land } from "./landMaterial";
 import { motionPrefs } from "./motionPrefs";
@@ -46,7 +47,6 @@ export class World {
   wind = getWind();
 
   private picture: Picture | null = null;
-  private time = 0;
   private afterRain = 0;
   private readonly toSun = new THREE.Vector3();
   private readonly toMoon = new THREE.Vector3();
@@ -80,7 +80,6 @@ export class World {
     const scene = getFrameSnapshot();
     const weather = getWeather();
     const dt = Math.min(delta, 0.1);
-    this.time += Math.min(delta, 1 / 30);
     vecFromSpherical(scene.sunElev, scene.sunAz, this.toSun);
     if (sunByHand) {
       const [e, a] = [sunByHand.elevation, sunByHand.azimuth].map(THREE.MathUtils.degToRad);
@@ -102,9 +101,10 @@ export class World {
     land.clock.value = now;
 
     this.updateLights(dt);
+    stepBreeze(dt, now, this.wind, motionPrefs.reduced);
     const { cloud, rain, snow, storm, hail } = weather;
     const grey = THREE.MathUtils.smoothstep(cloud, 0.5, 1);
-    this.sky.update(renderer, scene, this.toSun, this.toMoon, this.time, now, cloud, storm, 1 - 0.28 * grey - 0.1 * rain - 0.14 * snow - 0.2 * storm - 0.12 * hail);
+    this.sky.update(renderer, scene, this.toSun, this.toMoon, dt, now, cloud, storm, 1 - 0.28 * grey - 0.1 * rain - 0.14 * snow - 0.2 * storm - 0.12 * hail);
     // The wind is live or the visitor's own (windPreference.ts), whatever the weather; it rises and falls, never jumps.
     this.wind += (getWind() - this.wind) * (1 - Math.exp(-dt * 1.6));
     surf.clock.value += dt * (motionPrefs.reduced ? 0.5 : 1);

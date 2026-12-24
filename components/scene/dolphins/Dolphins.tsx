@@ -205,7 +205,11 @@ export default function Dolphins() {
       if (d.phase !== "airborne" && (welcome || d.y < -2.5)) shown[d.id] = welcome;
       group.visible = shown[d.id] ?? false;
       group.position.set(d.x, d.y + (shown[d.id] ? buoys[i].at(d.x, d.z) : 0), d.z);
-      group.rotation.set(-d.pitch, yawFor(d.heading), d.bank);
+      // Near the surface it goes with the wave: up its face, down its back.
+      const { slope } = buoys[i];
+      const near = shown[d.id] && d.phase !== "airborne" ? 1 - THREE.MathUtils.smoothstep(Math.abs(d.y), 1, 6) : 0;
+      const lean = 0.7 * near * Math.atan(slope.x * Math.sin(d.heading) - slope.z * Math.cos(d.heading));
+      group.rotation.set(-d.pitch - lean, yawFor(d.heading), d.bank);
 
       const swim = models[i]?.userData.swim as Swim | undefined;
       const trail = trails.current[i];

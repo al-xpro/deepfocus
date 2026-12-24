@@ -10,6 +10,7 @@ import { iceLight, snowfall } from "../sea/extras";
 import { useWorld, type World } from "../world";
 import { OBSTACLES } from "../landscape";
 import { motionPrefs } from "../motionPrefs";
+import { breeze } from "../breeze";
 import { seaCurrent } from "./waterPools";
 import {
   birchGeometry,
@@ -313,9 +314,9 @@ function placeAloft(drift: Drift, swarm: Swarm, i: number) {
   const distance = NEAR + 6 + Math.pow(Math.random(), 0.8) * (FAR - NEAR - 40);
   const leaves = swarm.kind.feature === "leaves";
   const p = swarm.position;
-  p[i * 3] = drift.eye.x + Math.sin(angle) * distance - drift.current.x * 10;
+  p[i * 3] = drift.eye.x + Math.sin(angle) * distance - breeze.x * (6 + 40 * breeze.strength);
   p[i * 3 + 1] = leaves ? random(8, 32) : random(5, 22);
-  p[i * 3 + 2] = drift.eye.z - Math.cos(angle) * distance - drift.current.y * 10;
+  p[i * 3 + 2] = drift.eye.z - Math.cos(angle) * distance - breeze.z * (6 + 40 * breeze.strength);
 }
 
 function respawn(drift: Drift, swarm: Swarm, i: number, wind: number) {
@@ -438,8 +439,7 @@ function placeRaft(drift: Drift, r: number, anywhere: boolean) {
   drift.rafts[r * 3 + 2] = Math.random() * Math.PI;
 }
 
-/** One frame: the current, the rafts, and every blossom or leaf of the season showing. */
-/** `blowing`: the visitor's wind, 0 … 1. */
+/** One frame: the current, the rafts, and every blossom or leaf of the season showing. `blowing`: the wind, 0 … 1. */
 function step(drift: Drift, dt: number, time: number, blowing: number) {
   const weather = { wind: blowing };
   const reduced = motionPrefs.reduced;
@@ -476,9 +476,10 @@ function step(drift: Drift, dt: number, time: number, blowing: number) {
       if (state[i] === AIR) {
         // Falling, tumbling, drifting with the wind and swaying.
         const sway = Math.sin(time * 1.7 + swarm.seed[i] * 20) * (1.2 + 2 * weather.wind);
-        p[k] += (drift.current.x * (1.5 + 2 * weather.wind) + sway * 0.4) * dt * pace;
+        const blown = (1.2 + 8.5 * weather.wind) * (0.6 + 0.8 * breeze.gust);
+        p[k] += (breeze.x * blown + sway * 0.4) * dt * pace;
         p[k + 1] -= swarm.speed[i] * dt * pace;
-        p[k + 2] += (drift.current.y * (1.5 + 2 * weather.wind) + sway * 0.3) * dt * pace;
+        p[k + 2] += (breeze.z * blown + sway * 0.3) * dt * pace;
         swarm.angle[i] += swarm.spin[i] * dt * (reduced ? 0.2 : 1);
         // Reaching the water: it starts lying down while still half its size
         // above it, so no edge cuts through the surface as it settles.
