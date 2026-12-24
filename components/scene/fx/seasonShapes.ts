@@ -239,9 +239,6 @@ function patches(random: () => number) {
   };
 }
 
-const SNOW = new THREE.Color(0.7, 0.75, 0.77);
-const BARE = new THREE.Color(0.27, 0.36, 0.4);
-const WET = new THREE.Color(0.08, 0.17, 0.2);
 
 /**
  * A plate of ice about a unit across, floating awash: rings of points out to
@@ -258,13 +255,11 @@ function icePlate(seed: number, reach: (theta: number, random: () => number) => 
   const profile: Array<[number, number]> = [[0.25, 0], [0.5, 0], [0.68, 0.05], [0.8, 0.5], [0.88, 1], [0.94, 0.86], [0.985, 0.1], [1, -0.8], [0.97, -2.4]];
   const vertices: number[] = [0, 0.01 + rough * noise(0, 0), 0];
   const colors: number[] = [];
-  const color = new THREE.Color();
   const paint = (x: number, z: number, height: number, out: number) => {
     const powder = THREE.MathUtils.smoothstep(noise(x * 5 + 9, z * 5) * 0.6 + noise(x * 13, z * 13 + 4) * 0.4 + snow + 0.25 * height, 0.35, 0.75);
-    color.copy(BARE).lerp(SNOW, powder);
-    // Wet where the water washes it: its side, up to the lip.
-    if (out > 0.9) color.lerp(WET, THREE.MathUtils.smoothstep(-height, -0.95, 0.1));
-    colors.push(color.r, color.g, color.b);
+    // Its snow, and how far out of the water it stands: its side is wet up to the lip.
+    const wet = out > 0.9 ? THREE.MathUtils.smoothstep(-height, -0.95, 0.1) : 0;
+    colors.push(powder * (1 - wet), (0.35 + 0.3 * height + 0.2 * noise(x * 9, z * 9)) * (1 - wet), 0);
   };
   paint(0, 0, 0, 0);
   for (const [out, height] of profile) {
@@ -333,7 +328,6 @@ export function iceChunkGeometry() {
   const position = geometry.getAttribute("position") as THREE.BufferAttribute;
   const colors = new Float32Array(position.count * 3);
   const p = new THREE.Vector3();
-  const color = new THREE.Color();
   for (let i = 0; i < position.count; i++) {
     p.fromBufferAttribute(position, i);
     // Broad facets melted round, and the ribs the water cut into it.
@@ -343,8 +337,8 @@ export function iceChunkGeometry() {
     p.y = p.y * 0.72 - 0.1;
     position.setXYZ(i, p.x, p.y, p.z);
     const powder = THREE.MathUtils.smoothstep(p.y + 0.1 * noise(p.x * 9, p.z * 9 + 2), 0.06, 0.2);
-    color.copy(BARE).lerp(SNOW, powder).lerp(WET, 1 - THREE.MathUtils.smoothstep(p.y, -0.04, 0.045));
-    colors.set([color.r, color.g, color.b], i * 3);
+    const dry = THREE.MathUtils.smoothstep(p.y, -0.04, 0.045);
+    colors.set([powder * dry, (0.35 + 0.8 * Math.max(0, p.y)) * dry, 0], i * 3);
   }
   geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   geometry.computeVertexNormals();

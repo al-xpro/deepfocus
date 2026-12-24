@@ -5,13 +5,6 @@ import type { Obstacle } from "./dolphins/brain";
 // its edge, drawn by the water's shader, Ocean.tsx). Small floes drift near
 // the viewer too (fx/SeasonDrift.tsx).
 
-/**
- * Winter's ice, adrift or frozen into the bay: grey and pale, dusted with snow, never one
- * flat color. It sits in the water, awash at its edges: flat white looked like
- * plates laid on the ocean, and clear blue-green like a drawing of ice.
- */
-export const ICE_TINTS = ["#e9eef0", "#dbe5e9", "#f1f4f5", "#d3dfe4"];
-
 /** The frozen areas: centers on the water and radii, before their ragged edge. */
 export const ICE_LOBES: Array<{ x: number; z: number; radius: number }> = [
   // Kept behind the camera's reach when it faces ahead: no floe under the starting view.

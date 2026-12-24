@@ -8,6 +8,7 @@ import { dayTrack } from "./timeTrack";
 import { CLEAR, CONDITION_LABELS, conditionOf, type Condition } from "./scene/weather";
 import { conditionAllowed, conditionNote, fallbackCondition, sceneSeasonName, seasonDate, SEASON_LABELS, SEASONS, type SeasonName } from "./scene/season";
 import WindControl from "./WindControl";
+import { setWindPreference, useWindPreference } from "./windPreference";
 import { chooseWeather, locate, useSky, type SkyState } from "./skyStore";
 import { setSeasonPreference, useSeasonPreference } from "./seasonPreference";
 
@@ -73,17 +74,18 @@ function Moon() {
 
 /**
  * Whether the whole scene follows the live sky: the time, today's season and
- * the place's weather. "Live" in the time panel brings all three back.
+ * the place's weather and wind. "Live" in the time panel brings them all back.
  */
-export function isAllLive(time: number | null, season: SeasonName | null, weather: SkyState["choice"]) {
-  return time === null && season === null && weather === "live";
+export function isAllLive(time: number | null, season: SeasonName | null, weather: SkyState["choice"], wind: number | null) {
+  return time === null && season === null && weather === "live" && wind === null;
 }
 
-/** Live: the time, the season and the weather all follow the visitor's sky again. */
+/** Live: the time, the season, the weather and the wind all follow the visitor's sky again. */
 function goLive(onChange: (hour: number | null) => void) {
   onChange(null);
   setSeasonPreference(null);
   chooseWeather("live");
+  setWindPreference(null);
 }
 
 /**
@@ -116,7 +118,7 @@ export default function TimePanel({
   const sky = useSky();
   const season = useSeasonPreference();
   const now = useMinuteClock();
-  const live = isAllLive(value, season, sky.choice);
+  const live = isAllLive(value, season, sky.choice, useWindPreference());
   const setMinutes = (next: number) => onChange(next / 60);
   // The day the scene shows: today, or the chosen season's solstice or equinox.
   const latitude = sky.place?.latitude ?? 40;
@@ -198,7 +200,7 @@ export default function TimePanel({
         <button
           type="button"
           aria-pressed={live}
-          aria-label="Live: the time, season and weather of your sky"
+          aria-label="Live: the time, season, weather and wind of your sky"
           onClick={() => goLive(onChange)}
           className={segment(live)}
         >

@@ -9,6 +9,7 @@ import Digits from "./Digits";
 import { clockParts, formatMinutes, sceneMinutes, useMinuteClock } from "./sceneClock";
 import { useSeasonPreference } from "./seasonPreference";
 import { useSky } from "./skyStore";
+import { useWindPreference } from "./windPreference";
 
 function FocusIcon() {
   return (
@@ -41,7 +42,7 @@ export default function Dock({
   const [timeOpen, setTimeOpen] = useState(false);
   const timeTitleId = useId();
   // The dot by the time: something in the sky is chosen, not live (the time, the season or the weather).
-  const live = isAllLive(timeOverride, useSeasonPreference(), useSky().choice);
+  const live = isAllLive(timeOverride, useSeasonPreference(), useSky().choice, useWindPreference());
 
   return (
     // The panels of the dock line up with its right edge (GlassPanel: data-panel-edge).

@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 import * as THREE from "three/webgpu";
 import { float, fog, positionView, uniform } from "three/tsl";
-import { getWindPreference } from "../windPreference";
+import { getWind } from "../windPreference";
 import { atmosphere, hazeFor, type HazeParams } from "./atmosphere";
 import { MAX_RINGS, rings, seaCurrent } from "./fx/waterPools";
 import { hazeAt, land } from "./landMaterial";
@@ -41,8 +41,8 @@ export class World {
   readonly waves = new Waves(new THREE.Vector2(0.55, 0.83));
   readonly sea = new SeaSurface(this.waves, this.sky);
   readonly sun = new THREE.DirectionalLight(0xffffff, DISC_LIGHT);
-  /** The wind on the water now, 0 … 1: it follows the visitor's slider, easing. */
-  wind = getWindPreference();
+  /** The wind on the water now, 0 … 1: it follows the live wind or the visitor's slider, easing. */
+  wind = getWind();
 
   private picture: Picture | null = null;
   private time = 0;
@@ -58,8 +58,11 @@ export class World {
     this.sky.dome.layers.set(SKY_LAYER);
   }
 
-  attach(scene: THREE.Scene, camera: THREE.Camera) {
+  attach(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera) {
     camera.layers.enable(SKY_LAYER);
+    // On WebGL three makes an image's smaller levels before it's resolved its samples: with
+    // more than one, the mirror's blurred levels were a frame old.
+    if ("isWebGLBackend" in renderer.backend) this.sea.mirrorSamples(0);
     this.sea.mirrorOnly(camera, 0);
     scene.environment = this.sky.environment.texture;
     // The air between the eye and everything that isn't the land (landMaterial.ts has its own).
@@ -72,7 +75,7 @@ export class World {
     };
   }
 
-  update(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, pixels: number, delta: number, now: number) {
+  update(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, delta: number, now: number) {
     const scene = getFrameSnapshot();
     const weather = getWeather();
     const dt = Math.min(delta, 0.1);
@@ -101,8 +104,8 @@ export class World {
     const { cloud, rain, snow, storm, hail } = weather;
     const grey = THREE.MathUtils.smoothstep(cloud, 0.5, 1);
     this.sky.update(renderer, scene, this.toSun, this.toMoon, this.time, now, cloud, storm, 1 - 0.28 * grey - 0.1 * rain - 0.14 * snow - 0.2 * storm - 0.12 * hail);
-    // The wind is the visitor's own (windPreference.ts), whatever the weather; it rises and falls, never jumps.
-    this.wind += (getWindPreference() - this.wind) * (1 - Math.exp(-dt * 1.6));
+    // The wind is live or the visitor's own (windPreference.ts), whatever the weather; it rises and falls, never jumps.
+    this.wind += (getWind() - this.wind) * (1 - Math.exp(-dt * 1.6));
     this.waves.eye.value.set(camera.position.x, camera.position.z);
     this.waves.update(renderer, Math.min(delta, 1 / 20) * (motionPrefs.reduced ? 0.5 : 1), this.wind);
 
@@ -121,7 +124,6 @@ export class World {
     sea.seaFog.value = haze.seaFog;
     sea.mist.value = haze.mist;
     sea.lens.value = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    sea.pixels.value = pixels / 2;
     this.updateExtras(scene.exposure, now);
 
     sun.position.copy(this.toSun).multiplyScalar(300);
@@ -179,6 +181,8 @@ export class World {
 
   /** Draws the frame: the scene, the sun's glare, the grade. */
   render(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, width: number, height: number) {
+    // The camera as it is now: the controls moved it after `update`.
+    this.waves.eye.value.set(camera.position.x, camera.position.z);
     const picture = this.pictureOf(renderer);
     picture.exposure.value = getFrameSnapshot().exposure * (1 + lightning.flash * 0.5);
     picture.render(renderer, scene, camera, width, height);

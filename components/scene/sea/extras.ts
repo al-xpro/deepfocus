@@ -22,7 +22,25 @@ const shores = [SPOTS.cliffRock, SPOTS.seaStacks, SPOTS.seaStacksSmall].map((pla
 });
 
 /** The snow settling on the land settles on the ice too. */
-const snowfall = live(landSnow);
+export const snowfall = live(landSnow);
+
+/**
+ * Ice in the light, the same for the frozen bay and for what drifts (SeasonDrift.tsx):
+ * lit by the sky and the sun or the moon alone, so it's as dark as its sea at night and
+ * under a storm. `height`, how far out of the water; `snowy`, 0 bare … 1 under snow.
+ */
+export const iceLight = ({ height, snowy, relief, view, ambient, sun, sunWay }: Record<"height" | "snowy" | "relief" | "view" | "ambient" | "sun" | "sunWay", Node>): Node => {
+  const light = sun.mul(max(dot(relief, sunWay), 0)).toVar();
+  const sky = mix(ambient, vec3(luma(ambient)), 0.35).toVar();
+  // Bare, it's grey and lets the sea through; under snow, nearly white. Its edge is wet, and darker.
+  const bare = mix(vec3(0.24, 0.33, 0.37), vec3(0.46, 0.54, 0.57), smoothstep(0.1, 0.6, height));
+  const face = mix(bare, vec3(0.74, 0.775, 0.8), snowy);
+  // The low places between hummocks see less of the sky.
+  const open = smoothstep(-0.05, 0.55, height).mul(0.45).add(0.55);
+  // A wet, glazed sheen at a low angle, where there's no snow.
+  const sheen = sky.mul(pow(max(dot(relief, view), 0).oneMinus(), 5)).mul(snowy.oneMinus()).mul(0.5);
+  return face.mul(sky.mul(open).add(light)).add(sheen);
+};
 
 /** Irregular plates (a Voronoi net): x, how far in from the edge (0 at it, about 1 in the middle); y and z, the plate's own random numbers. */
 const plates: Node = Fn(([p]: Node[]) => {
@@ -218,19 +236,11 @@ export class SeaExtras {
         c.addAssign(this.plankton(rest, distance, clamp(length(slope).mul(4), 0, 1), rain, foam));
       });
       If(ice.x.add(ice.w).greaterThan(0.001), () => {
-        const light = (this.iceSun as Node).mul(max(dot(relief, this.iceSunWay), 0)).toVar();
-        const sky = mix(ambient, vec3(luma(ambient)), 0.35).toVar();
+        const sun = this.iceSun as Node;
         // Under the water at its edge, clear ice glows a pale green-blue.
-        c.assign(mix(c, vec3(0.05, 0.2, 0.22).mul(sky.add(light)), ice.w.mul(0.75)));
-        // Bare, it's grey and lets the sea through; under snow, nearly white. Its edge is wet, and darker.
-        const bare = mix(vec3(0.24, 0.33, 0.37), vec3(0.46, 0.54, 0.57), smoothstep(0.1, 0.6, ice.y));
+        c.assign(mix(c, vec3(0.05, 0.2, 0.22).mul(ambient.add(sun.mul(max(dot(relief, this.iceSunWay), 0)))), ice.w.mul(0.75)));
         const snowy = max(ice.z, (snowfall as Node).mul(0.9)).toVar();
-        const face = mix(bare, vec3(0.74, 0.775, 0.8), snowy).toVar();
-        // The low places between hummocks see less of the sky.
-        const open = smoothstep(-0.05, 0.55, ice.y).mul(0.45).add(0.55);
-        const lit = face.mul(sky.mul(open).add(light)).toVar();
-        // A wet, glazed sheen at a low angle, where there's no snow.
-        lit.addAssign(sky.mul(pow(max(dot(relief, view), 0).oneMinus(), 5)).mul(snowy.oneMinus()).mul(0.5));
+        const lit = iceLight({ height: ice.y, snowy, relief, view, ambient, sun, sunWay: this.iceSunWay });
         c.assign(mix(c, lit, ice.x.mul(mix(float(0.84), float(0.98), snowy))));
       });
       return c;

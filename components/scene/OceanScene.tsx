@@ -498,9 +498,9 @@ function WorldClock({ world }: { world: World }) {
   const renderer = useRenderer();
   const scene = useThree((state) => state.scene) as unknown as THREE.Scene;
   const camera = useThree((state) => state.camera);
-  useEffect(() => world.attach(scene, camera), [world, scene, camera]);
+  useEffect(() => world.attach(renderer, scene, camera), [world, renderer, scene, camera]);
   useFrame((state, delta) => {
-    world.update(renderer, state.camera as THREE.PerspectiveCamera, state.size.height * state.viewport.dpr, delta, state.clock.elapsedTime);
+    world.update(renderer, state.camera as THREE.PerspectiveCamera, delta, state.clock.elapsedTime);
   }, -6);
   return (
     <>

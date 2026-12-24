@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { cameraPosition, clamp, dFdx, dFdy, dot, exp, float, Fn, length, log2, max, min, mix, normalize, positionLocal, positionWorld, pow, reflect, reflector, saturate, screenUV, smoothstep, sqrt, texture, uniform, varyingProperty, vec2, vec3, vec4 } from "three/tsl";
+import { cameraPosition, clamp, dFdx, dFdy, dot, exp, float, Fn, length, max, min, mix, normalize, positionLocal, positionWorld, pow, reflect, reflector, saturate, screenSize, screenUV, smoothstep, sqrt, texture, uniform, varyingProperty, vec2, vec3, vec4 } from "three/tsl";
 import { hazeAt } from "../landMaterial";
 import { noise, type Node } from "../nodes";
 import { hazeToward, skyLights, type SkyLight } from "../skyLight";
@@ -28,6 +28,8 @@ const BUBBLES = [0.02, 0.07, 0.065] as const;
 const ROUGHNESS = 0.2;
 /** The ripples, steeper than simulated: real water has finer ones still, which roughen it. */
 const RIPPLES = 1.5;
+/** How much of the slopes' spread the land's reflection is filtered by. */
+const SOFTNESS = 1.3;
 /** Half of the sea's own light is lost to the air at this distance. */
 const HAZE_DISTANCE = 5000;
 
@@ -67,7 +69,6 @@ export class SeaSurface {
   readonly mist = uniform(0);
   /** Half the lens's height, as a tangent: how far a slope moves a reflection on screen. */
   readonly lens = uniform(0.52);
-  readonly pixels = uniform(450);
   /** The rain's rings, splashes, ice, summer's foam and plankton. */
   readonly extras = new SeaExtras();
   private readonly mirror: Node;
@@ -97,7 +98,15 @@ export class SeaSurface {
 
   /** The mirror sees the land alone: the sky is looked up, not mirrored. */
   mirrorOnly(camera: THREE.Camera, layer: number) {
-    this.mirror.reflector.getVirtualCamera(camera).layers.set(layer);
+    const { reflector: mirror } = this.mirror;
+    const eye = mirror.getVirtualCamera(camera);
+    eye.layers.set(layer);
+    mirror.getRenderTarget(eye).texture.anisotropy = 16;
+  }
+
+  /** Before `mirrorOnly`: the mirror's image is made there. */
+  mirrorSamples(samples: number) {
+    this.mirror.reflector.samples = samples;
   }
 
   private shade(waves: Waves, sky: SkyLight, vRest: Node, vOpen: Node): Node {
@@ -177,14 +186,20 @@ export class SeaSurface {
     // The land in front of that sky. A slope turns the reflected ray by twice its own
     // angle: up and down the picture for a face toward the eye, far less sideways.
     const ahead: Node = (normalize((view as Node).xz.negate().add(vec2(1e-5, 0))) as Node).toVar();
-    const lean = dot(slope, ahead);
-    const side: Node = dot(slope, vec2(ahead.y.negate(), ahead.x));
-    const shift: Node = vec2(side.mul(view.y).mul(-1), lean).div(this.lens).toVar();
+    const lean = dot(skySlope, ahead);
+    const side: Node = dot(skySlope, vec2(ahead.y.negate(), ahead.x));
+    const narrow: Node = (view.y as Node).mul((screenSize as Node).y.div((screenSize as Node).x));
+    const shift: Node = vec2(side.mul(narrow).mul(-1), lean).div(this.lens).toVar();
     const mirrorAt: Node = ((screenUV as Node).flipX().add(shift) as Node).toVar();
-    // As blurred as the slopes are spread, and as far as neighbouring pixels look apart (or it sparkles).
-    const apart = max(length(dFdx(mirrorAt)), length(dFdy(mirrorAt))).mul(0.6);
+    // As blurred as the slopes are spread, and as far as neighbouring pixels look apart (or it
+    // sparkles): tall and narrow, as water draws a reflection out. Filtered along its length: a
+    // square blur as wide averaged a rock into a texel or two, stronger or fainter as it met
+    // their grid, and its reflection flickered when the view turned fast.
+    const [right, down] = [dFdx(mirrorAt), dFdy(mirrorAt)] as Node[];
+    const soft: Node = vec2(narrow, 1).mul(spread.div(this.lens).mul(SOFTNESS));
+    const wide: Node = sqrt(right.mul(right).add(down.mul(down)).add(soft.mul(soft))).toVar();
     this.mirror.uvNode = mirrorAt;
-    this.mirror.levelNode = max(float(0), log2(max(max(spread.div(this.lens).mul(0.6), apart).mul(this.pixels), 1)));
+    this.mirror.gradNode = [vec2(wide.x, 0), vec2(0, wide.y)];
     const mirrored = this.mirror.toVar();
     reflection.assign(reflection.mul(saturate(mirrored.a).oneMinus()).add(mirrored.rgb.mul(fresnel)));
 

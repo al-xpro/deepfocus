@@ -49,6 +49,11 @@ export function windSpeedOf(wind: number) {
   return 1.2 + 18.8 * Math.pow(Math.min(1, Math.max(0, wind)), 1.6);
 }
 
+/** The slider's place for a real wind, metres per second (the other way round). */
+export function windFor(speed: number) {
+  return Math.pow(Math.min(1, Math.max(0, (speed - 1.2) / 18.8)), 1 / 1.6);
+}
+
 /** The waves' energy per wavenumber (all directions together), before the bands. */
 export function energy(sea: Omit<Sea, "height" | "slopeVariance">, k: number) {
   const omega = Math.sqrt(GRAVITY * k);

@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { atan, cameraPosition, clamp, dot, exp, float, Fn, length, materialColor, materialRoughness, max, min, mix, modelWorldMatrix, normalize, normalWorld, output, positionLocal, positionView, positionWorld, pow, saturate, select, sin, smoothstep, sqrt, uniform, vec3, vec4 } from "three/tsl";
+import { atan, cameraPosition, clamp, dot, exp, float, Fn, length, materialColor, materialRoughness, max, min, mix, modelWorldMatrix, normalize, normalWorld, output, positionGeometry, positionLocal, positionView, positionWorld, pow, saturate, select, sin, smoothstep, sqrt, uniform, vec3, vec4 } from "three/tsl";
 import { atmosphere } from "./atmosphere";
 import { landSnow, landWet } from "./models";
 import { farness, live, luma, toNodeMaterial, type Node } from "./nodes";
@@ -109,12 +109,21 @@ function dress(source: THREE.MeshStandardMaterial, haze: LandHaze) {
   material.fog = false;
   const { snow: weathered, wind, translucent } = source.userData as { snow?: boolean; wind?: boolean; translucent?: boolean };
   if (weathered) {
-    const base = materialColor as Node;
+    // Its alpha too: it cuts the palms' leaves out.
+    const base = vec4(materialColor as Node) as Node;
     const settled = Fn(() => {
       const speckle = saturate(dot(base.rgb, vec3(0.3, 0.59, 0.11)));
+      // A palm's fronds are thin and hang every way: the snow lies along all but their undersides,
+      // heavier on the crown, and rims the trunk on the side it blows from.
+      if (wind) {
+        const crown = smoothstep(1500, 2300, (positionGeometry as Node).z);
+        const lies = smoothstep(-0.35, 0.45, normalWorld.y).mul(crown.mul(0.55).add(0.45));
+        const blown = smoothstep(0.1, 0.9, dot(normalWorld, vec3(-0.55, 0.2, -0.8))).mul(0.7);
+        return max(lies, blown).mul(smoothstep(0.02, 0.4, snow)).mul(speckle.mul(0.2).add(0.9)).min(0.96);
+      }
       return smoothstep(snow.mul(-0.45).add(0.8), snow.mul(-0.35).add(0.95), normalWorld.y.add(speckle.mul(0.12))).mul(smoothstep(0, 0.35, snow));
     })();
-    material.colorNode = mix(base.rgb.mul(wet.mul(-0.5).add(1)), vec3(0.86, 0.89, 0.93), settled) as Node;
+    material.colorNode = vec4(mix(base.rgb.mul(wet.mul(-0.5).add(1)), vec3(0.86, 0.89, 0.93), settled) as Node, base.a) as Node;
     material.roughnessNode = mix(materialRoughness as Node, float(0.9), settled) as Node;
   }
   if (wind) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PRESETS } from "../weather";
-import { PATCHES, seaFor, windSpeedOf } from "./spectrum";
+import { PATCHES, seaFor, windFor, windSpeedOf } from "./spectrum";
 
 describe("the sea for a wind", () => {
   it("grows with the wind, all the way", () => {
@@ -30,6 +30,12 @@ describe("the sea for a wind", () => {
     const measured = 0.003 + 0.00512 * windSpeedOf(1);
     expect(total).toBeGreaterThan(measured * 0.35);
     expect(total).toBeLessThan(measured * 1.2);
+  });
+
+  it("finds the slider's place for a real wind, and back", () => {
+    for (const speed of [2, 5, 9, 14, 19]) expect(windSpeedOf(windFor(speed))).toBeCloseTo(speed, 5);
+    expect(windFor(0)).toBe(0);
+    expect(windFor(40)).toBe(1);
   });
 
   it("keeps the swell and the waves tiling together, for the foam", () => {

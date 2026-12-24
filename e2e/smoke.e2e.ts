@@ -84,19 +84,22 @@ test("the time panel opens and closes by keyboard, and gives focus back", async 
   await expect(trigger).toBeFocused();
 });
 
-test("the wind has its own slider, kept between visits, whatever the weather", async ({ page, isMobile }) => {
+test("the wind is live until its slider is moved, then kept between visits whatever the weather", async ({ page, isMobile }) => {
   test.skip(isMobile, "the phone's sheet is checked by hand");
   await page.goto("/");
   await page.getByRole("button", { name: /Scene time/ }).click();
   const wind = page.getByRole("slider", { name: "Wind" });
-  await expect(wind).toHaveAttribute("aria-valuetext", /Light breeze/);
+  await expect(wind).toHaveAttribute("aria-valuetext", /, live$/);
   await wind.press("End");
-  await expect(wind).toHaveAttribute("aria-valuetext", /Gale/);
+  await expect(wind).toHaveAttribute("aria-valuetext", /^Gale, \d+ kilometers an hour$/);
   await page.getByRole("button", { name: "Clear", exact: true }).click();
   await expect(wind).toHaveValue("100");
   await page.reload();
   await page.getByRole("button", { name: /Scene time/ }).click();
-  await expect(page.getByRole("slider", { name: "Wind" })).toHaveValue("100");
+  await expect(wind).toHaveValue("100");
+  // "Live" gives the wind back to the place's own weather, with everything else.
+  await page.getByRole("dialog", { name: "Scene time" }).getByRole("button", { name: /^Live/ }).click();
+  await expect(wind).toHaveAttribute("aria-valuetext", /, live$/);
 });
 
 test("a panel and its arrow are one outline, pointing at the trigger", async ({ page, isMobile }) => {

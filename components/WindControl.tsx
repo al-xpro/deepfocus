@@ -2,7 +2,7 @@
 
 import { useId, type CSSProperties } from "react";
 import { windSpeedOf } from "./scene/sea/spectrum";
-import { setWindPreference, useWindPreference } from "./windPreference";
+import { setWindPreference, useWind, useWindPreference } from "./windPreference";
 
 /** The sea a wind makes, in a sailor's words (the Beaufort scale's, up to each speed in m/s). */
 const SEAS: Array<[number, string]> = [
@@ -16,10 +16,11 @@ const SEAS: Array<[number, string]> = [
   [Infinity, "Gale"],
 ];
 
-/** The wind slider: calm to choppy, on its own, whatever the weather. */
+/** The wind slider, calm to choppy: live (the place's own wind) until it's moved, whatever the weather. */
 export default function WindControl() {
   const id = useId();
-  const wind = useWindPreference();
+  const wind = useWind();
+  const live = useWindPreference() === null;
   const speed = windSpeedOf(wind);
   const name = SEAS.find(([limit]) => speed < limit)?.[1] ?? "Gale";
   const kmh = Math.round(speed * 3.6);
@@ -27,7 +28,7 @@ export default function WindControl() {
     <div className="flex flex-col gap-1">
       <p className="flex select-none items-baseline justify-between px-0.5 text-[0.75rem] font-light text-on-glass-muted">
         <span id={id}>Wind</span>
-        <span className="tabular-nums" aria-hidden="true">{`${name} · ${kmh} km/h`}</span>
+        <span className="tabular-nums" aria-hidden="true">{`${name} · ${kmh} km/h${live ? " now" : ""}`}</span>
       </p>
       <input
         type="range"
@@ -37,7 +38,7 @@ export default function WindControl() {
         value={Math.round(wind * 100)}
         onChange={(event) => setWindPreference(Number(event.target.value) / 100)}
         aria-labelledby={id}
-        aria-valuetext={`${name}, ${kmh} kilometers an hour`}
+        aria-valuetext={`${name}, ${kmh} kilometers an hour${live ? ", live" : ""}`}
         style={{ "--time-track": "color-mix(in srgb, currentColor 24%, transparent)" } as CSSProperties}
         className="time-range w-full"
       />

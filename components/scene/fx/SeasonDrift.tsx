@@ -3,15 +3,14 @@
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three/webgpu";
-import { Fn, positionLocal, smoothstep, vec3 } from "three/tsl";
+import { cameraPosition, Fn, max, mix, normalize, normalWorld, positionLocal, positionWorld, smoothstep, vec3, vertexColor } from "three/tsl";
 import { markDistance, type Node } from "../nodes";
 import { seasonal } from "../sceneFrame";
-import type { Waves } from "../sea/waves";
-import { useWorld } from "../world";
+import { iceLight, snowfall } from "../sea/extras";
+import { useWorld, type World } from "../world";
 import { OBSTACLES } from "../landscape";
 import { motionPrefs } from "../motionPrefs";
 import { seaCurrent } from "./waterPools";
-import { ICE_TINTS } from "../ice";
 import {
   birchGeometry,
   flowerGeometry,
@@ -62,12 +61,7 @@ interface Kind {
   float: [number, number];
   /** Solid (ice): it reaches under the water by itself, and bobs; flat things lie on it. */
   solid?: boolean;
-  /** Its own material, beside the flat things' matte, double-sided one. */
-  material?: THREE.MeshStandardMaterialParameters;
 }
-
-/** Winter's ice: grey and pale, snow on it, wet at its edge (its colors are the shapes', seasonShapes.ts). */
-const ICE_MATERIAL: THREE.MeshStandardMaterialParameters = { roughness: 0.55, envMapIntensity: 0.95 };
 
 const KINDS: Kind[] = [
   {
@@ -164,37 +158,34 @@ const KINDS: Kind[] = [
     feature: "floes",
     geometry: pancakeGeometry,
     count: 30,
-    colors: ICE_TINTS,
+    colors: ["#ffffff"],
     size: [1.2, 4],
     air: () => 0,
     fall: [1, 1],
     float: [80, 160],
     solid: true,
-    material: ICE_MATERIAL,
   },
   {
     feature: "floes",
     geometry: floeGeometry,
     count: 9,
-    colors: ICE_TINTS,
+    colors: ["#ffffff"],
     size: [3, 7],
     air: () => 0,
     fall: [1, 1],
     float: [80, 160],
     solid: true,
-    material: ICE_MATERIAL,
   },
   {
     feature: "floes",
     geometry: iceChunkGeometry,
     count: 3,
-    colors: ICE_TINTS,
+    colors: ["#ffffff"],
     size: [2, 3.4],
     air: () => 0,
     fall: [1, 1],
     float: [80, 160],
     solid: true,
-    material: ICE_MATERIAL,
   },
 ];
 
@@ -346,15 +337,33 @@ function respawn(drift: Drift, swarm: Swarm, i: number, wind: number) {
   }
 }
 
-function createSwarm(kind: Kind, waves: Waves): Swarm {
+/**
+ * Ice adrift, in the light of the frozen bay's (sea/extras.ts): the sky's and the sun's
+ * alone. Lit by the land's lights, it stayed pale at night and in a storm. Its shape's
+ * colors say how much snow lies on it (red) and how high it stands (green).
+ */
+function iceMaterial({ sea, sky }: World) {
+  const material = new THREE.MeshBasicNodeMaterial();
+  const { iceSun, iceSunWay } = sea.extras;
+  material.colorNode = Fn(() => {
+    const own = (vertexColor() as Node).toVar();
+    const view = normalize((cameraPosition as Node).sub(positionWorld));
+    const lit = iceLight({ height: own.g, snowy: max(own.r, (snowfall as Node).mul(smoothstep(0.1, 0.5, own.g)).mul(0.9)), relief: normalWorld, view, ambient: sky.ambient, sun: iceSun, sunWay: iceSunWay });
+    // Wet and dark where the water washes it.
+    return mix(lit.mul(0.42), lit, smoothstep(0.02, 0.2, own.g));
+  })();
+  return material;
+}
+
+function createSwarm(kind: Kind, world: World): Swarm {
+  const { waves } = world;
   const geometry = kind.geometry();
-  const material = new THREE.MeshStandardNodeMaterial({
+  const material = kind.solid ? iceMaterial(world) : new THREE.MeshStandardNodeMaterial({
     vertexColors: true,
-    side: kind.solid ? THREE.FrontSide : THREE.DoubleSide,
+    side: THREE.DoubleSide,
     roughness: 0.8,
     metalness: 0,
     envMapIntensity: 0.9,
-    ...kind.material,
   });
   // What's on the water lies on its waves; what's still in the air doesn't feel them.
   markDistance(material);
@@ -367,7 +376,7 @@ function createSwarm(kind: Kind, waves: Waves): Swarm {
   mesh.visible = false;
   mesh.layers.set(DRIFT_LAYER);
   const color = new THREE.Color();
-  for (let i = 0; i < kind.count; i++) {
+  if (!kind.solid) for (let i = 0; i < kind.count; i++) {
     // Each one a little lighter or darker than its kind's color.
     color.set(kind.colors[i % kind.colors.length]).multiplyScalar(random(0.88, 1.05));
     mesh.setColorAt(i, color);
@@ -399,9 +408,9 @@ function createSwarm(kind: Kind, waves: Waves): Swarm {
   };
 }
 
-function createDrift(waves: Waves): Drift {
+function createDrift(world: World): Drift {
   return {
-    swarms: KINDS.map((kind) => createSwarm(kind, waves)),
+    swarms: KINDS.map((kind) => createSwarm(kind, world)),
     rafts: new Float32Array(RAFTS * 3),
     eye: new THREE.Vector3(),
     current: new THREE.Vector2(),
@@ -551,7 +560,7 @@ export default function SeasonDrift() {
   useEffect(() => {
     const holder = group.current;
     if (!holder) return;
-    const created = createDrift(world.waves);
+    const created = createDrift(world);
     for (const swarm of created.swarms) holder.add(swarm.mesh);
     drift.current = created;
     return () => {
