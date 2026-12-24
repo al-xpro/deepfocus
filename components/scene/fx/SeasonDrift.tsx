@@ -11,6 +11,7 @@ import { useWorld, type World } from "../world";
 import { OBSTACLES } from "../landscape";
 import { motionPrefs } from "../motionPrefs";
 import { breeze } from "../breeze";
+import { NO_ICE_WITHIN } from "../ice";
 import { seaCurrent } from "./waterPools";
 import {
   birchGeometry,
@@ -215,6 +216,9 @@ export const DRIFT_LAYER = 2;
 /** How far a flat thing rocks, radians: little enough that its edge stays above the water. */
 const TILT = 0.035;
 
+/** Ice keeps this far from the middle of the scene, out of the eye's whole reach (ice.ts). */
+const CLEAR = photoDrift ? 0 : NO_ICE_WITHIN;
+
 const AIR = 0;
 const FLOAT = 1;
 const SINK = 2;
@@ -288,8 +292,9 @@ function onIce(drift: Drift, mine: Swarm, index: number, x: number, z: number) {
 /** A spot on the water near the viewer, in one of the rafts, out of the rocks. */
 function placeAfloat(drift: Drift, swarm: Swarm, i: number) {
   const p = swarm.position;
-  // Ice gathers in fewer, tighter rafts, plate against plate.
+  // Ice gathers in fewer, tighter rafts, plate against plate; with no room for it, it waits, unseen.
   const solid = swarm.kind.solid === true;
+  if (solid) swarm.placed[i] = 0;
   for (let attempt = 0; attempt < (solid ? 40 : 8); attempt++) {
     const r = Math.floor(Math.random() * (solid ? 4 : RAFTS)) * 3;
     const along = gaussian() * (solid ? 19 : 22);
@@ -298,8 +303,9 @@ function placeAfloat(drift: Drift, swarm: Swarm, i: number) {
     const x = drift.rafts[r] + Math.cos(heading) * along - Math.sin(heading) * across;
     const z = drift.rafts[r + 1] + Math.sin(heading) * along + Math.cos(heading) * across;
     if (insideRock(x, z) || Math.hypot(x - drift.eye.x, z - drift.eye.z) < NEAR - 15) continue;
+    if (solid && Math.hypot(x, z) < CLEAR) continue;
     // Ice jostles side by side: it never lies on other ice.
-    if (swarm.kind.solid && attempt < 39 && onIce(drift, swarm, i, x, z)) continue;
+    if (solid && onIce(drift, swarm, i, x, z)) continue;
     p[i * 3] = x;
     p[i * 3 + 2] = z;
     swarm.placed[i] = 1;
@@ -497,8 +503,17 @@ function step(drift: Drift, dt: number, time: number, blowing: number) {
         }
       } else {
         // Afloat (or sinking): drifting with the current.
-        p[k] += drift.current.x * dt;
-        p[k + 2] += drift.current.y * dt;
+        let [dx, dz] = [drift.current.x * dt, drift.current.y * dt];
+        if (swarm.kind.solid && CLEAR > 0) {
+          // The current carries ice around the eye's reach, never into it.
+          const away = Math.max(1, Math.hypot(p[k], p[k + 2]));
+          const inward = (dx * p[k] + dz * p[k + 2]) / away;
+          const turned = inward < 0 ? inward * (1 - THREE.MathUtils.smoothstep(away, CLEAR, CLEAR + 30)) : 0;
+          dx -= (turned * p[k]) / away;
+          dz -= (turned * p[k + 2]) / away;
+        }
+        p[k] += dx;
+        p[k + 2] += dz;
         swarm.yaw[i] += 0.05 * Math.sin(swarm.seed[i] * 40) * dt;
         if (state[i] === FLOAT && (swarm.age[i] > swarm.life[i] || insideRock(p[k], p[k + 2]))) {
           state[i] = SINK;
@@ -534,6 +549,10 @@ function step(drift: Drift, dt: number, time: number, blowing: number) {
           y = THREE.MathUtils.lerp(p[k + 1], y, settled);
         } else {
           s.quaternion.copy(s.flat);
+        }
+        if (solid && swarm.placed[i] === 0) {
+          size = 0;
+          if (swarm.age[i] > SETTLE + 4) respawn(drift, swarm, i, weather.wind);
         }
         // Sinking (or melting): it shrinks where it lies.
         if (state[i] === SINK) size *= 1 - swarm.age[i] / SINKING;

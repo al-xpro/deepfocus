@@ -120,6 +120,7 @@ export class World {
     // The wind is live or the visitor's own (windPreference.ts), whatever the weather; it rises and falls, never jumps.
     this.wind += (getWind() - this.wind) * (1 - Math.exp(-dt * 1.6));
     surf.clock.value += dt * (motionPrefs.reduced ? 0.5 : 1);
+    surf.grey.value = grey;
     surf.power.value = (0.16 + 0.84 * Math.pow(this.wind, 1.2)) * (1 - 0.9 * frozen.ice);
     this.waves.eye.value.set(camera.position.x, camera.position.z);
     this.waves.update(renderer, Math.min(delta, 1 / 20) * (motionPrefs.reduced ? 0.5 : 1), this.wind);

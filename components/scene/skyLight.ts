@@ -188,10 +188,11 @@ function skyFunction(air: Air, { disc, fogged, lights = 0 }: { disc: boolean; fo
     const low = smoothstep(0.02, 0.4, direction.y).oneMinus();
     day.assign(mix(day, mix(vec3(1.05, 0.98, 1.06), vec3(1.5, 0.95, 0.62), low).mul(luma(day)), u.dusk.mul(0.72)));
 
-    // The night's own light: deep blue, paler toward the horizon, more under a moon; and the
+    // The night's own light: nearly black, so the constellations stand out, a little paler
+    // toward the horizon, more under a moon; and the
     // blue hour, on the side away from the sun.
     const high = smoothstep(0, 0.55, direction.y).toVar();
-    const L0 = mix(vec3(0.048, 0.07, 0.108), vec3(0.025, 0.039, 0.07), high).mul(u.night).mul(u.moonlit.mul(0.35).add(1)).toVar();
+    const L0 = mix(vec3(0.017, 0.026, 0.044), vec3(0.006, 0.01, 0.02), high).mul(u.night).mul(u.moonlit.mul(0.35).add(1)).toVar();
     L0.addAssign(mix(vec3(0.17, 0.25, 0.36), vec3(0.08, 0.15, 0.3), high).mul(u.dusk).mul(smoothstep(-0.4, 0.95, cosTheta).mul(-0.6).add(1)));
 
     // As bright as the buffer holds, all colors together: clipped one by one, a golden sun turned white.
@@ -231,7 +232,7 @@ function skyFunction(air: Air, { disc, fogged, lights = 0 }: { disc: boolean; fo
       const cloud = ambient.mul(open).add(sunColor.mul(lit).mul(silver.mul(0.55).mul(sub(1.25, clouds.w)).add(0.86))).toVar();
       cloud.mulAssign(max(smoothstep(-0.08, 0.3, u.sun.y), 0.03));
       // At night: skyglow and moonlight on the clouds.
-      cloud.addAssign(L0.mul(0.9).add(vec3(0.02, 0.024, 0.032)).mul(open.mul(0.6).add(lit.mul(u.moonOnClouds).mul(2)).add(0.3)).mul(u.night));
+      cloud.addAssign(L0.mul(0.9).add(vec3(0.009, 0.011, 0.016)).mul(open.mul(0.6).add(lit.mul(u.moonOnClouds).mul(2)).add(0.3)).mul(u.night));
       thick.assign(clouds.z);
       cloud.addAssign(flashAt(direction, thick, billow));
 
@@ -282,7 +283,7 @@ function skyMap(width: number, mips: boolean) {
 }
 
 const REFLECTED_WIDTH = 512;
-const NIGHT_COLOR = new THREE.Color("#1c2638");
+const NIGHT_COLOR = new THREE.Color("#0f141f");
 const NIGHT_DOME: Node = vec3(NIGHT_COLOR.r, NIGHT_COLOR.g, NIGHT_COLOR.b);
 /** Directions read back for the page: the haze ring (two heights each), the landmarks' own skies, the dome's average. */
 const RING_READS = HAZE_RING * 2;

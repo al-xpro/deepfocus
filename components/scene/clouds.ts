@@ -269,8 +269,8 @@ export class Clouds {
 
   /** `cloud`, the weather's, 0 … 1; `light`, toward the sun or the moon; `carried`, how far the wind has taken them, meters. */
   update(renderer: THREE.WebGPURenderer, dt: number, cloud: number, light: THREE.Vector3, windX: number, windZ: number) {
-    // Fair-weather heaps fill about half the sky; a deck keeps thinner places in it.
-    const cover = Math.min(cloud * 1.26, 0.567 + (cloud - 0.45) * 0.68);
+    // Fair weather is mostly blue, a few heaps in it; a deck keeps thinner places.
+    const cover = THREE.MathUtils.lerp(cloud * 0.84, 0.567 + (cloud - 0.45) * 0.68, THREE.MathUtils.smoothstep(cloud, 0.45, 0.85));
     this.now.x += windX * dt;
     this.now.y += windZ * dt;
     u.churn.value += dt * 2.2;

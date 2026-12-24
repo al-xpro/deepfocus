@@ -131,7 +131,7 @@ export const waterFx = {
       spawnParticle(
         x + outX * 0.6 - outZ * side, 0.3 + rand(), z + outZ * 0.6 + outX * side,
         outX * out - outZ * side * 0.8 + windX * 4, up, outZ * out + outX * side * 0.8 + windZ * 4,
-        0.9 + rand() * 0.9, 0.12 + rand() * rand() * 0.4, 15
+        0.9 + rand() * 0.9, 0.07 + rand() * rand() * 0.22, 15
       );
     }
     const veil = Math.round(5 + 9 * strength);

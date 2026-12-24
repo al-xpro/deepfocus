@@ -5,6 +5,13 @@ import type { Obstacle } from "./dolphins/brain";
 // its edge, drawn by the water's shader, Ocean.tsx). Small floes drift near
 // the viewer too (fx/SeasonDrift.tsx).
 
+/**
+ * The eye turns around the scene's middle, up to 91 units from it: no ice within this
+ * distance of the middle, frozen (sea/extras.ts) or adrift (fx/SeasonDrift.tsx). Kept
+ * away only from where the eye was, a block waited right under the view as it turned.
+ */
+export const NO_ICE_WITHIN = 145;
+
 /** The frozen areas: centers on the water and radii, before their ragged edge. */
 export const ICE_LOBES: Array<{ x: number; z: number; radius: number }> = [
   // Kept behind the camera's reach when it faces ahead: no floe under the starting view.

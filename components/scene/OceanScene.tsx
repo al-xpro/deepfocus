@@ -12,6 +12,7 @@ import { useFirstViewReady } from "./loadStage";
 import { motionPrefs } from "./motionPrefs";
 import { points, type Node } from "./nodes";
 import { useRenderer } from "./precompile";
+import { randomSeed } from "./random";
 import SceneEncounters from "./SceneEncounters";
 import { getFrameSnapshot, updateFrameSnapshot, view } from "./sceneFrame";
 import { cloudCover } from "./skyLight";
@@ -41,15 +42,8 @@ function createRandomCometPath(random: () => number) {
     start: vecFromSpherical(startElevation, startAzimuth, new THREE.Vector3()).multiplyScalar(7_080),
     end: vecFromSpherical(endElevation, wrapAzimuth(startAzimuth + sweep), new THREE.Vector3()).multiplyScalar(7_080),
     duration: 1.4 + random() * 1.4,
-    delay: 15.8 + random() * 15.1,
+    delay: 100 + random() * 170,
   };
-}
-
-function createCometSeeds(count: number) {
-  return Array.from({ length: count }, (_, index) => ({
-    seed: ((index + 1) * 0x9e3779b9) >>> 0,
-    offset: index * 0.85 + (((index * 37) % 100) / 100) * 1.6,
-  }));
 }
 
 function createStarPositions(count: number, seedBase: number, phiMax = 0.46) {
@@ -187,12 +181,12 @@ class NightSky {
     const material = new THREE.LineBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
     material.fog = false;
     material.colorNode = vec3(0.21, 0.79, 1) as Node;
-    material.opacityNode = (this.figures as Node).mul(0.16).mul(varying(between((positionLocal as Node).toVar())));
+    material.opacityNode = (this.figures as Node).mul(0.3).mul(varying(between((positionLocal as Node).toVar())));
     this.objects = [
       field(NIGHT_STARS, vec3(0.72, 0.8, 1).mul(2.6)),
       field(BRIGHT_STARS, vec3(0.9, 0.94, 1).mul(4.5), 0.42),
       new THREE.LineSegments(geometry, material),
-      this.points(stars, 3, vec3(0.74, 1, 1).mul(3), this.figures),
+      this.points(stars, 3.6, vec3(0.74, 1, 1).mul(3.6), this.figures),
     ];
   }
 
@@ -344,22 +338,12 @@ function Comet({
   );
 }
 
+/** Shooting stars: one at a time, minutes apart (sooner the first time), so each is a find. */
 function CometField() {
-  const cometSeeds = useMemo(() => createCometSeeds(8), []);
-  // Shooting stars are motion for its own sake: none under reduced motion.
+  const seed = useMemo(() => randomSeed(), []);
+  // They're motion for its own sake: none under reduced motion.
   if (useReducedMotion()) return null;
-
-  return (
-    <>
-      {cometSeeds.map((comet) => (
-        <Comet
-          key={comet.seed}
-          seed={comet.seed}
-          offset={comet.offset}
-        />
-      ))}
-    </>
-  );
+  return <Comet seed={seed} offset={-60} />;
 }
 
 // The view turns slowly and endlessly: a full turn in about four minutes. A drag

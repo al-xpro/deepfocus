@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { atan, cameraPosition, clamp, dot, exp, float, Fn, length, materialColor, materialRoughness, max, min, mix, modelWorldMatrix, normalize, normalLocal, normalWorld, output, positionGeometry, positionLocal, positionView, positionWorld, pow, saturate, select, sin, smoothstep, sqrt, transformNormalToView, uniform, vec2, vec3, vec4 } from "three/tsl";
+import { atan, cameraPosition, clamp, dot, exp, float, Fn, length, materialColor, materialRoughness, max, min, mix, modelWorldMatrix, normalize, normalLocal, normalWorld, output, positionGeometry, positionLocal, positionView, positionWorld, pow, saturate, select, sin, smoothstep, sqrt, transformNormalToView, uniform, vec3, vec4 } from "three/tsl";
 import { atmosphere } from "./atmosphere";
 import type { LandRegion } from "./landShadows";
 import { landSnow, landWet } from "./models";
@@ -132,11 +132,11 @@ function dress(source: THREE.MeshStandardMaterial, haze: LandHaze) {
     const rough = mix(materialRoughness as Node, float(0.9), settled) as Node;
     if (shore) {
       // Where the sea reaches it (sea/shoreNodes.ts): no snow lies there, and it's wet even on a dry day.
-      // White water shows less at night: alone on a black sea it drew a bright line.
-      const water = (surfOnLand(shore) as Node).mul(vec2(1, clamp(gain.sub(1).div(6), 0, 1).mul(-0.6).add(1))).toVar();
+      // The water on it shows less at night: alone on a black sea it drew a bright line.
+      const water = (surfOnLand(shore) as Node).mul(vec3(1, clamp(gain.sub(1).div(6), 0, 1).mul(-0.6).add(1), 1)).toVar();
       const bare = mix(looks, base.rgb, water.x);
       material.colorNode = vec4(underSurf(bare, water), base.a) as Node;
-      if (shore !== "headland") glowing = vec3(0.05, 0.5, 1).mul(water.y).mul(surf.glow).mul(noise((positionWorld as Node).xy.mul(1.7).add((positionWorld as Node).z)).mul(0.75).add(0.1));
+      if (shore !== "headland") glowing = vec3(0.05, 0.5, 1).mul(water.y).mul(surf.glow).mul(noise((positionWorld as Node).xy.mul(1.7).add((positionWorld as Node).z)).mul(1.3).add(0.35));
       material.roughnessNode = mix(mix(rough, float(shore === "sand" ? 0.28 : 0.42), water.x), float(0.8), water.y) as Node;
     } else {
       material.colorNode = vec4(looks, base.a) as Node;
@@ -181,7 +181,7 @@ const NO_CAP = { value: 1 };
 const NO_CEILING = { value: 100 };
 const NONE = { value: 0 };
 const FULL = { value: 1 };
-const NIGHT_CAP = { value: 0.022 };
+const NIGHT_CAP = { value: 0.011 };
 
 /** Gives every mesh of a model its land material, once; in `region`, the shadows that fall on it (landShadows.ts). Meshes that share a material go on sharing it. */
 export function dressLand(model: THREE.Object3D, haze: { value: THREE.Color }, options: LocalHazeOptions = {}, region?: LandRegion) {

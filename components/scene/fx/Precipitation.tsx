@@ -36,6 +36,8 @@ const HEIGHT = 95;
 /** What the frame sets for one of them. */
 const controls = () => ({
   time: uniform(0),
+  /** How far they've fallen so far, meters: added up, so nothing jumps as the wind or the rain changes. */
+  fallen: uniform(0),
   speed: uniform(70),
   center: uniform(new THREE.Vector3()),
   wind: uniform(new THREE.Vector2()),
@@ -53,8 +55,8 @@ function rainMaterial(u: Controls, length_: Node, curtains: Node) {
   material.positionNode = Fn(() => {
     const seed = attribute("aSeed", "vec3") as Node;
     const end = attribute("aEnd", "float") as Node;
-    const speed = (u.speed as Node).mul(fract(seed.x.mul(7.13).add(seed.z.mul(3.7))).mul(0.3).add(0.85));
-    const y = seed.y.sub((u.time as Node).mul(speed)).mod(HEIGHT).toVar();
+    const pace = fract(seed.x.mul(7.13).add(seed.z.mul(3.7))).mul(0.3).add(0.85);
+    const y = seed.y.sub((u.fallen as Node).mul(pace)).mod(HEIGHT).toVar();
     const p = vec3((u.center as Node).x.add(seed.x), y, (u.center as Node).z.add(seed.z)).toVar();
     // It falls the way it slants.
     p.xz.addAssign((u.wind as Node).mul(float(HEIGHT * 0.35).sub(y)));
@@ -83,7 +85,7 @@ function snowField(u: Controls, drift: Node, scale: Node) {
     const phase = fract(seed.x.mul(3.17).add(seed.z.mul(1.31))).mul(6.2831).toVar();
     // Each flake turns slowly as it falls, one way or the other.
     vSpin.assign(phase.add(time.mul(fract(phase.mul(5.3)).sub(0.5)).mul(1.4)));
-    const y = seed.y.sub(time.mul(u.speed).mul(fract(phase).mul(0.4).add(0.8))).mod(HEIGHT).toVar();
+    const y = seed.y.sub((u.fallen as Node).mul(fract(phase).mul(0.4).add(0.8))).mod(HEIGHT).toVar();
     // Driven sideways by the wind, wrapping around the box.
     const xz = seed.xz.add(BOX).add(drift).mod(BOX * 2).sub(BOX);
     const p = vec3((u.center as Node).x.add(xz.x), y, (u.center as Node).z.add(xz.y)).toVar();
@@ -173,6 +175,8 @@ class Falling {
   private readonly curtains = uniform(0);
   private readonly drift = uniform(new THREE.Vector2());
   private readonly scale = uniform(600);
+  /** The slant, following the wind slowly: what's falling leans over, it doesn't swing. */
+  private slant = 0.15;
 
   constructor(waves: Waves) {
     const geometry = new THREE.BufferGeometry();
@@ -188,18 +192,20 @@ class Falling {
     }
   }
 
-  update(camera: THREE.PerspectiveCamera, height: number, { time, reduced }: { time: number; reduced: boolean }) {
+  update(camera: THREE.PerspectiveCamera, height: number, { time, dt, reduced }: { time: number; dt: number; reduced: boolean }) {
     const weather = getWeather();
     const much = (amount: number) => Math.min(1, reduced ? amount * 0.4 : amount);
     this.scale.value = height / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     this.drift.value.set(breeze.x * breeze.carried, breeze.z * breeze.carried);
     // Its slant: the wind's, more in a gust, most of all in a storm's.
-    const slant = breeze.strength * (0.6 + (0.25 + 0.55 * weather.storm) * breeze.gust);
+    this.slant += (breeze.strength * (0.6 + (0.25 + 0.55 * weather.storm) * breeze.gust) - this.slant) * (1 - Math.exp(-dt / 2.5));
+    const slant = this.slant;
     // They take the air's own color, a little lighter: grey by day, dark at night.
     const { r, g, b } = atmosphere.uHazeColor.value;
     const flash = lightning.flash;
     const set = (u: Controls, light: number, opacity: number, speed: number, leans: number) => {
       u.time.value = time;
+      u.fallen.value = (u.fallen.value + speed * dt) % (HEIGHT * 2000);
       u.speed.value = speed;
       u.center.value.copy(camera.position);
       u.wind.value.set(breeze.x, breeze.z).multiplyScalar(slant * leans);
@@ -247,11 +253,11 @@ export default function Precipitation() {
     [fields, storm]
   );
 
-  useFrame((state) => {
+  useFrame((state, delta) => {
     const weather = getWeather();
     const time = state.clock.elapsedTime;
     const reduced = motionPrefs.reduced;
-    fields.update(state.camera as THREE.PerspectiveCamera, state.size.height, { time, reduced });
+    fields.update(state.camera as THREE.PerspectiveCamera, state.size.height, { time, dt: Math.min(delta, 0.1), reduced });
 
     if (reduced) storm.quiet();
     else storm.update(time, weather.storm, state.camera.position);

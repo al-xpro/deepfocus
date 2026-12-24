@@ -3,7 +3,7 @@ import { cameraPosition, clamp, dFdx, dFdy, dot, exp, float, Fn, length, max, mi
 import { cloudShade } from "../clouds";
 import { hazeAt } from "../landMaterial";
 import { shadeOnSea } from "../landShadows";
-import { noise, type Node } from "../nodes";
+import { luma, noise, type Node } from "../nodes";
 import { hazeToward, skyLights, type SkyLight } from "../skyLight";
 import { SeaExtras } from "./extras";
 import { sheltered } from "./shelter";
@@ -219,7 +219,8 @@ export class SeaSurface {
     // Foam first: the water around it is paler, full of bubbles.
     const left = waves.foam.sample(rest.div(PATCHES[0])).x;
     const folding = saturate(float(0.68).sub(jacobian).div(0.2)).mul(waves.whitecaps);
-    const density = max(saturate(max(left, folding)).mul(vOpen), surf.x).toVar();
+    const broken = saturate(max(left, folding)).mul(vOpen).toVar();
+    const density = max(broken, surf.x).toVar();
 
     // The sun's light, or at night the moon's, that gets here between the clouds and past the land.
     const shade = cloudShade(rest, waves.eye, this.toLight).mul(shadeOnSea(positionWorld as Node)).toVar();
@@ -228,10 +229,10 @@ export class SeaSurface {
     // The water itself: the light that goes in and comes back.
     const lit = saturate(dot(normal, this.toLight)).toVar();
     const churned = this.storm as Node;
-    const scatter = mix(vec3(...SCATTER), vec3(...CHURNED), churned).add(vec3(...BUBBLES).mul(saturate(density.mul(1.6))));
+    const scatter = mix(vec3(...SCATTER), vec3(...CHURNED), churned).add(vec3(...BUBBLES).mul(saturate(max(broken, surf.x.mul(0.4)).mul(1.6))));
     const body = scatter.mul(sky.ambient.add(sunlight.mul(lit).div(Math.PI))).toVar();
     // At night the water keeps a deep blue of its own, as eyes used to the dark see it.
-    body.addAssign(vec3(0.007, 0.018, 0.04).mul(skyLights.night));
+    body.addAssign(vec3(0.003, 0.0085, 0.02).mul(skyLights.night));
     // Light through the thin top of a crest, seen against a low sun: turquoise. The moon's too,
     // from higher up, and more of it: eyes used to the dark see it well.
     const level = normalize(vec3((this.toLight as Node).x, 1e-4, (this.toLight as Node).z));
@@ -269,9 +270,14 @@ export class SeaSurface {
     const lace = smoothstep(ragged.sub(0.05), ragged.add(0.45), density.mul(0.8)).toVar();
     const foam = mix(density.mul(density).mul(0.5), lace, fine).mul(smoothstep(0.01, 0.12, density)).mul(min(float(1), float(9).div(max(long, 1)))).mul(0.9).toVar();
     const foamLight = vec3(0.86, 0.89, 0.9).mul(sky.ambient.mul(1.05).add(sunlight.mul(saturate(dot(normal, this.toLight).mul(0.5).add(0.5))).div(Math.PI)));
-    color.assign(mix(color, foamLight, clamp(foam, 0, 1)));
+    // Surf is the sea itself, paler with the air in it: only its thickest threads go white.
+    const surfing = saturate(surf.x.sub(broken).mul(3)).toVar();
+    const paler = body.mul(1.5).add(foamLight.mul(vec3(0.24, 0.35, 0.39))).toVar();
+    paler.assign(mix(paler, vec3(luma(paler)), 0.3));
+    const threads = smoothstep(0.55, 0.95, foam.mul(noise(rest.mul(0.9)).mul(0.7).add(0.55)));
+    color.assign(mix(color, mix(foamLight, mix(paler, foamLight, threads.mul(0.5)), surfing), clamp(foam.mul(surfing.mul(-0.2).add(1)), 0, 1)));
 
-    color.assign(this.extras.over(color, { rest, distance, ice, rain, rings, slope, foam, ambient: sky.ambient, view }));
+    color.assign(this.extras.over(color, { rest, distance, ice, rain, rings, slope, foam, land: surf.w, ambient: sky.ambient, view }));
 
     // Far off, the sea fades into the sky just over it, as the example's does: no hard line.
     const out = view.negate().toVar();

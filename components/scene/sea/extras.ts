@@ -1,7 +1,7 @@
 import * as THREE from "three/webgpu";
 import { clamp, dFdx, dFdy, dot, exp, float, floor, Fn, fract, If, length, Loop, max, mix, normalize, pow, select, sin, smoothstep, sqrt, step, uniform, uniformArray, vec2, vec3, vec4 } from "three/tsl";
 import { MAX_RINGS } from "../fx/waterPools";
-import { ICE_LOBES } from "../ice";
+import { ICE_LOBES, NO_ICE_WITHIN } from "../ice";
 import { landSnow } from "../models";
 import { hash2, live, luma, noise, type Node } from "../nodes";
 
@@ -35,13 +35,17 @@ export const iceLight = ({ height, snowy, relief, view, ambient, sun, sunWay }: 
   return face.mul(sky.mul(open).add(light)).add(sheen);
 };
 
-/** Irregular plates (a Voronoi net): x, how far in from the edge (0 at it, about 1 in the middle); y and z, the plate's own random numbers. */
-const plates: Node = Fn(([p]: Node[]) => {
+/**
+ * Irregular plates (a Voronoi net). `plate`: x, how far in from the edge (0 at it, about 1
+ * in the middle); y and z, the plate's own random numbers. `middle`: where its middle is.
+ */
+const plates = (p: Node): { plate: Node; middle: Node } => {
   const cell = floor(p).toVar();
   const within = fract(p).toVar();
   const first = float(8).toVar();
   const second = float(8).toVar();
   const nearest = cell.toVar();
+  const middle = cell.toVar();
   for (let y = -1; y <= 1; y++) {
     for (let x = -1; x <= 1; x++) {
       const g = vec2(x, y);
@@ -51,13 +55,14 @@ const plates: Node = Fn(([p]: Node[]) => {
         second.assign(first);
         first.assign(d);
         nearest.assign(cell.add(g));
+        middle.assign(p.add(r));
       }).ElseIf(d.lessThan(second), () => {
         second.assign(d);
       });
     }
   }
-  return vec3(sqrt(second).sub(sqrt(first)), hash2(nearest.mul(1.37).add(5.7)));
-});
+  return { plate: vec3(sqrt(second).sub(sqrt(first)), hash2(nearest.mul(1.37).add(5.7))), middle };
+};
 
 export class SeaExtras {
   /** x, z, the front's radius, its strength. */
@@ -142,8 +147,10 @@ export class SeaExtras {
           const soft = max(pixel.mul(1.1), 0.12).toVar();
           const left = float(1).toVar();
           const lay = (size: number, from: number, most: number, narrow: number, wide: number, thick: number) => {
-            const cell = plates(worn.div(size).add(from)).toVar();
-            const there = step(cell.y, pack.mul(most));
+            const net = plates(worn.div(size).add(from).toVar());
+            const cell = net.plate.toVar();
+            // None where the eye can go: whole plates left out, never one cut through.
+            const there = step(cell.y, pack.mul(most)).mul(step(NO_ICE_WITHIN + size * 0.6, length(net.middle.sub(from).mul(size))));
             // Metres in from the plate's edge; the lead around it, wider toward the open sea.
             const gap = mix(float(wide), float(narrow), pack).mul(cell.z.mul(0.9).add(0.55));
             const within = cell.x.mul(size * 0.55).sub(gap).toVar();
@@ -190,24 +197,31 @@ export class SeaExtras {
   }
 
   /**
-   * Plankton's light, where the water is stirred: in the foam as waves and surf break, in
-   * the rings something makes, in the rain; and faintly, in drifting shoals, down the
-   * steepest faces of the waves.
+   * Plankton's light. It lives in wide, drifting shoals, and every wave that passes
+   * through one lights it up, in threads along the water's folds; it's thickest around the
+   * rocks, where the sea never rests. And it flares where waves and surf break, in the
+   * rings something makes, and in the rain.
    */
-  private plankton(at: Node, distance: Node, stirred: Node, breaking: Node, rings: Node, rain: Node): Node {
+  private plankton(at: Node, distance: Node, stirred: Node, breaking: Node, land: Node, rings: Node, rain: Node): Node {
     const p = at.sub(this.drift).toVar();
     const clock = this.clock as Node;
-    const shoal = smoothstep(0.5, 0.82, noise(p.div(38).add(vec2(clock.mul(0.006), 0)))).mul(noise(p.div(5.3)).mul(0.6).add(0.4));
-    const faces = smoothstep(0.16, 0.5, stirred).mul(shoal).mul(noise(p.div(0.8).add(clock.mul(0.2)))).mul(smoothstep(60, 260, distance).oneMinus());
+    const wide = noise(p.div(92).add(vec2(clock.mul(0.004), 3.1))).mul(0.68).add(noise(p.div(31).sub(clock.mul(0.007))).mul(0.32)).toVar();
+    const shoal = smoothstep(0.44, 0.7, wide).mul(smoothstep(280, 760, distance).oneMinus()).toVar();
+    const curl = p.add(vec2(noise(p.div(7.5)), noise(p.div(7.5).add(19))).sub(0.5).mul(9)).toVar();
+    const thread = (scale: number, by: number): Node => noise(curl.div(scale).add(clock.mul(by))).mul(2).sub(1).abs().oneMinus();
+    const threads = pow(thread(4.6, 0.05), 5).mul(0.6).add(pow(thread(1.9, -0.09), 6).mul(0.4)).mul(smoothstep(60, 420, distance).oneMinus().mul(0.75).add(0.25)).toVar();
+    const moved = smoothstep(0.015, 0.2, stirred).mul(0.8).add(0.2);
+    const lit = max(shoal, land.mul(1.35)).toVar();
+    const living = lit.mul(moved).mul(threads.mul(0.75).add(0.13).add(land.mul(land).mul(0.3)));
     const broken = breaking.mul(breaking.mul(0.6).add(0.4)).mul(noise(p.div(1.1).sub(clock.mul(0.1))).mul(0.6).add(0.55));
     const drops = clamp(length(rain).mul(this.rain), 0, 1).mul(0.4);
-    const light = broken.mul(1.15).add(faces.mul(0.14)).add(clamp(length(rings).mul(2.6), 0, 0.8)).add(drops).mul(smoothstep(350, 1100, distance).oneMinus());
+    const light = living.add(broken.mul(1.3)).add(clamp(length(rings).mul(2.6), 0, 0.8)).add(drops).mul(smoothstep(450, 1100, distance).oneMinus()).toVar();
     // Its heart is paler than its glow.
-    return mix(vec3(0.03, 0.42, 1), vec3(0.18, 0.78, 1), clamp(light, 0, 1)).mul(light).mul(this.glow);
+    return mix(vec3(0.02, 0.36, 1), vec3(0.2, 0.82, 1), clamp(light, 0, 1)).mul(light).mul(this.glow);
   }
 
   /** The water's color with all of it laid over. */
-  over(color: Node, { rest, distance, ice, rain, rings, slope, foam, ambient, view }: Record<"rest" | "distance" | "ice" | "rain" | "rings" | "slope" | "foam" | "ambient" | "view", Node>): Node {
+  over(color: Node, { rest, distance, ice, rain, rings, slope, foam, land, ambient, view }: Record<"rest" | "distance" | "ice" | "rain" | "rings" | "slope" | "foam" | "land" | "ambient" | "view", Node>): Node {
     // The ice's relief, from how its height changes across the pixel (asked for outside any branch).
     const acrossX = (dFdx(rest) as Node).toVar();
     const acrossY = (dFdy(rest) as Node).toVar();
@@ -223,7 +237,7 @@ export class SeaExtras {
         c.assign(mix(c, light, this.lines(rest, distance)));
       });
       If((this.glow as Node).greaterThan(0.001).and(distance.lessThan(1100)), () => {
-        c.addAssign(this.plankton(rest, distance, length(slope), foam, rings, rain));
+        c.addAssign(this.plankton(rest, distance, length(slope), foam, land, rings, rain));
       });
       If(ice.x.add(ice.w).greaterThan(0.001), () => {
         const sun = this.iceSun as Node;

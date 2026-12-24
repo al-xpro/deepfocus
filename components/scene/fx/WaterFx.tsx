@@ -69,7 +69,7 @@ class Splashes {
       at: place,
       size: max(1, look.x.mul(this.scale).div(max(away, 1))),
       // Fine spray is whiter than the drops.
-      color: mix(this.color as Node, vec3(luma(this.color as Node)).mul(1.15), look.z.greaterThan(0).select(0.65, 0)),
+      color: mix(this.color as Node, vec3(luma(this.color as Node)).mul(1.15), look.z.greaterThan(0).select(0.4, 0)),
       opacity: Fn(() => {
         const at = (uv() as Node).sub(0.5).toVar();
         const away = length(at).toVar();

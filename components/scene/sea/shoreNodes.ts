@@ -12,6 +12,8 @@ export const surf = {
   power: uniform(0.3),
   /** Plankton's light in it, on summer nights (extras.ts). */
   glow: uniform(0),
+  /** 0 under a blue sky … 1 under a deck: the water goes as grey as its sky. */
+  grey: uniform(0),
 };
 
 const REGIONS: ShoreName[] = ["stacks", "beach"];
@@ -71,14 +73,15 @@ const BREAKERS = 17;
 const beat = (p: Node): Node => (surf.clock as Node).mul(SURGE.omega / (2 * Math.PI)).add(noise(p.div(46)).mul(1.5));
 
 /**
- * Surf on the water at a point: x, foam (0 … 1); y and z, the slope it adds.
+ * Surf on the water at a point: x, foam (0 … 1); y and z, the slope it adds; w, how near
+ * the land is, stirred by it (1 at its foot, fading out to sea).
  *
  * Off the rocks the water is deep: each surge climbs them and pours back, a collar of
  * foam widens and frays, and ripples run back out to sea. Off the beach it shoals: the
  * swell rears into lines of breakers, foam trailing behind each.
  */
 export const surfOn: Node = Fn(([p, pixel]: Node[]) => {
-  const out = vec3(0).toVar();
+  const out = vec4(0).toVar();
   const power = surf.power as Node;
   const shore = shoreAt(p).toVar();
   const d = shore.x.toVar();
@@ -96,7 +99,7 @@ export const surfOn: Node = Fn(([p, pixel]: Node[]) => {
       const lines = pow(sin(d.mul(0.55).sub(clock.mul(0.8)).add(rough.mul(7)).add(fine.mul(1.5))).mul(0.5).add(0.5), 2.5);
       const left = lines.mul(exp(d.div(power.mul(17).add(3.5)).negate())).mul(shore.w).mul(power.mul(0.85).add(0.14));
       const ripple = sin(d.mul(1.25).sub(clock.mul(2.4)).add(rough.mul(2))).mul(exp(d.div(-9))).mul(power.mul(0.13).add(0.03)).mul(shore.w).mul(smoothstep(0.6, 2.4, pixel).oneMinus());
-      out.assign((vec3 as Node)(clamp(collar.add(left), 0, 1), shore.yz.mul(ripple)));
+      out.assign((vec4 as Node)(clamp(collar.add(left), 0, 1), shore.yz.mul(ripple), exp(max(d, 0).div(-15)).mul(max(rise, past).mul(0.4).add(0.6))));
     }).Else(() => {
       const wave = d.div(BREAKERS).add(beat(p)).toVar();
       const id = floor(wave).toVar();
@@ -108,7 +111,7 @@ export const surfOn: Node = Fn(([p, pixel]: Node[]) => {
       const swash = smoothstep(0.4, 3.6, d).oneMinus().mul(0.55);
       // Its steep face looks at the beach, its back slopes away.
       const face = exp(behind.mul(-9)).sub(behind.oneMinus().mul(behind).mul(0.6)).mul(breaks).mul(power.mul(0.4).add(0.12));
-      out.assign((vec3 as Node)(clamp(roller.mul(breaks).mul(strong).mul(lace).mul(1.25).add(swash.mul(lace)), 0, 1), shore.yz.mul(face).mul(smoothstep(1.5, 6, pixel).oneMinus())));
+      out.assign((vec4 as Node)(clamp(roller.mul(breaks).mul(strong).mul(lace).mul(1.25).add(swash.mul(lace)), 0, 1), shore.yz.mul(face).mul(smoothstep(1.5, 6, pixel).oneMinus()), exp(max(d, 0).div(-12)).mul(0.6)));
     });
   });
   return out;
@@ -117,7 +120,7 @@ export const surfOn: Node = Fn(([p, pixel]: Node[]) => {
 export type ShoreKind = "rock" | "headland" | "sand";
 
 /**
- * What the sea does to the land at this point: x, how wet it is; y, the white water on it.
+ * What the sea does to the land at this point: x, how wet it is; y, the water on it; z, how thick with foam.
  * Rock takes the surge up its face and sheds it in streams; on sand it runs up as a film
  * with a lip of foam and draws back.
  */
@@ -128,7 +131,7 @@ export const surfOnLand = (kind: ShoreKind): Node =>
     const y = at.y.toVar();
     const power = surf.power as Node;
     const clock = surf.clock as Node;
-    const out = vec2(0).toVar();
+    const out = vec3(0).toVar();
     if (kind === "sand") {
       If(y.lessThan(0.9), () => {
         const now = fract(beat(p)).toVar();
@@ -137,7 +140,7 @@ export const surfOnLand = (kind: ShoreKind): Node =>
         const level = run.mul(high).add(noise(p.div(2.6)).sub(0.5).mul(0.07)).toVar();
         const lip = smoothstep(level.sub(0.075), level.sub(0.01), y).mul(smoothstep(level, level.add(0.025), y).oneMinus());
         const film = smoothstep(level.sub(0.03), level.add(0.02), y).oneMinus().mul(smoothstep(0.5, 0.8, noise(p.div(0.9).add(clock.mul(0.12))))).mul(0.55);
-        out.assign((vec2 as Node)(smoothstep(high.add(0.05), high.add(0.3), y.add(noise(p.div(5)).sub(0.5).mul(0.12))).oneMinus(), clamp(lip.mul(noise(p.div(0.7)).mul(0.5).add(0.6)).add(film), 0, 1)));
+        out.assign((vec3 as Node)(smoothstep(high.add(0.05), high.add(0.3), y.add(noise(p.div(5)).sub(0.5).mul(0.12))).oneMinus(), clamp(lip.mul(noise(p.div(0.7)).mul(0.5).add(0.6)).add(film), 0, 1), lip.mul(0.8)));
       });
     } else {
       const scale = kind === "headland" ? 2.4 : 1;
@@ -157,14 +160,20 @@ export const surfOnLand = (kind: ShoreKind): Node =>
         const down = surge(p, float(2)).mul(reach).add(0.05).toVar();
         const shed = smoothstep(0.66, 0.76, strands.add(clamp(down.sub(y).div(down.mul(0.6).add(0.1)), -1, 1).mul(0.16))).mul(0.8);
         const wet = smoothstep(reach.mul(0.75), reach.mul(1.2).add(0.3), y).oneMinus();
-        out.assign((vec2 as Node)(wet, clamp(max(crash, shed), 0, 1).mul(smoothstep(0.02, 0.12, power))));
+        // Thick with foam in threads, not all over.
+        const thick = smoothstep(0.42, 0.95, run(9, 1.6).mul(0.5).add(run(19, 2.8).mul(0.5))).mul(crash).mul(0.7);
+        out.assign((vec3 as Node)(wet, clamp(max(crash, shed), 0, 1).mul(smoothstep(0.02, 0.12, power)), thick));
       });
     }
     return out;
   })();
 
-/** Foam's own color, as the sea's whitecaps have it (sea.ts). */
-export const WHITE_WATER = vec3(0.8, 0.84, 0.86) as Node;
+/** The sea's own color, full of air: what breaks on the land is water, not paint. Paler only where it's thickest. */
+const BROKEN_WATER = vec3(0.13, 0.29, 0.35) as Node;
+const THICKEST = vec3(0.52, 0.65, 0.69) as Node;
 
-/** Wet land is darker; foam covers it. */
-export const underSurf = (color: Node, water: Node): Node => mix(color.mul(water.x.mul(-0.6).add(1)), WHITE_WATER, water.y.mul(0.9));
+/** Wet land is darker; the water over it is seen through. */
+export const underSurf = (color: Node, water: Node): Node => {
+  const sea = mix(BROKEN_WATER, THICKEST, water.z.mul(0.55)).toVar();
+  return mix(color.mul(water.x.mul(-0.6).add(1)), mix(sea, vec3(0.27, 0.31, 0.32).add(water.z.mul(0.2)), (surf.grey as Node).mul(0.8)), water.y.mul(water.z.mul(0.25).add(0.6)));
+};
