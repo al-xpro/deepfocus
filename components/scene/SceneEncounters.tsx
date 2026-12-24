@@ -25,7 +25,7 @@ const FILL_NEUTRAL = new THREE.Color(0xdde4f0);
 /** How much the land's own lit color is raised at night, as the eye adapts. */
 const NIGHT_GAIN = 7;
 
-function EncounterLightRig() {
+export function EncounterLightRig() {
   const sunLightRef = useRef<THREE.DirectionalLight>(null);
   const glareLightRef = useRef<THREE.DirectionalLight>(null);
   const fillLightRef = useRef<THREE.PointLight>(null);

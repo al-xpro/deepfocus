@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { clockParts, formatMinutes, useMinuteClock } from "./sceneClock";
 import Digits from "./Digits";
 import { getSunTimes, sunElevationAt } from "./scene/timeUtils";
@@ -102,6 +102,7 @@ export default function TimePanel({
   value,
   minutes,
   onChange,
+  children,
 }: {
   /** The panel's heading, which names the scrubber. */
   titleId: string;
@@ -110,6 +111,8 @@ export default function TimePanel({
   /** Minutes since midnight currently shown by the scene. */
   minutes: number;
   onChange: (hour: number | null) => void;
+  /** More controls, after the weather (the wind, on the WebGPU test page). */
+  children?: ReactNode;
 }) {
   const sky = useSky();
   const season = useSeasonPreference();
@@ -328,6 +331,7 @@ export default function TimePanel({
           })}
         </div>
       </div>
+      {children}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type Ref } from "react";
+import { useId, useState, type ReactNode, type Ref } from "react";
 import GlassPanel from "./GlassPanel";
 import TimePanel, { isAllLive } from "./TimePanel";
 import WallpaperPanel from "./WallpaperPanel";
@@ -28,11 +28,14 @@ export default function Dock({
   onTimeChange,
   onFocus,
   focusButtonRef,
+  skyControls,
 }: {
   timeOverride: number | null;
   onTimeChange: (hour: number | null) => void;
   onFocus: () => void;
   focusButtonRef?: Ref<HTMLButtonElement>;
+  /** More controls at the end of the time panel. */
+  skyControls?: ReactNode;
 }) {
   const now = useMinuteClock();
   const minutes = sceneMinutes(timeOverride, now);
@@ -73,7 +76,9 @@ export default function Dock({
           </button>
         }
       >
-        <TimePanel titleId={timeTitleId} value={timeOverride} minutes={minutes ?? 0} onChange={onTimeChange} />
+        <TimePanel titleId={timeTitleId} value={timeOverride} minutes={minutes ?? 0} onChange={onTimeChange}>
+          {skyControls}
+        </TimePanel>
       </GlassPanel>
 
       <AlbumPanel />

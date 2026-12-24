@@ -62,7 +62,7 @@ function createCometSeeds(count: number) {
   }));
 }
 
-function createStarPositions(count: number, seedBase: number, phiMax = 0.46) {
+export function createStarPositions(count: number, seedBase: number, phiMax = 0.46) {
   const arr = new Float32Array(count * 3);
   let seed = seedBase;
 
@@ -773,7 +773,7 @@ function CometField() {
   );
 }
 
-function Moon() {
+export function Moon() {
   const groupRef = useRef<THREE.Group>(null);
   const crescentRef = useRef<THREE.Sprite>(null);
   const crescentMatRef = useRef<THREE.SpriteMaterial>(null);
@@ -857,7 +857,7 @@ function Moon() {
   );
 }
 
-function SunGlow() {
+export function SunGlow() {
   const groupRef = useRef<THREE.Group>(null);
   const haloRef = useRef<THREE.Sprite>(null);
   const coreRef = useRef<THREE.Sprite>(null);
@@ -955,7 +955,7 @@ const KEY_TURN = 0.35;
 /** Where the arrow keys already mean something else. */
 const KEYS_TAKEN = "input, textarea, select, [contenteditable], [role=dialog]";
 
-function LookControls() {
+export function LookControls() {
   const controls = useRef<OrbitControlsImpl>(null);
   const dragging = useRef(false);
   const resumeAt = useRef(0);
@@ -1028,14 +1028,14 @@ function LookControls() {
  * off: how the field guide's pictures (/guide) are taken, from other places than
  * the visitor's spot. Anything malformed is ignored.
  */
-const photoCamera = (() => {
+export const photoCamera = (() => {
   if (typeof window === "undefined") return null;
   const values = (new URLSearchParams(window.location.search).get("camera") ?? "").split(",").map(Number);
   if (values.length < 6 || values.some((value) => !Number.isFinite(value))) return null;
   return { position: values.slice(0, 3) as [number, number, number], target: values.slice(3, 6) as [number, number, number], fov: values[6] };
 })();
 
-function PhotoCamera({ shot }: { shot: NonNullable<typeof photoCamera> }) {
+export function PhotoCamera({ shot }: { shot: NonNullable<typeof photoCamera> }) {
   const get = useThree((state) => state.get);
   useEffect(() => {
     const camera = get().camera;
@@ -1050,7 +1050,7 @@ function PhotoCamera({ shot }: { shot: NonNullable<typeof photoCamera> }) {
 }
 
 /** Computes the scene's state once per frame, before anything reads it. */
-function SceneClock() {
+export function SceneClock() {
   useFrame((_, delta) => {
     updateFrameSnapshot(delta);
   }, -10);
@@ -1058,7 +1058,7 @@ function SceneClock() {
 }
 
 /** Where the view looks and which way it turns, for life that wants to be seen. */
-function ViewTracker() {
+export function ViewTracker() {
   const direction = useRef(new THREE.Vector3());
   useFrame((state) => {
     state.camera.getWorldDirection(direction.current);

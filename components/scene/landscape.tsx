@@ -132,6 +132,8 @@ export function addLocalHaze(model: THREE.Object3D, haze: { value: THREE.Color }
   model.traverse((child) => {
     const mesh = child as THREE.Mesh;
     if (!mesh.isMesh) return;
+    // The same values, for the WebGPU test page (components/lab/land.ts).
+    (mesh.material as THREE.Material).userData.landHaze = { haze, cap, ceiling, silhouette, night, floor, nightCap, chroma };
     extendShader(mesh.material as THREE.Material, "localHaze", (shader) => {
       shader.uniforms.uLocalHaze = haze;
       shader.uniforms.uHazeCap = cap;
