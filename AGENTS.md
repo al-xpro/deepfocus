@@ -61,6 +61,10 @@ components/scene/       the 3D scene (React Three Fiber, on three's WebGPURender
                         is: heightAt() in a shader, buoy() on the page
   sea/sea.ts            the water's surface and color; extras.ts what lies on it: ripples, rain
                         rings, ice, foam lines, plankton; shelter.ts calm water by the land
+  sea/shore.ts          where the sea meets the land: the waterlines' map, measured from the models
+                        by shore.test.ts into shore.json (`npx vitest run -u` again when a model
+                        or its place changes), and the surge that moves all the surf;
+                        shoreNodes.ts the surf in the shaders: foam, breakers, wet rock, swash
   air.ts                sunlight in a real atmosphere (Hillaire), and the sun's disc
   skyLight.ts           the sky as one function of a direction: air, clouds, moon, aurora,
                         rainbow, night. The dome, the reflections, the land's light and the
@@ -75,6 +79,7 @@ components/scene/       the 3D scene (React Three Fiber, on three's WebGPURender
   SceneEncounters.tsx   lights; mounts the landscape, the dolphins, the gulls, the water effects
   landMaterial.ts       the land's look: haze, night, snow and rain on it, wind in the palms
   landscape.tsx         placed models: promontory, beach and its palms, rocks, the volcano
+  beachShape.ts         the beach's sand, shaped into a shore as it arrives
   dolphins/             the pod: brain.ts (pure behavior, tested) and Dolphins.tsx
   life/Gulls.tsx        seagulls: fly-bys, feeding on the water, perching on the rocks
   life/gullPose.ts      the gull's poses without a rig: its wings in a shader, head, legs, feet
@@ -82,7 +87,7 @@ components/scene/       the 3D scene (React Three Fiber, on three's WebGPURender
                         by rockMap.test.ts into rockMap.json (`npx vitest run -u` again
                         when a rock or its place changes)
   life/lifeZones.ts     where gulls float, for the dolphins to keep away
-  fx/                   water contact (spray, foam, ripples); rain, snow, hail, lightning;
+  fx/                   water contact (spray, foam, ripples), the surf's spray; rain, snow, hail, lightning;
                         what drifts on the water each season: blossoms, seaweed, leaves,
                         floes (SeasonDrift.tsx, seasonShapes.ts)
   sceneFrame.ts         the snapshot for this frame, where the view looks, the haze color

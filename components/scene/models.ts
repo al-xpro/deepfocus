@@ -3,6 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three/webgpu";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
+import type { ShoreKind } from "./sea/shoreNodes";
 
 // Models are meshopt-compressed by scripts/optimize-models.mjs; the decoder ships
 // with three, so loading them never calls a third-party CDN. No Draco.
@@ -27,6 +28,8 @@ export interface MaterialTuning {
   tint?: string;
   /** Weather on the land: snow settles on its upward faces while it snows, rain and fog darken it (wet rock). */
   snow?: boolean;
+  /** It stands in the sea: the surf wets it and breaks on it (sea/shoreNodes.ts). */
+  shore?: ShoreKind;
 }
 
 /** How much snow lies on the land, 0 … 1 (set each frame from the weather). */
@@ -61,6 +64,7 @@ function enhanceMaterials(model: THREE.Object3D, tuning: MaterialTuning) {
       if (tuning.tint !== undefined) material.color.multiply(new THREE.Color(tuning.tint));
       // Snow and rain on it: its land material's (landMaterial.ts).
       if (tuning.snow) material.userData.snow = true;
+      if (tuning.shore) material.userData.shore = tuning.shore;
       material.needsUpdate = true;
     }
   });

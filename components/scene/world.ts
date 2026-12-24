@@ -12,6 +12,8 @@ import { frozen, getFrameSnapshot, getSeason, getWeather, lightning, seasonal, s
 import { sceneParams } from "./sceneParams";
 import { publishSceneTone } from "./sceneTone";
 import { SeaSurface } from "./sea/sea";
+import { SWELL_WAY } from "./sea/shore";
+import { surf } from "./sea/shoreNodes";
 import { Waves } from "./sea/waves";
 import { auroraStrength, rainbowStrength } from "./skyLights";
 import { SkyLight, skyLights } from "./skyLight";
@@ -37,8 +39,7 @@ const sunByHand = (() => {
 
 export class World {
   readonly sky = new SkyLight();
-  /** The waves run toward the viewer from ahead, a little across. */
-  readonly waves = new Waves(new THREE.Vector2(0.55, 0.83));
+  readonly waves = new Waves(SWELL_WAY.clone());
   readonly sea = new SeaSurface(this.waves, this.sky);
   readonly sun = new THREE.DirectionalLight(0xffffff, DISC_LIGHT);
   /** The wind on the water now, 0 … 1: it follows the live wind or the visitor's slider, easing. */
@@ -106,6 +107,8 @@ export class World {
     this.sky.update(renderer, scene, this.toSun, this.toMoon, this.time, now, cloud, storm, 1 - 0.28 * grey - 0.1 * rain - 0.14 * snow - 0.2 * storm - 0.12 * hail);
     // The wind is live or the visitor's own (windPreference.ts), whatever the weather; it rises and falls, never jumps.
     this.wind += (getWind() - this.wind) * (1 - Math.exp(-dt * 1.6));
+    surf.clock.value += dt * (motionPrefs.reduced ? 0.5 : 1);
+    surf.power.value = (0.16 + 0.84 * Math.pow(this.wind, 1.2)) * (1 - 0.9 * frozen.ice);
     this.waves.eye.value.set(camera.position.x, camera.position.z);
     this.waves.update(renderer, Math.min(delta, 1 / 20) * (motionPrefs.reduced ? 0.5 : 1), this.wind);
 

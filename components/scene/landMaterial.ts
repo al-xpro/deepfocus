@@ -1,8 +1,9 @@
 import * as THREE from "three/webgpu";
-import { atan, cameraPosition, clamp, dot, exp, float, Fn, length, materialColor, materialRoughness, max, min, mix, modelWorldMatrix, normalize, normalWorld, output, positionGeometry, positionLocal, positionView, positionWorld, pow, saturate, select, sin, smoothstep, sqrt, uniform, vec3, vec4 } from "three/tsl";
+import { atan, cameraPosition, clamp, dot, exp, float, Fn, length, materialColor, materialRoughness, max, min, mix, modelWorldMatrix, normalize, normalLocal, normalWorld, output, positionGeometry, positionLocal, positionView, positionWorld, pow, saturate, select, sin, smoothstep, sqrt, transformNormalToView, uniform, vec3, vec4 } from "three/tsl";
 import { atmosphere } from "./atmosphere";
 import { landSnow, landWet } from "./models";
 import { farness, live, luma, toNodeMaterial, type Node } from "./nodes";
+import { surfOnLand, underSurf, type ShoreKind } from "./sea/shoreNodes";
 
 // The land's materials: its haze, its night look, the snow and the rain on it, the
 // wind in the palms. A landmark takes the haze of the sky behind it, not the average
@@ -107,7 +108,7 @@ function landOutput(edges: boolean, { haze, cap, ceiling, silhouette, night, flo
 function dress(source: THREE.MeshStandardMaterial, haze: LandHaze) {
   const material = toNodeMaterial(source);
   material.fog = false;
-  const { snow: weathered, wind, translucent } = source.userData as { snow?: boolean; wind?: boolean; translucent?: boolean };
+  const { snow: weathered, wind, translucent, shore } = source.userData as { snow?: boolean; wind?: boolean; translucent?: boolean; shore?: ShoreKind };
   if (weathered) {
     // Its alpha too: it cuts the palms' leaves out.
     const base = vec4(materialColor as Node) as Node;
@@ -123,8 +124,23 @@ function dress(source: THREE.MeshStandardMaterial, haze: LandHaze) {
       }
       return smoothstep(snow.mul(-0.45).add(0.8), snow.mul(-0.35).add(0.95), normalWorld.y.add(speckle.mul(0.12))).mul(smoothstep(0, 0.35, snow));
     })();
-    material.colorNode = vec4(mix(base.rgb.mul(wet.mul(-0.5).add(1)), vec3(0.86, 0.89, 0.93), settled) as Node, base.a) as Node;
-    material.roughnessNode = mix(materialRoughness as Node, float(0.9), settled) as Node;
+    const looks = mix(base.rgb.mul(wet.mul(-0.5).add(1)), vec3(0.86, 0.89, 0.93), settled) as Node;
+    const rough = mix(materialRoughness as Node, float(0.9), settled) as Node;
+    if (shore) {
+      // Where the sea reaches it (sea/shoreNodes.ts): no snow lies there, and it's wet even on a dry day.
+      const water = surfOnLand(shore).toVar();
+      const bare = mix(looks, base.rgb, water.x);
+      material.colorNode = vec4(underSurf(bare, water), base.a) as Node;
+      material.roughnessNode = mix(mix(rough, float(shore === "sand" ? 0.28 : 0.42), water.x), float(0.8), water.y) as Node;
+    } else {
+      material.colorNode = vec4(looks, base.a) as Node;
+      material.roughnessNode = rough;
+    }
+  }
+  if (shore === "sand") {
+    // Lit from above on both its sides: in the sea's mirror, past the waterline, the sheet's
+    // underside shows, and tilted waves picked it up as black scales.
+    material.normalNode = normalize(transformNormalToView(normalLocal)) as Node;
   }
   if (wind) {
     // The palms bend with the weather's wind (landscape.tsx, addWind: there it's always the same).

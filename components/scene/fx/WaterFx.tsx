@@ -3,11 +3,14 @@
 import { useEffect, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three/webgpu";
-import { attribute, cameraViewMatrix, cos, Fn, instancedDynamicBufferAttribute, length, max, positionLocal, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
+import { attribute, cameraViewMatrix, cos, Fn, instancedDynamicBufferAttribute, length, max, mix, positionLocal, select, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 import { atmosphere } from "../atmosphere";
-import { blendOver, points, type Node } from "../nodes";
+import { motionPrefs } from "../motionPrefs";
+import { blendOver, luma, noise, points, type Node } from "../nodes";
+import { surf } from "../sea/shoreNodes";
 import type { Waves } from "../sea/waves";
 import { useWorld } from "../world";
+import { stepSurfSpray } from "./surfSpray";
 import { MAX_FOAM, MAX_PARTICLES, foam, particles, stepWaterFx } from "./waterPools";
 
 // Draws the water-contact pools: droplets, and foam patches lying on the water
@@ -46,7 +49,8 @@ class Splashes {
   readonly drops: THREE.Sprite;
   readonly patches: THREE.InstancedMesh;
   private readonly position = new THREE.InstancedBufferAttribute(particles.position, 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
-  private readonly look = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PARTICLES * 2), 2).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+  /** Each particle's size, its opacity, and for a veil of spray its own piece of the noise that tears it (0: a drop). */
+  private readonly look = new THREE.InstancedBufferAttribute(new Float32Array(MAX_PARTICLES * 3), 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
   /** Each patch's strength, age (0 … 1) and seed. */
   private readonly state = new THREE.InstancedBufferAttribute(new Float32Array(MAX_FOAM * 3), 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
   private readonly scale = uniform(1);
@@ -64,8 +68,16 @@ class Splashes {
     this.drops = points(MAX_PARTICLES, {
       at: place,
       size: max(1, look.x.mul(this.scale).div(max(away, 1))),
-      color: this.color as Node,
-      opacity: look.y.mul(smoothstep(0.25, 0.5, length((uv() as Node).sub(0.5))).oneMinus()).mul(0.45),
+      // Fine spray is whiter than the drops.
+      color: mix(this.color as Node, vec3(luma(this.color as Node)).mul(1.15), look.z.greaterThan(0).select(0.65, 0)),
+      opacity: Fn(() => {
+        const at = (uv() as Node).sub(0.5).toVar();
+        const away = length(at).toVar();
+        const drop = smoothstep(0.25, 0.5, away).oneMinus();
+        const torn = at.mul(4.2).add(look.z.mul(37)).toVar();
+        const veil = smoothstep(0.38, 0.78, noise(torn).mul(0.55).add(noise(torn.mul(2.9)).mul(0.45)).add(away.mul(-0.5)).add(0.12)).mul(smoothstep(0.12, 0.5, away).oneMinus());
+        return look.y.mul(select(look.z.greaterThan(0), veil, drop.mul(0.45)));
+      })(),
     });
 
     const geometry = new THREE.PlaneGeometry(1, 1, 6, 6).rotateX(-Math.PI / 2);
@@ -108,8 +120,11 @@ class Splashes {
     for (let i = 0; i < MAX_PARTICLES; i++) {
       const life = particles.life[i];
       flying ||= life > 0;
-      look[i * 2] = particles.size[i];
-      look[i * 2 + 1] = life <= 0 ? 0 : Math.min(1, (life / particles.maxLife[i]) * 2.5);
+      look[i * 3] = particles.size[i];
+      look[i * 3 + 2] = particles.spread[i] > 0 ? 0.01 + ((i * 0.618) % 1) : 0;
+      const left = life / particles.maxLife[i];
+      // A drop goes at once; a veil of spray comes up faint and thins out as it spreads.
+      look[i * 3 + 1] = life <= 0 ? 0 : particles.spread[i] > 0 ? 0.95 * left * Math.min(1, (1 - left) * 9) : Math.min(1, left * 2.5);
     }
     this.drops.visible = flying;
     if (flying) this.position.needsUpdate = this.look.needsUpdate = true;
@@ -137,10 +152,12 @@ class Splashes {
 }
 
 export default function WaterFx() {
-  const { waves } = useWorld();
+  const world = useWorld();
+  const { waves } = world;
   const splashes = useMemo(() => new Splashes(waves), [waves]);
   useEffect(() => () => splashes.dispose(), [splashes]);
   useFrame((state, delta) => {
+    if (!motionPrefs.reduced) stepSurfSpray(surf.clock.value, surf.power.value, world.wind);
     stepWaterFx(Math.min(delta, 0.05));
     splashes.update(state.size.height, (state.camera as THREE.PerspectiveCamera).fov, state.clock.elapsedTime);
   });

@@ -5,6 +5,7 @@ import { noise, type Node } from "../nodes";
 import { hazeToward, skyLights, type SkyLight } from "../skyLight";
 import { SeaExtras } from "./extras";
 import { sheltered } from "./shelter";
+import { surfOn } from "./shoreNodes";
 import { PATCHES } from "./spectrum";
 import { RING_GROWTH, RING_SCALE, type Waves } from "./waves";
 
@@ -147,6 +148,9 @@ export class SeaSurface {
     const ice = this.extras.ice(rest, mean).toVar();
     slope.mulAssign(ice.x.mul(0.85).oneMinus());
     const rain = this.extras.rainRings(rest, distance).toVar();
+    // Surf where the sea meets the land.
+    const surf = surfOn(rest, mean).mul(ice.x.oneMinus()).toVar();
+    slope.addAssign(surf.yz);
     slope.subAssign(this.extras.ripples(rest).add(rain.mul(0.45)).mul(ice.x.oneMinus()));
     slope.divAssign(max(squeeze, vec2(0.35)));
     const jacobian = squeeze.x.mul(squeeze.y).toVar();
@@ -206,7 +210,7 @@ export class SeaSurface {
     // Foam first: the water around it is paler, full of bubbles.
     const left = waves.foam.sample(rest.div(PATCHES[0])).x;
     const folding = saturate(float(0.68).sub(jacobian).div(0.2)).mul(waves.whitecaps);
-    const density = saturate(max(left, folding)).mul(vOpen).toVar();
+    const density = max(saturate(max(left, folding)).mul(vOpen), surf.x).toVar();
 
     // The water itself: the light that goes in and comes back.
     const lit = saturate(dot(normal, sky.sun)).toVar();
