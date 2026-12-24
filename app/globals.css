@@ -417,6 +417,38 @@ body {
   display: none;
 }
 
+/* About, read on the way down (app/about): the water's own light, from just under the
+   surface to where it ends. Its text keeps AA everywhere: even at the top it's deep. */
+.descent {
+  background: linear-gradient(180deg, #0d4a66 0, #0a3b56 14%, #072a42 34%, #041626 58%, var(--color-ink) 82%);
+}
+/* Plankton at the bottom of it: a glint now and then, a glow where the water is touched. */
+.speck {
+  --glow: 0;
+  position: absolute;
+  border-radius: 50%;
+  background: #7fe3ff;
+  opacity: calc(0.16 + 0.84 * var(--glow));
+  box-shadow: 0 0 calc(4px + 16px * var(--glow)) calc(5px * var(--glow)) rgb(30 150 255 / calc(0.35 + 0.5 * var(--glow)));
+  transition: opacity 1.8s ease-out, box-shadow 1.8s ease-out;
+}
+.speck > span {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: #9beaff;
+  box-shadow: 0 0 10px 1px rgb(40 160 255 / 0.7);
+  opacity: 0;
+  animation: glint 9s ease-in-out infinite;
+}
+@keyframes glint { 0%, 78%, 100% { opacity: 0 } 86% { opacity: 0.9 } }
+/* Contact's whistle draws itself once, as it would be heard. */
+.whistle-line {
+  stroke-dasharray: 1;
+  animation: whistleIn 1.4s var(--ease-glass) 250ms both;
+}
+@keyframes whistleIn { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
+
 /* The field guide's links to its chapters glide there, unless motion is reduced. */
 @media (prefers-reduced-motion: no-preference) {
   html:has(.field-guide) {

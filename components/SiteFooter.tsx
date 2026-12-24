@@ -6,6 +6,8 @@ import ExternalLink from "./ExternalLink";
 const PAGES = [
   { href: "/", label: "The ocean" },
   { href: "/guide", label: "Field guide" },
+  { href: "/about", label: "About" },
+  { href: "/contact", label: "Contact" },
   { href: "/privacy", label: "Privacy" },
 ];
 
@@ -23,7 +25,7 @@ export default function SiteFooter({ current, agents = "/llms.txt", className = 
         © 2026 {SITE_NAME} · <span className="select-text">VAT {AUTHOR.vat}</span>
       </p>
       <nav aria-label="Footer">
-        <ul className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <ul className="flex flex-wrap items-center gap-x-3.5 gap-y-2 sm:gap-x-5">
           {PAGES.filter((page) => page.href !== current).map((page) => (
             <li key={page.href}>
               <Link href={page.href} className={link}>
@@ -39,7 +41,8 @@ export default function SiteFooter({ current, agents = "/llms.txt", className = 
               {AUTHOR.name}
             </ExternalLink>
           </li>
-          <li>
+          {/* Agents read it wherever it is; on a phone its room goes to the pages for people. */}
+          <li className="max-sm:hidden">
             <ExternalLink href={agents} className={link}>
               For agents
             </ExternalLink>

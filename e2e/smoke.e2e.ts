@@ -154,9 +154,40 @@ test("the field guide loads, with its contents and credits", async ({ page }) =>
   expect(errors).toEqual([]);
 });
 
+test("about reads as a dive, and contact gives an address and a whistle to play", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/about");
+  await expect(page.getByRole("heading", { level: 1, name: "About" })).toBeVisible();
+  // Agents verify these pages by what they say: 500 characters at least.
+  expect((await page.locator("main").innerText()).length).toBeGreaterThan(500);
+  const gauge = page.locator(".dive-gauge > span").first();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(gauge).toHaveText("1,000 m");
+  await page.getByRole("link", { name: "say hello" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Contact" })).toBeVisible();
+  expect((await page.locator("main").innerText()).length).toBeGreaterThan(500);
+  await expect(page.locator("main a[href^='mailto:']").first()).toBeVisible();
+  await page.getByRole("button", { name: "Play the whistle" }).click();
+  await expect(page.getByText("Playing", { exact: true })).toBeVisible();
+  await expect(page.getByText("Play", { exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("the ocean's footer leads to every page, on one row on a phone", async ({ page }) => {
+  await page.goto("/");
+  const footer = page.getByRole("navigation", { name: "Footer" });
+  const boxes = [];
+  for (const name of ["Field guide", "About", "Contact", "Privacy"]) {
+    const link = footer.getByRole("link", { name, exact: true });
+    await expect(link).toBeVisible();
+    boxes.push((await link.boundingBox())!.y);
+  }
+  expect(new Set(boxes.map(Math.round)).size).toBe(1);
+});
+
 test("the privacy page loads, and every footer has the studio's VAT number", async ({ page }) => {
   const errors = watchErrors(page);
-  for (const path of ["/", "/guide", "/privacy"]) {
+  for (const path of ["/", "/guide", "/about", "/contact", "/privacy"]) {
     await page.goto(path);
     await expect(page.getByRole("contentinfo")).toContainText("VAT IT03164000303");
   }
@@ -169,6 +200,8 @@ test("a page asked for as Markdown answers in Markdown, a missing one too", asyn
   for (const [path, text] of [
     ["/", "## When to use"],
     ["/guide", "# The DeepFocus ocean"],
+    ["/about", "# About"],
+    ["/contact", "mailto:"],
     ["/privacy", "# Privacy"],
   ]) {
     const response = await request.get(path, { headers });
@@ -205,7 +238,7 @@ test("search engines and agents find what they read", async ({ request }) => {
   expect(await (await request.get("/llms.txt")).text()).toContain("# DeepFocus");
   expect(await (await request.get("/robots.txt")).text()).toContain("Sitemap: https://deepfocus.alxpro.com/sitemap.xml");
   const sitemap = await (await request.get("/sitemap.xml")).text();
-  for (const path of ["/guide", "/privacy"]) expect(sitemap).toContain(`https://deepfocus.alxpro.com${path}<`);
+  for (const path of ["/guide", "/about", "/contact", "/privacy"]) expect(sitemap).toContain(`https://deepfocus.alxpro.com${path}<`);
   const manifest = await (await request.get("/manifest.webmanifest")).json();
   expect(manifest.name).toBe("DeepFocus");
 });

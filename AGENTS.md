@@ -36,8 +36,10 @@ app/guide/              the field guide: its content in guide.ts (also served as
                         night sky and the heat shimmer drawn (the weather table from the
                         scene's own rules); pictures (photos/) taken in photo mode (?camera=,
                         ?drift=); the Open Graph image is the hero (opengraph-image.jpg)
-app/privacy/            the Privacy page: its content in privacy.ts (written as Markdown by
-                        app/markdown.ts)
+app/about/              the About page, read as a dive (Dive.tsx: the gauge); app/contact/ the
+                        Contact page and its whistle; app/privacy/ the Privacy page. Their
+                        words are data (about.ts, contact.ts, privacy.ts; words.ts the types),
+                        drawn by components/Words.tsx and written as Markdown by app/markdown.ts
 app/markdown.ts         the site as Markdown for agents: /llms.txt, and every page at its own
                         address for `Accept: text/markdown` (rewrites in next.config.ts, to
                         app/markdown/)

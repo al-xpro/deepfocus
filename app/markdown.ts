@@ -1,6 +1,9 @@
+import { ABOUT } from "./about/about";
+import { CONTACT } from "./contact/contact";
 import { guideMarkdown } from "./guide/markdown";
-import { PRIVACY, type Block, type Inline } from "./privacy/privacy";
+import { PRIVACY } from "./privacy/privacy";
 import { AUTHOR, REPOSITORY, SITE_NAME, SITE_URL } from "./site";
+import type { Block, Inline, WordsPage } from "./words";
 
 // The site as Markdown, for agents: /llms.txt, and every page at its own address
 // when it's asked for with `Accept: text/markdown` (the rewrites in
@@ -44,6 +47,8 @@ Not a fit: someone who needs a focus app to install, subscribe to or connect to.
 
 - [The ocean](${SITE_URL}/): the landing page, over the live ocean
 - [Field guide](${SITE_URL}/guide/llms.txt): what the ocean shows, and when and where to see it, as Markdown (the page for people: ${SITE_URL}/guide)
+- [${ABOUT.title}](${SITE_URL}/about): ${ABOUT.description}
+- [${CONTACT.title}](${SITE_URL}/contact): ${CONTACT.description}
 - [${PRIVACY.title}](${SITE_URL}/privacy): ${PRIVACY.description}
 
 ## On the ocean page
@@ -69,16 +74,17 @@ Not a fit: someone who needs a focus app to install, subscribe to or connect to.
 }
 
 const run = (content: Inline[]) =>
-  content.map((part) => (typeof part === "string" ? part : `[${part.text}](${part.href})`)).join("");
+  content.map((part) => (typeof part === "string" ? part : `[${part.text}](${part.href.startsWith("/") ? SITE_URL + part.href : part.href})`)).join("");
 
 const block = (content: Block) => (Array.isArray(content) ? run(content) : content.list.map((item) => `- ${run(item)}`).join("\n"));
 
-function privacyMarkdown() {
+/** A page of words: its sections, and `about`, a line of facts under its title. */
+function wordsMarkdown(page: WordsPage, about: string[] = []) {
   return [
-    `# ${PRIVACY.title} · ${SITE_NAME}`,
-    `> ${PRIVACY.lead}`,
-    `Updated: ${PRIVACY.updated}`,
-    ...PRIVACY.sections.flatMap((section) => [`## ${section.title}`, ...section.blocks.map(block)]),
+    `# ${page.title} · ${SITE_NAME}`,
+    `> ${page.lead}`,
+    ...about,
+    ...page.sections.flatMap((section) => [`## ${section.title}`, ...section.blocks.map(block)]),
     "---",
     `[${SITE_NAME}](${SITE_URL}/) · [For agents](${SITE_URL}/llms.txt) · [Sitemap](${SITE_URL}/sitemap.xml)`,
     "",
@@ -89,7 +95,9 @@ function privacyMarkdown() {
 export function pageMarkdown(path: string): string | null {
   if (path === "/") return llmsText();
   if (path === "/guide") return guideMarkdown();
-  if (path === "/privacy") return privacyMarkdown();
+  if (path === "/about") return wordsMarkdown(ABOUT);
+  if (path === "/contact") return wordsMarkdown(CONTACT, [`Email: [${AUTHOR.email}](mailto:${AUTHOR.email}) · Form: ${AUTHOR.contact}`]);
+  if (path === "/privacy") return wordsMarkdown(PRIVACY, [`Updated: ${PRIVACY.updated}`]);
   return null;
 }
 

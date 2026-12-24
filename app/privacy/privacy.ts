@@ -1,22 +1,10 @@
 import { AUTHOR, SITE_NAME } from "../site";
+import type { WordsPage } from "../words";
 
 // The Privacy page's content, drawn for people by page.tsx and written as
 // Markdown for agents by app/markdown.ts, so the two never disagree. It
 // describes what the code does: change it together with api/sky, skyStore.ts,
 // sw.js, anything kept in the browser, or the analytics.
-
-/** A run of text, or a link. */
-export type Inline = string | { text: string; href: string };
-/** A paragraph, or a list of them. */
-export type Block = Inline[] | { list: Inline[][] };
-
-interface PrivacyContent {
-  title: string;
-  description: string;
-  lead: string;
-  updated: string;
-  sections: Array<{ title: string; blocks: Block[] }>;
-}
 
 const email = { text: AUTHOR.email, href: `mailto:${AUTHOR.email}` };
 const studio = { text: AUTHOR.name, href: AUTHOR.url };
@@ -25,7 +13,7 @@ export const PRIVACY = {
   title: "Privacy",
   description: `What ${SITE_NAME} knows about a visit: a rough place for the sky and a cookieless page count. No cookies, no trackers, no accounts.`,
   lead: "No cookies, no trackers, no accounts. A rough idea of where you are, for your sky, and a cookieless count of pages read.",
-  updated: "2026-12-22",
+  updated: "2026-12-24",
   sections: [
     {
       title: "Who is responsible",
@@ -110,4 +98,4 @@ export const PRIVACY = {
       ],
     },
   ],
-} satisfies PrivacyContent;
+} satisfies WordsPage & { updated: string };
