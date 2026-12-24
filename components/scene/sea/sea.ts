@@ -2,6 +2,7 @@ import * as THREE from "three/webgpu";
 import { cameraPosition, clamp, dFdx, dFdy, dot, exp, float, Fn, length, max, min, mix, normalize, positionLocal, positionWorld, pow, reflect, reflector, saturate, screenSize, screenUV, smoothstep, sqrt, texture, uniform, varyingProperty, vec2, vec3, vec4 } from "three/tsl";
 import { cloudShade } from "../clouds";
 import { hazeAt } from "../landMaterial";
+import { shadeOnSea } from "../landShadows";
 import { noise, type Node } from "../nodes";
 import { hazeToward, skyLights, type SkyLight } from "../skyLight";
 import { SeaExtras } from "./extras";
@@ -220,8 +221,8 @@ export class SeaSurface {
     const folding = saturate(float(0.68).sub(jacobian).div(0.2)).mul(waves.whitecaps);
     const density = max(saturate(max(left, folding)).mul(vOpen), surf.x).toVar();
 
-    // The sun's light, or at night the moon's, that gets here between the clouds.
-    const shade = cloudShade(rest, waves.eye, this.toLight).toVar();
+    // The sun's light, or at night the moon's, that gets here between the clouds and past the land.
+    const shade = cloudShade(rest, waves.eye, this.toLight).mul(shadeOnSea(positionWorld as Node)).toVar();
     const sunlight = (this.light as Node).mul(shade).toVar();
 
     // The water itself: the light that goes in and comes back.

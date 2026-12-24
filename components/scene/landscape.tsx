@@ -10,8 +10,10 @@ import { daylightOf, getFrameSnapshot, getWeather } from "./sceneFrame";
 import { hazeToward, watchSkyBehind } from "./atmosphere";
 import { breeze } from "./breeze";
 import { dressLand } from "./landMaterial";
+import type { LandRegion } from "./landShadows";
 import { whenFirstViewReady } from "./loadStage";
-import { useWarmed } from "./precompile";
+import { useRenderer, useWarmed } from "./precompile";
+import { useWorld } from "./world";
 import type { Obstacle } from "./dolphins/brain";
 import { SPOTS, type Placement } from "./placements";
 
@@ -19,7 +21,7 @@ import { SPOTS, type Placement } from "./placements";
 // dolphins avoid, the distant active volcano with its plume, and palms on the
 // beach. Nature only.
 
-const PROMONTORY_TUNING: MaterialTuning = { envMapIntensity: 1.1, roughness: 0.92, metalness: 0, colorBoost: 1.1, snow: true, shore: "headland" };
+const PROMONTORY_TUNING: MaterialTuning = { envMapIntensity: 1.1, roughness: 0.92, metalness: 0, colorBoost: 1.1, snow: true, shore: "headland", translucent: 0.07 };
 /** The beach: a scan with its light baked in; its pale sand warmed a little, so by day it reads as sand, not snow. */
 const BEACH_TUNING: MaterialTuning = { envMapIntensity: 1, roughness: 1, metalness: 0, colorBoost: 0.85, tint: "#eadbbf", snow: true, shore: "sand" };
 // The rocks near the viewer: a natural light grey by day. Seen from the camera,
@@ -86,6 +88,7 @@ export function Landmark({
   silhouette,
   nightCap,
   sky,
+  region,
   fadeIn = false,
   children,
 }: {
@@ -96,11 +99,15 @@ export function Landmark({
   silhouette?: { value: number };
   nightCap?: { value: number };
   sky?: THREE.Color;
+  /** The shadows it casts and takes (landShadows.ts). */
+  region?: LandRegion;
   /** It arrives after the first view: fade it in (useFadeIn). */
   fadeIn?: boolean;
   children?: ReactNode;
 }) {
   const { model } = useClonedModel(placement.url, placement.tuning);
+  const world = useWorld();
+  const renderer = useRenderer();
   const position = useMemo(() => placementPosition(placement), [placement]);
   const haze = useMemo(() => ({ value: new THREE.Color() }), []);
   const night = useMemo(() => ({ value: placement.night ?? 1 }), [placement.night]);
@@ -109,8 +116,9 @@ export function Landmark({
   useEffect(() => {
     // The model first (the promontory gains its core), then its haze, on every mesh.
     onModel?.(model);
-    dressLand(model, haze, { cap: hazeCap, ceiling: hazeCeiling, silhouette, night, nightCap, chroma });
-  }, [model, onModel, haze, hazeCap, hazeCeiling, silhouette, night, nightCap, chroma]);
+    dressLand(model, haze, { cap: hazeCap, ceiling: hazeCeiling, silhouette, night, nightCap, chroma }, region);
+    if (region) return world.castShadows(renderer, region, model);
+  }, [model, onModel, haze, hazeCap, hazeCeiling, silhouette, night, nightCap, chroma, region, world, renderer]);
   // Arriving after the first view: hidden until its shaders are compiled, then
   // faded in. The first view's models are compiled with the scene (SceneStart).
   const warm = useWarmed([model], fadeIn);
@@ -445,6 +453,8 @@ const PALM_FLOOR = { value: 0.45 };
 
 export function BeachPalms({ beach, fadeIn = false }: { beach: THREE.Object3D | null; fadeIn?: boolean }) {
   const { scene } = useGLTF(PALM_URL, false);
+  const world = useWorld();
+  const renderer = useRenderer();
   const group = useRef<THREE.Group>(null);
   const haze = useMemo(() => ({ value: new THREE.Color() }), []);
 
@@ -472,13 +482,13 @@ export function BeachPalms({ beach, fadeIn = false }: { beach: THREE.Object3D | 
         if (material.alphaTest > 0) {
           material.alphaTest = 0.15;
           material.alphaToCoverage = true;
-          material.userData.translucent = true;
+          material.userData.translucent = 0.12;
         }
         // They bend in the visitor's wind; wet in the rain, white where snow settles (landMaterial.ts).
         material.userData.wind = true;
         material.userData.snow = true;
       });
-      dressLand(tree, haze, { ceiling: PALM_CEILING, floor: PALM_FLOOR });
+      dressLand(tree, haze, { ceiling: PALM_CEILING, floor: PALM_FLOOR }, "beach");
       return tree;
     });
   }, [scene, haze]);
@@ -517,10 +527,12 @@ export function BeachPalms({ beach, fadeIn = false }: { beach: THREE.Object3D | 
       holder.add(palm);
       return palm;
     });
+    const clear = placed.map((palm) => world.castShadows(renderer, "beach", palm));
     return () => {
+      clear.forEach((take) => take());
       placed.forEach((palm) => holder.remove(palm));
     };
-  }, [beach, trees]);
+  }, [beach, trees, world, renderer]);
 
   // The palms' own materials go with them.
   useEffect(

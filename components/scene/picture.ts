@@ -139,9 +139,24 @@ export class Picture {
   /** Compiles what's under `roots` for this picture, hidden or not; nothing of it is drawn. */
   compile(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, roots: THREE.Object3D[]) {
     // One at a time: the renderer keeps one compilation's state.
-    const turn = this.compiling.then(() => this.compileNow(renderer, scene, camera, roots));
+    return this.inTurn(() => this.compileNow(renderer, scene, camera, roots));
+  }
+
+  private inTurn<T>(task: () => Promise<T>) {
+    const turn = this.compiling.then(task);
     this.compiling = turn.catch(() => {});
     return turn;
+  }
+
+  /** Compiles a scene of its own for a target of its own (the land's shadows), in turn with the rest. */
+  compileFor(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, target: THREE.RenderTarget) {
+    return this.inTurn(() => {
+      const before = renderer.getRenderTarget();
+      renderer.setRenderTarget(target);
+      const ready = renderer.compileAsync(scene, camera);
+      renderer.setRenderTarget(before);
+      return ready;
+    });
   }
 
   private async compileNow(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, roots: THREE.Object3D[]) {

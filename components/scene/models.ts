@@ -30,6 +30,8 @@ export interface MaterialTuning {
   snow?: boolean;
   /** It stands in the sea: the surf wets it and breaks on it (sea/shoreNodes.ts). */
   shore?: ShoreKind;
+  /** How much light comes through its leaves, seen against the sun. */
+  translucent?: number;
 }
 
 /** How much snow lies on the land, 0 … 1 (set each frame from the weather). */
@@ -65,6 +67,7 @@ function enhanceMaterials(model: THREE.Object3D, tuning: MaterialTuning) {
       // Snow and rain on it: its land material's (landMaterial.ts).
       if (tuning.snow) material.userData.snow = true;
       if (tuning.shore) material.userData.shore = tuning.shore;
+      if (tuning.translucent) material.userData.translucent = tuning.translucent;
       material.needsUpdate = true;
     }
   });

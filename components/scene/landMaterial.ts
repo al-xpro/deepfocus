@@ -1,6 +1,7 @@
 import * as THREE from "three/webgpu";
 import { atan, cameraPosition, clamp, dot, exp, float, Fn, length, materialColor, materialRoughness, max, min, mix, modelWorldMatrix, normalize, normalLocal, normalWorld, output, positionGeometry, positionLocal, positionView, positionWorld, pow, saturate, select, sin, smoothstep, sqrt, transformNormalToView, uniform, vec2, vec3, vec4 } from "three/tsl";
 import { atmosphere } from "./atmosphere";
+import type { LandRegion } from "./landShadows";
 import { landSnow, landWet } from "./models";
 import { farness, live, luma, noise, toNodeMaterial, type Node } from "./nodes";
 import { surf, surfOnLand, underSurf, type ShoreKind } from "./sea/shoreNodes";
@@ -111,7 +112,7 @@ function dress(source: THREE.MeshStandardMaterial, haze: LandHaze) {
   const material = toNodeMaterial(source);
   material.fog = false;
   let glowing: Node = null;
-  const { snow: weathered, wind, translucent, shore } = source.userData as { snow?: boolean; wind?: boolean; translucent?: boolean; shore?: ShoreKind };
+  const { snow: weathered, wind, translucent, shore } = source.userData as { snow?: boolean; wind?: boolean; translucent?: number; shore?: ShoreKind };
   if (weathered) {
     // Its alpha too: it cuts the palms' leaves out.
     const base = vec4(materialColor as Node) as Node;
@@ -170,7 +171,7 @@ function dress(source: THREE.MeshStandardMaterial, haze: LandHaze) {
   if (translucent) {
     // Light through the leaves: a frond between the viewer and the sun glows a little with its color.
     const through = saturate(dot(normalize((positionWorld as Node).sub(cameraPosition)), land.sunWay));
-    material.emissiveNode = (materialColor as Node).rgb.mul(land.sunLight).mul(through.mul(through).mul(0.12)) as Node;
+    material.emissiveNode = (materialColor as Node).rgb.mul(land.sunLight).mul(through.mul(through).mul(translucent)) as Node;
   }
   material.outputNode = landOutput(source.alphaToCoverage, haze, glowing);
   return material;
@@ -182,8 +183,8 @@ const NONE = { value: 0 };
 const FULL = { value: 1 };
 const NIGHT_CAP = { value: 0.022 };
 
-/** Gives every mesh of a model its land material, once. Meshes that share a material go on sharing it. */
-export function dressLand(model: THREE.Object3D, haze: { value: THREE.Color }, options: LocalHazeOptions = {}) {
+/** Gives every mesh of a model its land material, once; in `region`, the shadows that fall on it (landShadows.ts). Meshes that share a material go on sharing it. */
+export function dressLand(model: THREE.Object3D, haze: { value: THREE.Color }, options: LocalHazeOptions = {}, region?: LandRegion) {
   const all: LandHaze = { haze, cap: NO_CAP, ceiling: NO_CEILING, silhouette: NONE, night: FULL, floor: NONE, nightCap: NIGHT_CAP, chroma: FULL };
   for (const key of Object.keys(options) as Array<keyof LocalHazeOptions>) if (options[key]) all[key] = options[key];
   const made = new Map<THREE.Material, THREE.Material>();
@@ -191,6 +192,10 @@ export function dressLand(model: THREE.Object3D, haze: { value: THREE.Color }, o
     const mesh = child as THREE.Mesh;
     if (!mesh.isMesh || mesh.userData.dressed) return;
     mesh.userData.dressed = true;
+    if (region) {
+      mesh.userData.landRegion = region;
+      mesh.receiveShadow = true;
+    }
     const source = mesh.material as THREE.MeshStandardMaterial;
     if (!made.has(source)) made.set(source, dress(source, all));
     mesh.material = made.get(source)!;

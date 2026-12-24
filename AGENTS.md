@@ -81,6 +81,7 @@ components/scene/       the 3D scene (React Three Fiber, on three's WebGPURender
   atmosphere.ts         the haze's thickness for a weather (tested), and its colors
   SceneEncounters.tsx   lights; mounts the landscape, the dolphins, the gulls, the water effects
   landMaterial.ts       the land's look: haze, night, snow and rain on it, wind in the palms
+  landShadows.ts        the land's shadows, on itself and on the sea: drawn from the sun when it has moved
   landscape.tsx         placed models: promontory, beach and its palms, rocks, the volcano
   beachShape.ts         the beach's sand, shaped into a shore as it arrives
   dolphins/             the pod: brain.ts (pure behavior, tested) and Dolphins.tsx

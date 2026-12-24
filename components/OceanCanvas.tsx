@@ -246,6 +246,8 @@ export default function OceanCanvas({ timeOverrideHour = null, showModels = true
         </span>
       }
       dpr={[1, software ? 1 : maxDpr]}
+      // The land's shadows are its own (scene/landShadows.ts); the renderer only has to allow them.
+      shadows="percentage"
       frameloop={software ? "demand" : "always"}
       style={{
         position: "absolute",

@@ -6,6 +6,7 @@ import { atmosphere, hazeFor, type HazeParams } from "./atmosphere";
 import { breeze, stepBreeze } from "./breeze";
 import { MAX_RINGS, rings, seaCurrent } from "./fx/waterPools";
 import { hazeAt, land } from "./landMaterial";
+import { castShadows, landShade, updateShadows, type LandRegion } from "./landShadows";
 import { motionPrefs } from "./motionPrefs";
 import { live, type Node } from "./nodes";
 import { Picture } from "./picture";
@@ -28,6 +29,9 @@ export const SKY_LAYER = 1;
 const MOONLIGHT = new THREE.Color(0xc7dbff);
 /** The share of the sunlight that lights the land besides the scene's lights (the sun's disc, which the sky's map leaves out). */
 const DISC_LIGHT = 0.3;
+/** How dark the land's shadows are: the sky lights them too. */
+const SHADOWS = 0.85;
+const LOWEST = Math.sin(THREE.MathUtils.degToRad(4));
 /** Seconds the rain's memory takes to fade once it stops, for the rainbow. */
 const AFTER_RAIN = 110;
 
@@ -50,6 +54,7 @@ export class World {
   private afterRain = 0;
   private readonly toSun = new THREE.Vector3();
   private readonly toMoon = new THREE.Vector3();
+  private readonly shadowWay = new THREE.Vector3();
   private readonly moonlight = new THREE.Color();
   private readonly haze: HazeParams = { density: 0, mist: 0, seaFog: 0, skyFog: 0, skyFogTop: 0 };
 
@@ -57,6 +62,8 @@ export class World {
     // Out of the sea's mirror: in it, the sun's disc is a few pixels wide and thousands of times
     // brighter than the rest, and the sun's path flickered as the view turned.
     this.sky.dome.layers.set(SKY_LAYER);
+    this.sun.castShadow = true;
+    Object.assign(this.sun.shadow, { shadowNode: landShade });
   }
 
   attach(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera) {
@@ -105,6 +112,11 @@ export class World {
     const { cloud, rain, snow, storm, hail } = weather;
     const grey = THREE.MathUtils.smoothstep(cloud, 0.5, 1);
     this.sky.update(renderer, scene, this.toSun, this.toMoon, dt, now, cloud, storm, 1 - 0.28 * grey - 0.1 * rain - 0.14 * snow - 0.2 * storm - 0.12 * hail);
+    // The sun as the land's lights have it, never quite level (SceneEncounters.tsx).
+    this.shadowWay.copy(this.toSun);
+    this.shadowWay.y = Math.max(this.shadowWay.y, LOWEST);
+    this.shadowWay.normalize();
+    updateShadows(renderer, this.shadowWay, SHADOWS * THREE.MathUtils.smoothstep(scene.sunElev, -1.5, 3) * (1 - THREE.MathUtils.smoothstep(cloud, 0.45, 0.85)), dt);
     // The wind is live or the visitor's own (windPreference.ts), whatever the weather; it rises and falls, never jumps.
     this.wind += (getWind() - this.wind) * (1 - Math.exp(-dt * 1.6));
     surf.clock.value += dt * (motionPrefs.reduced ? 0.5 : 1);
@@ -199,6 +211,11 @@ export class World {
   /** Compiles what's under `roots` ahead, shown or not, for the picture they'll be drawn into. */
   compile(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, roots: THREE.Object3D[]) {
     return this.pictureOf(renderer).compile(renderer, scene, camera, roots);
+  }
+
+  /** Its shadows, once it stands in its place (landShadows.ts). */
+  castShadows(renderer: THREE.WebGPURenderer, region: LandRegion, land: THREE.Object3D) {
+    return castShadows(region, land, (scene, camera, target) => this.pictureOf(renderer).compileFor(renderer, scene, camera, target));
   }
 
   dispose() {
