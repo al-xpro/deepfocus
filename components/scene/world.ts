@@ -178,6 +178,7 @@ export class World {
     const flow = Math.hypot(seaCurrent.x, seaCurrent.z);
     if (flow > 1e-4) extras.flow.value.set(seaCurrent.x / flow, seaCurrent.z / flow);
     extras.glow.value = (summerLights.glow * 0.5) / Math.max(exposure, 0.05);
+    surf.glow.value = extras.glow.value;
     extras.iceSun.value.copy(this.sky.sunlight.value).multiplyScalar(0.3);
     extras.iceSunWay.value.copy(this.toSun);
   }

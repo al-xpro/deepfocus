@@ -3,8 +3,6 @@ import { clamp, dFdx, dFdy, dot, exp, float, floor, Fn, fract, If, length, Loop,
 import { MAX_RINGS } from "../fx/waterPools";
 import { ICE_LOBES } from "../ice";
 import { landSnow } from "../models";
-import { SPOTS } from "../placements";
-import { frontArcPosition } from "../random";
 import { hash2, live, luma, noise, type Node } from "../nodes";
 
 // What's on the water besides its waves:
@@ -14,12 +12,7 @@ import { hash2, live, luma, noise, type Node } from "../nodes";
 // - Rain: tiny rings near the viewer, one drop per cell, each on its own clock.
 // - Ice: winter's frozen bay, drift ice: floes, the smaller ones between them, and brash.
 // - Summer's foam: long, lacy lines along the current, drifting with it.
-// - Plankton: on summer nights, blue light where the water moves.
-
-const shores = [SPOTS.cliffRock, SPOTS.seaStacks, SPOTS.seaStacksSmall].map((placement) => {
-  const at = frontArcPosition(placement.radius, placement.angle, placement.y);
-  return { x: at.x, z: at.z, radius: placement.halfExtent * placement.scale };
-});
+// - Plankton: on summer nights, blue light where the water is stirred.
 
 /** The snow settling on the land settles on the ice too. */
 export const snowfall = live(landSnow);
@@ -196,28 +189,25 @@ export class SeaExtras {
     return clamp(line.mul(broken).mul(lace), 0, 1).mul(this.foam).mul(0.4).mul(near);
   }
 
-  /** Plankton's light: sparks on the crests, drifting milky patches, the surf at the rocks, where waves break, the rain's rings. */
-  private plankton(at: Node, distance: Node, crest: Node, rain: Node, breaking: Node): Node {
+  /**
+   * Plankton's light, where the water is stirred: in the foam as waves and surf break, in
+   * the rings something makes, in the rain; and faintly, in drifting shoals, down the
+   * steepest faces of the waves.
+   */
+  private plankton(at: Node, distance: Node, stirred: Node, breaking: Node, rings: Node, rain: Node): Node {
     const p = at.sub(this.drift).toVar();
     const clock = this.clock as Node;
-    const spot = p.div(1.7).toVar();
-    const h = hash2(floor(spot).add(13.7)).toVar();
-    const offset = fract(spot).sub(0.5).sub(h.sub(0.5).mul(0.6));
-    const flash = step(h.x, 0.4).mul(pow(max(0, sin(clock.mul(h.y.mul(1.3).add(0.5)).add(h.y.mul(40)))), 14));
-    const spark = smoothstep(0, 0.24, length(offset)).oneMinus().mul(flash).mul(smoothstep(0.2, 0.6, crest)).mul(smoothstep(90, 260, distance).oneMinus());
-    const milky = smoothstep(0.5, 0.85, noise(p.div(60).add(vec2(clock.mul(0.004), 0)))).mul(smoothstep(0.2, 0.75, crest).mul(0.65).add(0.35)).mul(smoothstep(150, 450, distance).oneMinus());
-    const shore = float(1e5).toVar();
-    for (const { x, z, radius } of shores) shore.assign(shore.min(length(at.sub(vec2(x, z))).sub(radius)));
-    const surf = smoothstep(2, 26, shore).oneMinus().mul(smoothstep(-8, 1, shore))
-      .mul(sin(clock.mul(0.9).sub(shore.mul(0.35)).add(noise(at.div(9)).mul(6))).mul(0.275).add(0.725))
-      .mul(smoothstep(0.3, 0.7, noise(at.div(6).add(clock.mul(0.05)))));
+    const shoal = smoothstep(0.5, 0.82, noise(p.div(38).add(vec2(clock.mul(0.006), 0)))).mul(noise(p.div(5.3)).mul(0.6).add(0.4));
+    const faces = smoothstep(0.16, 0.5, stirred).mul(shoal).mul(noise(p.div(0.8).add(clock.mul(0.2)))).mul(smoothstep(60, 260, distance).oneMinus());
+    const broken = breaking.mul(breaking.mul(0.6).add(0.4)).mul(noise(p.div(1.1).sub(clock.mul(0.1))).mul(0.6).add(0.55));
     const drops = clamp(length(rain).mul(this.rain), 0, 1).mul(0.4);
-    const light = spark.mul(2.2).add(milky.mul(0.1)).add(surf.mul(0.9)).add(drops).add(breaking.mul(1.4)).mul(smoothstep(300, 900, distance).oneMinus());
-    return vec3(0.06, 0.55, 1).mul(light).mul(this.glow);
+    const light = broken.mul(1.15).add(faces.mul(0.14)).add(clamp(length(rings).mul(2.6), 0, 0.8)).add(drops).mul(smoothstep(350, 1100, distance).oneMinus());
+    // Its heart is paler than its glow.
+    return mix(vec3(0.03, 0.42, 1), vec3(0.18, 0.78, 1), clamp(light, 0, 1)).mul(light).mul(this.glow);
   }
 
   /** The water's color with all of it laid over. */
-  over(color: Node, { rest, distance, ice, rain, slope, foam, ambient, view }: Record<"rest" | "distance" | "ice" | "rain" | "slope" | "foam" | "ambient" | "view", Node>): Node {
+  over(color: Node, { rest, distance, ice, rain, rings, slope, foam, ambient, view }: Record<"rest" | "distance" | "ice" | "rain" | "rings" | "slope" | "foam" | "ambient" | "view", Node>): Node {
     // The ice's relief, from how its height changes across the pixel (asked for outside any branch).
     const acrossX = (dFdx(rest) as Node).toVar();
     const acrossY = (dFdy(rest) as Node).toVar();
@@ -232,8 +222,8 @@ export class SeaExtras {
         const light = vec3(0.93, 0.95, 0.96).mul(ambient.mul(1.05).add((this.iceSun as Node).mul(0.5)));
         c.assign(mix(c, light, this.lines(rest, distance)));
       });
-      If((this.glow as Node).greaterThan(0.001).and(distance.lessThan(900)), () => {
-        c.addAssign(this.plankton(rest, distance, clamp(length(slope).mul(4), 0, 1), rain, foam));
+      If((this.glow as Node).greaterThan(0.001).and(distance.lessThan(1100)), () => {
+        c.addAssign(this.plankton(rest, distance, length(slope), foam, rings, rain));
       });
       If(ice.x.add(ice.w).greaterThan(0.001), () => {
         const sun = this.iceSun as Node;

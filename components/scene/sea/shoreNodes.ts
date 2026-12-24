@@ -10,6 +10,8 @@ export const surf = {
   clock: uniform(0),
   /** How strong the sea comes in: a little in a calm (there's always swell) … 1 in a gale; none under ice. */
   power: uniform(0.3),
+  /** Plankton's light in it, on summer nights (extras.ts). */
+  glow: uniform(0),
 };
 
 const REGIONS: ShoreName[] = ["stacks", "beach"];

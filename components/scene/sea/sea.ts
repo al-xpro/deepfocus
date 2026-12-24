@@ -156,7 +156,8 @@ export class SeaSurface {
     // Surf where the sea meets the land.
     const surf = surfOn(rest, mean).mul(ice.x.oneMinus()).toVar();
     slope.addAssign(surf.yz);
-    slope.subAssign(this.extras.ripples(rest).add(rain.mul(0.45)).mul(ice.x.oneMinus()));
+    const rings = this.extras.ripples(rest).toVar();
+    slope.subAssign(rings.add(rain.mul(0.45)).mul(ice.x.oneMinus()));
     slope.divAssign(max(squeeze, vec2(0.35)));
     const jacobian = squeeze.x.mul(squeeze.y).toVar();
     const normal = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar();
@@ -219,24 +220,25 @@ export class SeaSurface {
     const folding = saturate(float(0.68).sub(jacobian).div(0.2)).mul(waves.whitecaps);
     const density = max(saturate(max(left, folding)).mul(vOpen), surf.x).toVar();
 
-    // The sunlight that gets here between the clouds.
-    const shade = cloudShade(rest, waves.eye, sky.sun).toVar();
-    const sunlight = (sky.sunlight as Node).mul(shade).toVar();
+    // The sun's light, or at night the moon's, that gets here between the clouds.
+    const shade = cloudShade(rest, waves.eye, this.toLight).toVar();
+    const sunlight = (this.light as Node).mul(shade).toVar();
 
     // The water itself: the light that goes in and comes back.
-    const lit = saturate(dot(normal, sky.sun)).toVar();
+    const lit = saturate(dot(normal, this.toLight)).toVar();
     const churned = this.storm as Node;
     const scatter = mix(vec3(...SCATTER), vec3(...CHURNED), churned).add(vec3(...BUBBLES).mul(saturate(density.mul(1.6))));
     const body = scatter.mul(sky.ambient.add(sunlight.mul(lit).div(Math.PI))).toVar();
     // At night the water keeps a deep blue of its own, as eyes used to the dark see it.
     body.addAssign(vec3(0.007, 0.018, 0.04).mul(skyLights.night));
-    // Light through the thin top of a crest, seen against a low sun: turquoise.
-    const level = normalize(vec3(sky.sun.x, 1e-4, sky.sun.z));
+    // Light through the thin top of a crest, seen against a low sun: turquoise. The moon's too,
+    // from higher up, and more of it: eyes used to the dark see it well.
+    const level = normalize(vec3((this.toLight as Node).x, 1e-4, (this.toLight as Node).z));
     const against = saturate(dot(normalize(vec3(view.x, 1e-4, view.z)), level.negate())).toVar();
     const height = (positionWorld as Node).y;
     const rise = saturate(height.div(max(waves.crest, 0.3))).toVar();
     const thin = rise.mul(rise).mul(rise.mul(-2).add(3)).mul(saturate(float(0.92).sub(jacobian).mul(4))).mul(smoothstep(0.08, 0.38, view.y).oneMinus());
-    const low = smoothstep(0.15, 0.6, sky.sun.y).oneMinus();
+    const low = mix(smoothstep(0.15, 0.6, (this.toLight as Node).y).oneMinus(), float(2.4), skyLights.night);
     const near = smoothstep(150, 600, distance).oneMinus();
     body.addAssign(vec3(0.06, 0.42, 0.36).mul(0.12).mul(sunlight).mul(pow(against, 4)).mul(thin).mul(saturate(facing.mul(1.5))).mul(low).mul(near));
 
@@ -265,10 +267,10 @@ export class SeaSurface {
     const ragged = thread(0.8, 0).mul(0.5).add(thread(2.1, 9.1).mul(0.32)).add(thread(5.7, 3.7).mul(0.18)).toVar();
     const lace = smoothstep(ragged.sub(0.05), ragged.add(0.45), density.mul(0.8)).toVar();
     const foam = mix(density.mul(density).mul(0.5), lace, fine).mul(smoothstep(0.01, 0.12, density)).mul(min(float(1), float(9).div(max(long, 1)))).mul(0.9).toVar();
-    const foamLight = vec3(0.86, 0.89, 0.9).mul(sky.ambient.mul(1.05).add(sunlight.mul(saturate(dot(normal, sky.sun).mul(0.5).add(0.5))).div(Math.PI)));
+    const foamLight = vec3(0.86, 0.89, 0.9).mul(sky.ambient.mul(1.05).add(sunlight.mul(saturate(dot(normal, this.toLight).mul(0.5).add(0.5))).div(Math.PI)));
     color.assign(mix(color, foamLight, clamp(foam, 0, 1)));
 
-    color.assign(this.extras.over(color, { rest, distance, ice, rain, slope, foam, ambient: sky.ambient, view }));
+    color.assign(this.extras.over(color, { rest, distance, ice, rain, rings, slope, foam, ambient: sky.ambient, view }));
 
     // Far off, the sea fades into the sky just over it, as the example's does: no hard line.
     const out = view.negate().toVar();

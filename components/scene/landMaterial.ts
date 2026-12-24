@@ -2,8 +2,8 @@ import * as THREE from "three/webgpu";
 import { atan, cameraPosition, clamp, dot, exp, float, Fn, length, materialColor, materialRoughness, max, min, mix, modelWorldMatrix, normalize, normalLocal, normalWorld, output, positionGeometry, positionLocal, positionView, positionWorld, pow, saturate, select, sin, smoothstep, sqrt, transformNormalToView, uniform, vec2, vec3, vec4 } from "three/tsl";
 import { atmosphere } from "./atmosphere";
 import { landSnow, landWet } from "./models";
-import { farness, live, luma, toNodeMaterial, type Node } from "./nodes";
-import { surfOnLand, underSurf, type ShoreKind } from "./sea/shoreNodes";
+import { farness, live, luma, noise, toNodeMaterial, type Node } from "./nodes";
+import { surf, surfOnLand, underSurf, type ShoreKind } from "./sea/shoreNodes";
 
 // The land's materials: its haze, its night look, the snow and the rain on it, the
 // wind in the palms. A landmark takes the haze of the sky behind it, not the average
@@ -64,7 +64,8 @@ const lightFor: Node = Fn(([bright]: Node[]) => {
 /** The haze between the eye and a depth, 0 … 1 (atmosphere.ts, HAZE_GLSL). */
 export const hazeAt: Node = Fn(([depth, density, fog]: Node[]) => exp(density.mul(depth).pow(2).negate()).mul(exp(pow(fog.mul(depth), 0.6).negate())).oneMinus());
 
-function landOutput(edges: boolean, { haze, cap, ceiling, silhouette, night, floor, nightCap, chroma }: LandHaze) {
+function landOutput(edges: boolean, landHaze: LandHaze, glowing: Node) {
+  const { haze, cap, ceiling, silhouette, night, floor, nightCap, chroma } = landHaze;
   const sky = (uniform(new THREE.Color()) as Node).onRenderUpdate(() => haze.value);
   const uCap = live(cap), uCeiling = live(ceiling), uShape = live(silhouette), uNight = live(night), uFloor = live(floor), uNightCap = live(nightCap), uChroma = live(chroma);
   return Fn(() => {
@@ -100,6 +101,7 @@ function landOutput(edges: boolean, { haze, cap, ceiling, silhouette, night, flo
     const dim = mix(vec3(nightLight), adapted.mul(nightLight.div(adaptedLuma)), 0.5).toVar();
     dim.assign(mix(dim, vec3(0.8, 0.88, 1).mul(nightLight), uShape));
     color.assign(select(gain.greaterThan(1), max(color, dim), color));
+    if (glowing) color.addAssign(glowing.mul(air.oneMinus()));
     // Its alpha says how far it is, for the heat shimmer (picture.ts); in the sea's mirror, that it's there.
     return vec4(color, edges ? (output as Node).a : farness);
   })();
@@ -108,6 +110,7 @@ function landOutput(edges: boolean, { haze, cap, ceiling, silhouette, night, flo
 function dress(source: THREE.MeshStandardMaterial, haze: LandHaze) {
   const material = toNodeMaterial(source);
   material.fog = false;
+  let glowing: Node = null;
   const { snow: weathered, wind, translucent, shore } = source.userData as { snow?: boolean; wind?: boolean; translucent?: boolean; shore?: ShoreKind };
   if (weathered) {
     // Its alpha too: it cuts the palms' leaves out.
@@ -132,6 +135,7 @@ function dress(source: THREE.MeshStandardMaterial, haze: LandHaze) {
       const water = (surfOnLand(shore) as Node).mul(vec2(1, clamp(gain.sub(1).div(6), 0, 1).mul(-0.6).add(1))).toVar();
       const bare = mix(looks, base.rgb, water.x);
       material.colorNode = vec4(underSurf(bare, water), base.a) as Node;
+      if (shore !== "headland") glowing = vec3(0.05, 0.5, 1).mul(water.y).mul(surf.glow).mul(noise((positionWorld as Node).xy.mul(1.7).add((positionWorld as Node).z)).mul(0.75).add(0.1));
       material.roughnessNode = mix(mix(rough, float(shore === "sand" ? 0.28 : 0.42), water.x), float(0.8), water.y) as Node;
     } else {
       material.colorNode = vec4(looks, base.a) as Node;
@@ -168,7 +172,7 @@ function dress(source: THREE.MeshStandardMaterial, haze: LandHaze) {
     const through = saturate(dot(normalize((positionWorld as Node).sub(cameraPosition)), land.sunWay));
     material.emissiveNode = (materialColor as Node).rgb.mul(land.sunLight).mul(through.mul(through).mul(0.12)) as Node;
   }
-  material.outputNode = landOutput(source.alphaToCoverage, haze);
+  material.outputNode = landOutput(source.alphaToCoverage, haze, glowing);
   return material;
 }
 
