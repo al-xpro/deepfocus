@@ -1,10 +1,11 @@
 import * as THREE from "three/webgpu";
-import { asin, atan, cameraPosition, clamp, cos, dot, exp, float, floor, Fn, fract, If, int, Loop, max, min, mix, normalize, positionWorld, pow, sin, smoothstep, sub, texture, textureLoad, ivec2, uniform, uniformArray, uv, vec2, vec3, vec4 } from "three/tsl";
-import { daylightOf } from "../scene/sceneFrame";
-import { atmosphere, HAZE_RING, hazeMeasure, skyBehind } from "../scene/atmosphere";
-import type { SceneSnapshot } from "../scene/timeUtils";
+import { acos, asin, atan, cameraPosition, clamp, cos, dot, exp, float, floor, Fn, fract, If, int, length, Loop, max, min, mix, normalize, positionWorld, pow, sin, smoothstep, step, sub, texture, textureLoad, ivec2, uniform, uniformArray, uv, vec2, vec3, vec4 } from "three/tsl";
+import { daylightOf } from "./sceneFrame";
+import { atmosphere, HAZE_RING, hazeMeasure, skyBehind } from "./atmosphere";
+import type { SceneSnapshot } from "./timeUtils";
 import { Air } from "./air";
-import { pass } from "./waves";
+import { luma, noise as smooth, type Node } from "./nodes";
+import { pass } from "./sea/waves";
 
 // The sky, written once as a function of a direction: the dome draws it, the sea
 // reflects it, the land is lit by it, and the haze takes its color from it. By day,
@@ -15,15 +16,16 @@ import { pass } from "./waves";
 // lights were tuned in, with the realistic-ocean example's exposure: a camera's, open
 // for the light there is, but not fully, so a sunset stays darker than noon.
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Node = any;
-
 const EXPOSURE = 3.4;
 /** By day the picture opens up more: at noon the example's own exposure is a moody, dark blue. */
-const DAY_LIFT = 0.95;
+const DAY_LIFT = 2.6;
 /** How far the exposure follows the light, and the least light it opens up for (night stays night). */
 const ADAPTATION = 1 / 3;
 const DARKEST = 0.0016;
+/** And through dusk and dawn, when the eye opens up faster than a camera. */
+const DUSK_LIFT = 2.2;
+/** The moon's own brightness on screen, at most (times the exposure). */
+const MOON_BRIGHTEST = 1.1;
 
 const u = {
   sun: uniform(new THREE.Vector3(0, 1, 0)),
@@ -41,7 +43,26 @@ const u = {
   fog: uniform(0),
   fogTop: uniform(0.05),
   dome: uniform(0),
+  /** 0 by day … 1 at night; and through dusk and dawn. */
+  night: uniform(0),
+  dusk: uniform(0),
+  /** The moon: where, which way is up on it, its light through the air, and how much it lights the sky. */
+  moon: uniform(new THREE.Vector3(0, 1, 0)),
+  moonAcross: uniform(new THREE.Vector3(1, 0, 0)),
+  moonUp: uniform(new THREE.Vector3(0, 0, 1)),
+  moonLight: uniform(new THREE.Vector3()),
+  moonlit: uniform(0),
+  storm: uniform(0),
+  /** The storm's lightning, on the clouds. */
+  flash: uniform(0),
+  aurora: uniform(0),
+  auroraClock: uniform(0),
+  /** Toward the pole the aurora stands over. */
+  pole: uniform(new THREE.Vector3(-1, 0, 0)),
+  rainbow: uniform(0),
 };
+/** What the frame sets directly (world.ts). */
+export const skyLights = { aurora: u.aurora, auroraClock: u.auroraClock, pole: u.pole, rainbow: u.rainbow, flash: u.flash, night: u.night };
 
 const ring: Node = uniformArray(atmosphere.uHazeRing.value.map((c) => new THREE.Vector3(c.r, c.g, c.b)));
 
@@ -86,57 +107,157 @@ const fbm: Node = Fn(([position, drift]: Node[]) => {
   return result;
 });
 
+/** The clouds in a direction: how thick, where they start, and how they fade at the horizon. */
+const cloudField = (direction: Node) => {
+  const at = direction.xz.div(direction.y.mul(mix(float(1), float(0.1), u.elevation))).mul(u.cloudScale).add(u.time.mul(u.cloudSpeed)).toVar();
+  const evolve = u.time.mul(u.cloudSpeed).mul(300);
+  const thickness = clamp(fbm(at.mul(1000), vec2(evolve)).mul(0.7).add(0.5), 0, 1).toVar();
+  const region = noise(at.mul(300)).mul(0.37).add(0.5);
+  const threshold = clamp(u.coverage.add(region.sub(0.5).mul(0.6)), 0, 1).oneMinus().toVar();
+  const horizonFade = smoothstep(float(0), u.elevation.mul(0.06).add(0.03), direction.y).toVar();
+  return { thickness, threshold, horizonFade };
+};
+
+/** How much a cloud hides what's behind it in a direction: the stars, a shooting star. A thin veil dims a star a lot. */
+export const cloudCover: Node = Fn(([direction]: Node[]) => {
+  const cover = float(0).toVar();
+  If(direction.y.greaterThan(0.0001).and(u.coverage.greaterThan(0)), () => {
+    const { thickness, threshold, horizonFade } = cloudField(direction);
+    cover.assign(clamp(exp(max(0, thickness.sub(threshold)).mul(u.density).mul(-16)).oneMinus().mul(horizonFade).mul(1.15), 0, 1));
+  });
+  return cover;
+});
+
+/** The moon is drawn a little larger than it is (0.27° across its half): small as the sun, and its phase still reads. */
+const MOON_RADIUS = 0.0062;
+
+/** The moon's face, a sphere lit from where the sun really is, its seas darker; and the glow of the air around it. */
+const moonAt = (direction: Node): Node => {
+  const from = direction.sub(u.moon).toVar();
+  const apart = length(from).toVar();
+  const x = dot(from, u.moonAcross).div(MOON_RADIUS).toVar();
+  const y = dot(from, u.moonUp).div(MOON_RADIUS).toVar();
+  const toward = max(x.mul(x).add(y.mul(y)).oneMinus(), 0).sqrt();
+  const surface = u.moonAcross.mul(x).add(u.moonUp.mul(y)).sub(u.moon.mul(toward));
+  const lit = smoothstep(-0.03, 0.16, dot(surface, u.sun)).toVar();
+  // Its seas: soft blots, their edges wandering, set askew so no grid shows.
+  const face2 = vec2(x.mul(0.8).add(y.mul(0.6)), y.mul(0.8).sub(x.mul(0.6))).toVar();
+  const wander = vec2(smooth(face2.mul(2.3).add(5.2)), smooth(face2.mul(2.3).add(17.9))).sub(0.5).mul(0.9);
+  const blot = face2.add(wander).toVar();
+  const seas = smoothstep(0.36, 0.72, smooth(blot.mul(1.5).add(3.1)).mul(0.6).add(smooth(blot.mul(3.7).add(9.7)).mul(0.28)).add(smooth(blot.mul(9.1).add(1.3)).mul(0.12)));
+  const face = lit.mul(seas.mul(-0.38).add(1)).add(0.012);
+  const disc = clamp(float(MOON_RADIUS).sub(apart).div(MOON_RADIUS * 0.12), 0, 1);
+  const glow = exp(apart.div(-0.011)).mul(0.05).add(exp(apart.div(-0.05)).mul(0.012)).mul(u.moonlit);
+  return u.moonLight.mul(face.mul(disc).add(glow)).mul(step(0, dot(direction, u.moon)));
+};
+
+/**
+ * Winter's aurora: curtains of green light low over the pole, violet toward their
+ * tops, folding and rippling slowly, with fine rays running up them.
+ */
+const auroraAt = (direction: Node): Node => {
+  const flat = direction.xz.div(max(length(direction.xz), 1e-4)).toVar();
+  const pole = u.pole;
+  const around = atan(flat.x.mul(pole.z).sub(flat.y.mul(pole.x)), flat.x.mul(pole.x).add(flat.y.mul(pole.z)));
+  // Across: 80° to each side of the pole. Up: from 5° to 52° above the horizon.
+  const across = around.div((160 * Math.PI) / 180).add(0.5).toVar();
+  const up = asin(clamp(direction.y, -1, 1)).mul(180 / Math.PI).sub(5).div(47).toVar();
+  const curtain = (shiftX: number, shiftY: number, offset: number, pace: number) => {
+    const t = u.auroraClock.mul(pace).toVar();
+    const x = across.add(shiftX).toVar();
+    const fold = smooth(vec2(x.mul(5).add(offset), t.mul(0.07))).mul(0.6).add(smooth(vec2(x.mul(13).sub(offset), t.mul(0.11))).mul(0.4)).toVar();
+    const above = up.add(shiftY).sub(fold.mul(0.32).add(0.08)).toVar();
+    const rays = smooth(vec2(x.mul(90).add(offset * 7).add(t.mul(0.25)), t.mul(0.15))).mul(0.55).add(0.45);
+    const pulse = smooth(vec2(x.mul(2.5).sub(t.mul(0.05)), offset)).mul(0.35).add(0.65);
+    return smoothstep(-0.025, 0.02, above).mul(exp(max(above, 0).mul(fold.mul(2).add(3.2)).negate())).mul(rays).mul(pulse);
+  };
+  const light = curtain(0, 0, 0, 1).add(curtain(0.07, 0.06, 3.7, 0.8).mul(0.6));
+  const tint = mix(vec3(0.1, 1, 0.45), vec3(0.5, 0.16, 0.85), smoothstep(0.25, 0.75, up));
+  const ends = smoothstep(0, 0.2, across).mul(smoothstep(0.8, 1, across).oneMinus());
+  return tint.mul(light).mul(ends).mul(smoothstep(0, 0.06, direction.y)).mul(smoothstep(0.85, 1.05, up).oneMinus());
+};
+
+/** One bow, 40–42° around the point opposite the sun, violet inside and red outside, the sky a little brighter within. */
+const rainbowAt = (direction: Node): Node => {
+  const angle = acos(clamp(dot(direction, u.sun).negate(), -1, 1)).mul(180 / Math.PI).toVar();
+  const p = angle.sub(40.4).div(2).toVar();
+  const t = clamp(p, 0, 1).toVar();
+  const spectrum = vec3(
+    smoothstep(0.45, 0.85, t).add(smoothstep(0, 0.2, t).oneMinus().mul(0.3)),
+    smoothstep(0.12, 0.42, t).mul(smoothstep(0.6, 0.88, t).oneMinus()),
+    smoothstep(0.25, 0.55, t).oneMinus()
+  ).mul(0.85).add(0.15);
+  const band = smoothstep(-0.18, 0.15, p).mul(smoothstep(0.85, 1.18, p).oneMinus());
+  return spectrum.mul(band).add(smoothstep(25, 40.4, angle).oneMinus().mul(0.16)).mul(smoothstep(0, 0.08, direction.y));
+};
+
 /** The sky's light from a direction. `disc`: with the sun's disc; `fogged`: with the weather's fog at the horizon. */
-function skyFunction(air: Air, { disc, fogged }: { disc: boolean; fogged: boolean }): Node {
+function skyFunction(air: Air, { disc, fogged, lights = 0 }: { disc: boolean; fogged: boolean; lights?: number }): Node {
   return Fn(([direction]: Node[]) => {
     const found = air.sample(direction, u.sun).toVar();
     const Fex = vec3(found.a).toVar();
     const day = found.rgb.mul(u.gain).toVar();
     const cosTheta = dot(direction, u.sun).toVar();
+    // Through dusk and dawn the last light is all red: softened toward rose and amber, as the eye sees it.
+    const low = smoothstep(0.02, 0.4, direction.y).oneMinus();
+    day.assign(mix(day, mix(vec3(1.05, 0.98, 1.06), vec3(1.5, 0.95, 0.62), low).mul(luma(day)), u.dusk.mul(0.72)));
 
-    // The night's own light: a dark blue, brighter at dusk and dawn away from the sun.
-    const L0 = vec3(0.3, 0.45, 0.95).mul(0.08).toVar();
-    const dusk = smoothstep(-0.19, -0.03, u.sun.y).mul(smoothstep(-0.01, 0.06, u.sun.y).oneMinus());
-    L0.mulAssign(dusk.mul(10).mul(smoothstep(-0.5, 0.3, cosTheta).oneMinus()).add(1));
+    // The night's own light: deep blue, paler toward the horizon, more under a moon; and the
+    // blue hour, on the side away from the sun.
+    const high = smoothstep(0, 0.55, direction.y).toVar();
+    const L0 = mix(vec3(0.095, 0.138, 0.215), vec3(0.04, 0.063, 0.125), high).mul(u.night).mul(u.moonlit.mul(0.9).add(1)).toVar();
+    L0.addAssign(mix(vec3(0.17, 0.25, 0.36), vec3(0.08, 0.15, 0.3), high).mul(u.dusk).mul(smoothstep(-0.4, 0.95, cosTheta).mul(-0.6).add(1)));
 
     // As bright as the buffer holds, all colors together: clipped one by one, a golden sun turned white.
     const brightest = max(u.light.x, max(u.light.y, max(u.light.z, 1e-6)));
     const sunDisc = disc ? u.light.mul(min(Air.disc(direction, u.sun), float(45000).div(brightest))).toVar() : vec3(0);
-    const color = day.add(L0.mul(0.04)).add(sunDisc).add(vec3(0, 0.0003, 0.00075)).toVar();
+    const moon: Node = disc ? moonAt(direction).toVar() : vec3(0);
+    const color = day.add(L0).add(sunDisc).add(moon).toVar();
+    if (lights > 0) {
+      If(u.aurora.greaterThan(0.004), () => {
+        color.addAssign(auroraAt(direction).mul(u.aurora).mul(lights));
+      });
+    }
+    const deckNoise = float(1).toVar();
 
     If(direction.y.greaterThan(0.0001).and(u.coverage.greaterThan(0)), () => {
-      const at = direction.xz.div(direction.y.mul(mix(float(1), float(0.1), u.elevation))).mul(u.cloudScale).add(u.time.mul(u.cloudSpeed)).toVar();
-      const evolve = u.time.mul(u.cloudSpeed).mul(300);
-      const thickness = clamp(fbm(at.mul(1000), vec2(evolve)).mul(0.7).add(0.5), 0, 1).toVar();
-      const region = noise(at.mul(300)).mul(0.37).add(0.5);
-      const threshold = clamp(u.coverage.add(region.sub(0.5).mul(0.6)), 0, 1).oneMinus().toVar();
-      const horizonFade = smoothstep(float(0), u.elevation.mul(0.06).add(0.03), direction.y).toVar();
+      const { thickness, threshold, horizonFade } = cloudField(direction);
+      // A deck isn't one grey: thicker and thinner places drift through it.
+      const place = direction.xz.div(direction.y.mul(0.5).add(0.09)).mul(0.75).add(u.time.mul(u.cloudSpeed).mul(260)).toVar();
+      const heap = smoothstep(-0.55, 0.75, fbm(place, vec2(u.time.mul(0.006)))).toVar();
+      deckNoise.assign(mix(float(1), heap.mul(mix(float(0.7), float(1.15), u.storm)).add(mix(float(0.68), float(0.4), u.storm)), horizonFade));
       const mask = smoothstep(threshold, threshold.add(0.3), thickness).mul(horizonFade).toVar();
 
-      const sunColor = u.light.mul(0.28).toVar();
-      const ambient = day.add(vec3(0, 0.0003, 0.00075));
+      const sunColor = u.light.mul(mix(float(0.36), float(0.24), u.overcast)).toVar();
+      const ambient = day.mul(0.8).add(vec3(luma(day)).mul(0.35)).add(L0.mul(0.5));
       const depth = max(0, thickness.sub(threshold)).toVar();
       const beer = exp(depth.mul(-4)).toVar();
-      const shade = mix(float(0.45), float(1), clamp(beer.mul(sub(1, beer.mul(beer))).mul(2.6), 0, 1)).toVar();
+      const shade = mix(mix(float(0.78), float(0.45), u.overcast), float(1), clamp(beer.mul(sub(1, beer.mul(beer))).mul(2.6), 0, 1)).toVar();
       const silver = clamp(float(0.51).div(pow(sub(1.49, cosTheta.mul(1.4)), 1.5)), 0, 3);
       const edge = mask.mul(mask.oneMinus()).mul(4);
       const cloud = ambient.add(sunColor.mul(shade)).add(sunColor.mul(silver).mul(edge).mul(0.6)).toVar();
       cloud.mulAssign(max(smoothstep(-0.08, 0.3, u.sun.y), 0.03));
       // At night: skyglow and moonlight on the clouds.
-      const night = smoothstep(-0.12, -0.02, u.sun.y).oneMinus();
-      cloud.addAssign(color.mul(1.8).add(vec3(0.024, 0.028, 0.036)).mul(u.moonOnClouds.mul(2).add(1)).mul(night).mul(shade));
+      cloud.addAssign(L0.mul(0.9).add(vec3(0.02, 0.024, 0.032)).mul(u.moonOnClouds.mul(1.6).add(1)).mul(u.night).mul(shade));
+      cloud.addAssign(vec3(0.8, 0.88, 1).mul(u.flash).mul(shade).mul(0.9));
 
       const alpha = exp(depth.mul(u.density).mul(-12)).oneMinus().mul(horizonFade).toVar();
-      color.subAssign(L0.mul(0.04).add(sunDisc).mul(alpha));
+      color.subAssign(sunDisc.add(moon).mul(alpha));
       color.assign(mix(color, mix(color, cloud, Fex), alpha));
     });
 
+    if (lights === 1) {
+      If(u.rainbow.greaterThan(0.004), () => {
+        color.addAssign(rainbowAt(direction).mul(u.rainbow).mul(luma(day).add(0.25)));
+      });
+    }
+
     // An overcast sky: a grey of its own brightness, darkest at the horizon.
     // Its light is the sun's too, sifted through the deck, not only the blue sky's.
-    const sifted = dot(u.light, vec3(0.2126, 0.7152, 0.0722)).mul(max(u.sun.y, 0)).mul(0.2);
+    const sifted = dot(u.light, vec3(0.2126, 0.7152, 0.0722)).mul(max(u.sun.y, 0)).mul(0.15);
     const luminance = dot(color, vec3(0.2126, 0.7152, 0.0722)).mul(0.6).add(sifted);
     const deck = mix(float(0.5), float(1), smoothstep(0, 0.45, direction.y));
-    color.assign(mix(color, vec3(0.95, 0.97, 1).mul(luminance).mul(0.82).mul(deck), u.overcast));
+    color.assign(mix(color, mix(vec3(0.95, 0.97, 1), vec3(0.8, 0.96, 0.98), u.storm).mul(luminance).mul(0.82).mul(deck).mul(deckNoise).add(vec3(0.8, 0.88, 1).mul(u.flash).mul(deckNoise).mul(0.5)), u.overcast));
     if (fogged) color.assign(mix(color, hazeToward(direction), u.fog.mul(smoothstep(float(0), max(u.fogTop, 0.001), direction.y).oneMinus())));
     return max(color, vec3(0));
   });
@@ -175,8 +296,8 @@ export class SkyLight {
   readonly dome: THREE.Mesh;
   private readonly air = new Air();
   /** The sky as the eye sees it; as the sea mirrors it; as it lights things (its own horizon, no fog). */
-  private readonly visible = skyFunction(this.air, { disc: true, fogged: true });
-  private readonly mirroredSky = skyFunction(this.air, { disc: false, fogged: true });
+  private readonly visible = skyFunction(this.air, { disc: true, fogged: true, lights: 1 });
+  private readonly mirroredSky = skyFunction(this.air, { disc: false, fogged: true, lights: 0.6 });
   private readonly clearSky = skyFunction(this.air, { disc: false, fogged: false });
   /** Sunlight on a surface facing it, and the sky's light on a level one (over π), in the sky's own units. */
   readonly sunlight = uniform(new THREE.Vector3());
@@ -223,14 +344,16 @@ export class SkyLight {
     return (texture(this.reflected.texture, mapPlace(direction)) as Node).level(level).rgb;
   }
 
-  update(renderer: THREE.WebGPURenderer, scene: SceneSnapshot, sun: THREE.Vector3, time: number, now: number, cloud: number, dimming: number) {
+  update(renderer: THREE.WebGPURenderer, scene: SceneSnapshot, sun: THREE.Vector3, moon: THREE.Vector3, time: number, now: number, cloud: number, storm: number, dimming: number) {
+    u.storm.value = storm;
     u.sun.value.copy(sun);
     u.time.value = time;
+    u.dusk.value = THREE.MathUtils.smoothstep(-scene.sunElev, -3, 2) * (1 - THREE.MathUtils.smoothstep(-scene.sunElev, 7, 13));
     this.air.update(renderer, sun.y);
     Air.sunlight(sun.y, this.direct);
     const luma = (v: THREE.Vector3) => v.x * 0.2126 + v.y * 0.7152 + v.z * 0.0722;
     const arriving = luma(this.direct) * Math.max(0, sun.y) + Math.PI * luma(this.skylight);
-    const open = EXPOSURE * (1 + DAY_LIFT * THREE.MathUtils.smoothstep(scene.sunElev, 8, 42)) * Math.pow(Math.max(arriving, DARKEST), -ADAPTATION);
+    const open = EXPOSURE * (1 + DAY_LIFT * THREE.MathUtils.smoothstep(scene.sunElev, 5, 34) + DUSK_LIFT * u.dusk.value) * Math.pow(Math.max(arriving, DARKEST), -ADAPTATION);
     // The weather's own dimming (weather.ts) stays; the rest of the live scene's exposure is undone.
     u.gain.value = (open * 0.6) / Math.max(0.02, scene.exposure / dimming);
     u.light.value.copy(this.direct).multiplyScalar(u.gain.value);
@@ -240,6 +363,8 @@ export class SkyLight {
     u.density.value = scene.cloudDensity;
     u.elevation.value = scene.cloudElevation;
     u.overcast.value = scene.overcast;
+    u.night.value = 1 - THREE.MathUtils.smoothstep(scene.sunElev, -13, -3);
+    this.placeMoon(scene, moon);
     u.moonOnClouds.value = THREE.MathUtils.smoothstep(scene.moonElev, -1, 8) * scene.moonFraction;
     u.fog.value = atmosphere.uSkyFog.value;
     u.fogTop.value = atmosphere.uSkyFogTop.value;
@@ -247,14 +372,15 @@ export class SkyLight {
     atmosphere.uHazeRing.value.forEach((color, i) => (ring.array[i] as THREE.Vector3).set(color.r, color.g, color.b));
 
     // The sun's light on things, once the clouds have had their share.
-    this.sunlight.value.copy(u.light.value).multiplyScalar(1 - 0.97 * THREE.MathUtils.smoothstep(cloud, 0.2, 0.95));
+    // Clouds lit from inside by lightning light everything under them.
+    this.sunlight.value.copy(u.light.value).multiplyScalar(1 - 0.97 * THREE.MathUtils.smoothstep(cloud, 0.4, 0.95));
 
     const target = renderer.getRenderTarget();
     renderer.setRenderTarget(this.reflected);
     this.drawReflected.render(renderer);
     // The land's light and the haze: only when the sky changes, eight times a second at most.
     const step = (value: number, size: number) => Math.round(value / size);
-    const key = [step(scene.sunElev, 0.25), step(scene.sunAz, 0.25), Math.round(Math.log(u.gain.value) * 40), step(scene.cloudCoverage, 0.03), step(scene.overcast, 0.03), skyBehind.length].join("|");
+    const key = [step(scene.sunElev, 0.25), step(scene.sunAz, 0.25), Math.round(Math.log(u.gain.value) * 40), step(u.night.value, 0.04), step(u.moonlit.value, 0.05), step(u.dusk.value, 0.05), step(scene.cloudCoverage, 0.03), step(scene.overcast, 0.03), skyBehind.length].join("|");
     if (key !== this.key && now - this.builtAt >= 0.125 && !this.reading) {
       this.key = key;
       this.builtAt = now;
@@ -264,6 +390,18 @@ export class SkyLight {
       this.measure(renderer);
     }
     renderer.setRenderTarget(target);
+  }
+
+  /** The moon where it is, lit as brightly as sunlit rock is, through the same air as the sun: gold as it rises. */
+  private placeMoon(scene: SceneSnapshot, moon: THREE.Vector3) {
+    u.moon.value.copy(moon);
+    u.moonAcross.value.set(-moon.z, 0, moon.x).normalize();
+    u.moonUp.value.crossVectors(u.moonAcross.value, moon).normalize();
+    const up = THREE.MathUtils.smoothstep(scene.moonElev, -0.6, 0.6);
+    // By night the picture opens up: the moon is held under white, so its seas and its phase show.
+    const bright = Math.min(0.05 * u.gain.value, MOON_BRIGHTEST / Math.max(0.05, scene.exposure));
+    Air.sunlight(moon.y, u.moonLight.value).multiplyScalar(bright * up * 1.25);
+    u.moonlit.value = up * scene.moonFraction * u.night.value;
   }
 
   private measure(renderer: THREE.WebGPURenderer) {

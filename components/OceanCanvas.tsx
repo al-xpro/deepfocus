@@ -1,21 +1,22 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Canvas, useFrame, useThree, type GLProps } from "@react-three/fiber";
 import { useProgress } from "@react-three/drei";
 import { useReducedMotion } from "framer-motion";
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
 import OceanScene from "./scene/OceanScene";
 import { setSceneSeason, setSceneTimeOverride } from "./scene/sceneParams";
 import { useSeasonPreference } from "./seasonPreference";
 import { motionPrefs } from "./scene/motionPrefs";
 import { markFirstViewReady, useFirstViewReady } from "./scene/loadStage";
-import { precompile } from "./scene/precompile";
+import { useRenderer } from "./scene/precompile";
 import { hazeMeasure } from "./scene/atmosphere";
 import { chooseWeather, startSky, useSky } from "./skyStore";
 import { conditionAllowed, fallbackCondition, sceneSeasonName } from "./scene/season";
 import { CLEAR, conditionOf } from "./scene/weather";
 import { FramePacer, isSoftwareRenderer } from "./scene/softwareGpu";
+import { useWorld, World, WorldContext } from "./scene/world";
 
 /** If a first-view model never arrives, the scene opens without it after this long. */
 const GIVE_UP_AFTER = 20_000;
@@ -43,6 +44,8 @@ function SceneStart({
   pacerRef: RefObject<FramePacer | null>;
 }) {
   const { active, progress, loaded, total } = useProgress();
+  const world = useWorld();
+  const renderer = useRenderer();
   const [gaveUp, setGaveUp] = useState(false);
   const phase = useRef<"loading" | "compiling" | "drawing">("loading");
   const settled = useRef(0);
@@ -62,9 +65,9 @@ function SceneStart({
     onProgressChange?.(progress);
   }, [onProgressChange, progress]);
 
-  const frame = ({ gl, scene, camera }: { gl: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.Camera }) => {
+  const frame = (scene: THREE.Scene, camera: THREE.PerspectiveCamera, { width, height }: HTMLCanvasElement) => {
     if (phase.current === "drawing") {
-      gl.render(scene, camera);
+      world.render(renderer, scene, camera, width, height);
       if (++drawn.current === 2) {
         onReadyChange?.(true);
         // The first view is in: the rest of the scene may load (loadStage.ts).
@@ -73,15 +76,13 @@ function SceneStart({
       return;
     }
     if (phase.current !== "loading") return;
-    // The models are in and mounted, with their own changes to their shaders made
-    // (a few frames on); the sky has made the environment map the models' shaders
-    // are compiled with, and measured the haze.
-    settled.current = assetsInRef.current && scene.environment !== null && hazeMeasure.settled ? settled.current + 1 : 0;
+    // The models are in and mounted, and the sky has been measured, for the haze.
+    settled.current = assetsInRef.current && hazeMeasure.settled ? settled.current + 1 : 0;
     if (settled.current < 3) return;
     phase.current = "compiling";
-    void precompile(gl, scene, camera, [scene])
-      // Again, for anything that mounted meanwhile (the rest is compiled already).
-      .then(() => precompile(gl, scene, camera, [scene]))
+    void world
+      .compile(renderer, scene, camera, [scene])
+      .catch((error) => console.warn("The scene's shaders couldn't be compiled ahead", error))
       .then(() => {
         phase.current = "drawing";
       });
@@ -89,7 +90,7 @@ function SceneStart({
 
   // Priority 1: this callback draws the frame (React Three Fiber stops drawing on its own).
   useFrame((state) => {
-    frame(state);
+    frame(state.scene as unknown as THREE.Scene, state.camera as THREE.PerspectiveCamera, renderer.domElement);
     pacerRef.current?.drawn();
   }, 1);
 
@@ -101,11 +102,11 @@ function SceneStart({
  * once the GPU has finished the last one, instead of at every display refresh.
  */
 function SoftwarePacing({ pacerRef }: { pacerRef: RefObject<FramePacer | null> }) {
-  const gl = useThree((three) => three.gl);
+  const renderer = useRenderer();
   const invalidate = useThree((three) => three.invalidate);
 
   useEffect(() => {
-    const context = gl.getContext();
+    const context = contextOf(renderer);
     if (!(typeof WebGL2RenderingContext !== "undefined" && context instanceof WebGL2RenderingContext)) return;
     const paced = new FramePacer(context);
     pacerRef.current = paced;
@@ -120,7 +121,7 @@ function SoftwarePacing({ pacerRef }: { pacerRef: RefObject<FramePacer | null> }
       pacerRef.current = null;
       paced.dispose();
     };
-  }, [gl, invalidate, pacerRef]);
+  }, [renderer, invalidate, pacerRef]);
 
   return null;
 }
@@ -162,6 +163,22 @@ function ResolutionCheck({ onSlow }: { onSlow: () => void }) {
   });
 
   return null;
+}
+
+/** The WebGL 2 context the renderer fell back to, if it did. */
+function contextOf(renderer: THREE.WebGPURenderer) {
+  return (renderer.backend as unknown as { gl?: WebGL2RenderingContext }).gl ?? null;
+}
+
+/** `?webgl` in the address: the renderer's fallback, for browsers without WebGPU, to check it. */
+const forceWebGL = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("webgl");
+
+/** WebGPU, or by itself WebGL 2 where the browser has none. */
+async function createRenderer({ canvas }: { canvas: HTMLCanvasElement }) {
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: "high-performance", forceWebGL });
+  await renderer.init();
+  document.documentElement.dataset.renderer = contextOf(renderer) ? "webgl2" : "webgpu";
+  return renderer;
 }
 
 /**
@@ -217,6 +234,7 @@ export default function OceanCanvas({ timeOverrideHour = null, showModels = true
   // No GPU (softwareGpu.ts): frames paced to the renderer, 1× from the start.
   const [software, setSoftware] = useState(false);
   const pacer = useRef<FramePacer | null>(null);
+  const world = useMemo(() => new World(), []);
 
   return (
     <Canvas
@@ -245,22 +263,16 @@ export default function OceanCanvas({ timeOverrideHour = null, showModels = true
       }}
       onCreated={({ gl, camera }) => {
         camera.lookAt(0, 8, 0);
-        // Checking each shader for errors makes the page wait for the compiler
-        // the first time it's drawn: in development only.
-        gl.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
-        if (isSoftwareRenderer(gl.getContext())) setSoftware(true);
+        const context = contextOf(gl as unknown as THREE.WebGPURenderer);
+        if (context && isSoftwareRenderer(context)) setSoftware(true);
       }}
-      gl={{
-        toneMapping: THREE.ACESFilmicToneMapping,
-        toneMappingExposure: 0.1,
-        outputColorSpace: THREE.SRGBColorSpace,
-        powerPreference: "high-performance",
-        antialias: true,
-      }}
+      gl={createRenderer as unknown as GLProps}
     >
-      {software ? <SoftwarePacing pacerRef={pacer} /> : <ResolutionCheck onSlow={() => setMaxDpr(1)} />}
-      <SceneStart onProgressChange={onProgressChange} onReadyChange={onReadyChange} pacerRef={pacer} />
-      <OceanScene showModels={showModels} />
+      <WorldContext value={world}>
+        {software ? <SoftwarePacing pacerRef={pacer} /> : <ResolutionCheck onSlow={() => setMaxDpr(1)} />}
+        <SceneStart onProgressChange={onProgressChange} onReadyChange={onReadyChange} pacerRef={pacer} />
+        <OceanScene showModels={showModels} />
+      </WorldContext>
     </Canvas>
   );
 }

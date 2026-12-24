@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PRESETS } from "../scene/weather";
+import { PRESETS } from "../weather";
 import { PATCHES, seaFor, windSpeedOf } from "./spectrum";
 
 describe("the sea for a wind", () => {

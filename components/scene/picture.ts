@@ -1,14 +1,13 @@
 import * as THREE from "three/webgpu";
-import { dot, float, Fn, log, max, mix, pow, saturate, select, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
-import { pass } from "./waves";
+import { dot, float, Fn, If, log, max, min, mix, pow, saturate, select, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
+import { atmosphere } from "./atmosphere";
+import { live, type Node } from "./nodes";
+import { pass } from "./sea/waves";
 
 // The picture: the scene drawn in its full range of light, the sun's glare spread
 // around it (J. Jimenez, SIGGRAPH 2014), then graded and developed like the
 // realistic-ocean example's (vgpu, MIT, © 2025 Vercel, Inc.): richer mid-tones, a
 // little warmth, highlights that roll off instead of clipping, S. Hill's ACES curve.
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Node = any;
 
 const LEVELS = 6;
 const GLARE = 0.025;
@@ -16,17 +15,25 @@ const SATURATION = 1.25;
 const BALANCE = [1.02, 1, 0.98] as const;
 const VIGNETTE = 0.25;
 const KNEE = 1.2;
+/** The heat shimmer's strip, in CSS pixels below and above the horizon. */
+const BELOW = 40;
+const ABOVE = 140;
 
 const layer = () => new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
 
 export class Picture {
   readonly exposure = uniform(0.3);
+  /** The horizon's height on the picture (0 top … 1 bottom), and the picture's size in CSS pixels. */
+  private readonly horizon = uniform(0.5);
+  private readonly size = uniform(new THREE.Vector2(1, 1));
+  private readonly forward = new THREE.Vector3();
   private readonly scene = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
   private readonly down = Array.from({ length: LEVELS }, layer);
   private readonly up = Array.from({ length: LEVELS - 1 }, layer);
   private readonly texels = Array.from({ length: LEVELS }, () => uniform(new THREE.Vector2(1, 1)));
   private readonly steps: Array<{ quad: THREE.QuadMesh; to: THREE.RenderTarget }> = [];
   private readonly develop: THREE.RenderPipeline;
+  private compiling: Promise<unknown> = Promise.resolve();
   private width = 0;
   private height = 0;
 
@@ -65,6 +72,20 @@ export class Picture {
   private developed() {
     return Fn(() => {
       const at = (uv() as Node).toVar();
+      // Summer's heat shimmer: everything far off trembles in a strip around the horizon
+      // (the picture's alpha says how far each pixel is), the rocks near the viewer stand still.
+      const heat = live(atmosphere.uHeat);
+      If(heat.greaterThan(0.01), () => {
+        const clock = live(atmosphere.uHeatClock);
+        const above = this.horizon.sub(at.y).mul(this.size.y).toVar() as Node;
+        const x = at.x.mul(this.size.x).toVar();
+        const strength = smoothstep(-BELOW, -(BELOW - 14), above).mul(smoothstep(ABOVE - 50, ABOVE, above).oneMinus()).mul(heat);
+        const sway = sin(above.mul(0.8).add(clock.mul(6)).add(x.mul(0.006))).mul(0.55).add(sin(above.mul(2.1).sub(clock.mul(9.5)).add(x.mul(0.013))).mul(0.3)).add(sin(above.mul(4.7).add(clock.mul(13))).mul(0.15));
+        const boil = sin(above.mul(1.3).add(clock.mul(7.3)).add(x.mul(0.02))).mul(0.6);
+        const moved = vec2(sway.mul(3.6), boil.mul(1.4)).mul(strength).div(this.size).toVar();
+        const far = (from: Node): Node => (texture(this.scene.texture, from) as Node).level(0).a;
+        at.addAssign(moved.mul(min(far(at), far(at.add(moved)))));
+      });
       const luma = (c: Node): Node => dot(c, vec3(0.2126, 0.7152, 0.0722));
       const glare = (texture(this.up[0].texture, at) as Node).level(0).rgb.div(LEVELS);
       // Three's own ACES divides the exposure by 0.6: the land's light is tuned to that.
@@ -85,7 +106,7 @@ export class Picture {
     })();
   }
 
-  render(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, width: number, height: number) {
+  render(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, width: number, height: number) {
     if (width !== this.width || height !== this.height) {
       this.width = width;
       this.height = height;
@@ -99,6 +120,12 @@ export class Picture {
         if (i < LEVELS - 1) this.up[i].setSize(w, h);
       }
     }
+    const ratio = renderer.getPixelRatio();
+    this.size.value.set(width / ratio, height / ratio);
+    // Where a flat sea ends: straight ahead at the eye's own height.
+    camera.getWorldDirection(this.forward);
+    const flat = Math.max(Math.hypot(this.forward.x, this.forward.z), 1e-4);
+    this.horizon.value = 0.5 + (0.5 * (this.forward.y / flat)) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     renderer.setRenderTarget(this.scene);
     renderer.render(scene, camera);
     for (const { quad, to } of this.steps) {
@@ -107,6 +134,34 @@ export class Picture {
     }
     renderer.setRenderTarget(null);
     this.develop.render();
+  }
+
+  /** Compiles what's under `roots` for this picture, hidden or not; nothing of it is drawn. */
+  compile(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, roots: THREE.Object3D[]) {
+    // One at a time: the renderer keeps one compilation's state.
+    const turn = this.compiling.then(() => this.compileNow(renderer, scene, camera, roots));
+    this.compiling = turn.catch(() => {});
+    return turn;
+  }
+
+  private async compileNow(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, roots: THREE.Object3D[]) {
+    for (const root of roots) {
+      const hidden: THREE.Object3D[] = [];
+      const show = (object: THREE.Object3D) => {
+        if (object.visible) return;
+        hidden.push(object);
+        object.visible = true;
+      };
+      root.traverse(show);
+      root.traverseAncestors(show);
+      const before = renderer.getRenderTarget();
+      renderer.setRenderTarget(this.scene);
+      // What's to compile is gathered at once; only the waiting comes after.
+      const ready = renderer.compileAsync(root, camera, scene);
+      renderer.setRenderTarget(before);
+      for (const object of hidden) object.visible = false;
+      await ready;
+    }
   }
 
   dispose() {

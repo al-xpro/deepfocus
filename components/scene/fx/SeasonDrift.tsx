@@ -2,8 +2,12 @@
 
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import * as THREE from "three";
-import { getWeather, seasonal } from "../sceneFrame";
+import * as THREE from "three/webgpu";
+import { Fn, positionLocal, smoothstep, vec3 } from "three/tsl";
+import type { Node } from "../nodes";
+import { seasonal } from "../sceneFrame";
+import type { Waves } from "../sea/waves";
+import { useWorld } from "../world";
 import { OBSTACLES } from "../landscape";
 import { motionPrefs } from "../motionPrefs";
 import { seaCurrent } from "./waterPools";
@@ -330,9 +334,9 @@ function respawn(drift: Drift, swarm: Swarm, i: number, wind: number) {
   }
 }
 
-function createSwarm(kind: Kind): Swarm {
+function createSwarm(kind: Kind, waves: Waves): Swarm {
   const geometry = kind.geometry();
-  const material = new THREE.MeshStandardMaterial({
+  const material = new THREE.MeshStandardNodeMaterial({
     vertexColors: true,
     side: kind.solid ? THREE.FrontSide : THREE.DoubleSide,
     roughness: 0.8,
@@ -340,6 +344,11 @@ function createSwarm(kind: Kind): Swarm {
     envMapIntensity: 0.9,
     ...kind.material,
   });
+  // What's on the water lies on its waves; what's still in the air doesn't feel them.
+  material.positionNode = Fn(() => {
+    const p = (positionLocal as Node).toVar();
+    return p.add(vec3(0, waves.heightAt(p.xz).mul(smoothstep(1.5, 5, p.y).oneMinus()), 0));
+  })();
   const mesh = new THREE.InstancedMesh(geometry, material, kind.count);
   mesh.frustumCulled = false;
   mesh.visible = false;
@@ -376,9 +385,9 @@ function createSwarm(kind: Kind): Swarm {
   };
 }
 
-function createDrift(): Drift {
+function createDrift(waves: Waves): Drift {
   return {
-    swarms: KINDS.map(createSwarm),
+    swarms: KINDS.map((kind) => createSwarm(kind, waves)),
     rafts: new Float32Array(RAFTS * 3),
     eye: new THREE.Vector3(),
     current: new THREE.Vector2(),
@@ -407,8 +416,9 @@ function placeRaft(drift: Drift, r: number, anywhere: boolean) {
 }
 
 /** One frame: the current, the rafts, and every blossom or leaf of the season showing. */
-function step(drift: Drift, dt: number, time: number) {
-  const weather = getWeather();
+/** `blowing`: the visitor's wind, 0 … 1. */
+function step(drift: Drift, dt: number, time: number, blowing: number) {
+  const weather = { wind: blowing };
   const reduced = motionPrefs.reduced;
   const pace = reduced ? 0.35 : 1;
   // The current turns slowly; the wind speeds it.
@@ -517,6 +527,7 @@ function step(drift: Drift, dt: number, time: number) {
 export default function SeasonDrift() {
   const group = useRef<THREE.Group>(null);
   const drift = useRef<Drift | null>(null);
+  const world = useWorld();
   const camera = useThree((state) => state.camera);
 
   useEffect(() => {
@@ -526,7 +537,7 @@ export default function SeasonDrift() {
   useEffect(() => {
     const holder = group.current;
     if (!holder) return;
-    const created = createDrift();
+    const created = createDrift(world.waves);
     for (const swarm of created.swarms) holder.add(swarm.mesh);
     drift.current = created;
     return () => {
@@ -538,14 +549,14 @@ export default function SeasonDrift() {
       }
       drift.current = null;
     };
-  }, []);
+  }, [world]);
 
   useFrame((state, delta) => {
     const current = drift.current;
     if (!current) return;
     if (photoDrift) current.eye.set(photoDrift.x, 0, photoDrift.z);
     else current.eye.set(state.camera.position.x, 0, state.camera.position.z);
-    step(current, Math.min(delta, 0.05), state.clock.elapsedTime);
+    step(current, Math.min(delta, 0.05), state.clock.elapsedTime, world.wind);
   });
 
   return <group ref={group} />;

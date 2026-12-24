@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type ReactNode, type Ref } from "react";
+import { useId, useState, type Ref } from "react";
 import GlassPanel from "./GlassPanel";
 import TimePanel, { isAllLive } from "./TimePanel";
 import WallpaperPanel from "./WallpaperPanel";
@@ -28,14 +28,11 @@ export default function Dock({
   onTimeChange,
   onFocus,
   focusButtonRef,
-  skyControls,
 }: {
   timeOverride: number | null;
   onTimeChange: (hour: number | null) => void;
   onFocus: () => void;
   focusButtonRef?: Ref<HTMLButtonElement>;
-  /** More controls at the end of the time panel. */
-  skyControls?: ReactNode;
 }) {
   const now = useMinuteClock();
   const minutes = sceneMinutes(timeOverride, now);
@@ -59,7 +56,7 @@ export default function Dock({
             type="button"
             className="glass-control flex h-10 cursor-pointer items-center gap-1.5 pl-3 pr-3.5 text-sm font-normal"
           >
-            <span className="sr-only">{`Scene time, ${label}${live ? ", live" : ""}. Change the time, season or weather`}</span>
+            <span className="sr-only">{`Scene time, ${label}${live ? ", live" : ""}. Change the time, season, weather or wind`}</span>
             {/* The custom-sky dot keeps its space when hidden, so the time never moves. */}
             <span
               className={`mark-fill h-1 w-1 rounded-full bg-current transition-opacity duration-(--duration-base) ${
@@ -76,9 +73,7 @@ export default function Dock({
           </button>
         }
       >
-        <TimePanel titleId={timeTitleId} value={timeOverride} minutes={minutes ?? 0} onChange={onTimeChange}>
-          {skyControls}
-        </TimePanel>
+        <TimePanel titleId={timeTitleId} value={timeOverride} minutes={minutes ?? 0} onChange={onTimeChange} />
       </GlassPanel>
 
       <AlbumPanel />

@@ -140,9 +140,9 @@ export function isCalm(weather: Weather) {
 export function applyWeather(snapshot: SceneSnapshot, weather: Weather) {
   const { cloud, rain, snow, wind, storm, hail, fog } = weather;
   // The sky shader's coverage leaves the sky overhead nearly clear until it's
-  // well past half: a partly cloudy sky (about 0.45) takes about 0.75, so its
-  // clouds cover a good part of the sky, overhead too.
-  snapshot.cloudCoverage = THREE.MathUtils.lerp(snapshot.cloudCoverage, 0.98, 1 - Math.pow(1 - cloud, 2.5));
+  // well past half: a partly cloudy sky (about 0.45) takes about 0.55: white clouds
+  // with more blue between them than cloud, never a deck.
+  snapshot.cloudCoverage = THREE.MathUtils.lerp(snapshot.cloudCoverage, 0.98, 1 - Math.pow(1 - cloud, 1.3));
   snapshot.cloudDensity = THREE.MathUtils.lerp(snapshot.cloudDensity, 0.9, Math.pow(cloud, 0.7));
   snapshot.cloudSpeed *= 1 + 3 * wind;
   snapshot.overcast = THREE.MathUtils.smoothstep(cloud, 0.5, 1) * 0.92;

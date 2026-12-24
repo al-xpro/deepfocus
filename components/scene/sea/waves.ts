@@ -1,6 +1,8 @@
 import * as THREE from "three/webgpu";
 import { exp, float, Fn, fract, length, max, mix, pow, round, saturate, select, smoothstep, sqrt, step, texture, textureLoad, uniform, uv, vec2, vec3, vec4, ivec2, dot, cos, sin } from "three/tsl";
-import { createSeededRandom } from "../scene/random";
+import type { Node } from "../nodes";
+import { createSeededRandom } from "../random";
+import { sheltered } from "./shelter";
 import { BANDS, GRAVITY, PATCHES, seaFor, type Sea } from "./spectrum";
 
 // The moving sea, computed on the GPU (after J. Tessendorf, "Simulating Ocean
@@ -12,10 +14,6 @@ import { BANDS, GRAVITY, PATCHES, seaFor, type Sea } from "./spectrum";
 // The wind only changes the waves' heights, never where they are in their course:
 // the weather can fade from calm to storm and the sea grows with it, no jump.
 
-// TSL's types don't follow swizzles and overloads: its nodes are untyped here.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Node = any;
-
 const N = 256;
 const FIELDS = PATCHES.length;
 const WIDTH = N * FIELDS;
@@ -23,6 +21,11 @@ const FOAM_SIZE = 512;
 /** Seconds until the whole sea repeats: each wave's speed is rounded to fit it, so time never grows. */
 const LOOP = 1200;
 const TAU = Math.PI * 2;
+/** The sea's mesh (sea.ts): rings around the eye, each this much wider than the last. */
+export const RING_GROWTH = 1.026;
+export const RING_SCALE = 25;
+/** How many floating things can ask how high the water is under them. */
+const BUOYS = 64;
 const place: () => Node = () => uv();
 
 function target(width: number, height: number, options: THREE.RenderTargetOptions = {}) {
@@ -106,6 +109,15 @@ export class Waves {
   readonly crest = uniform(1);
   sea: Sea;
 
+  /** Where the eye is, over the water. */
+  readonly eye = uniform(new THREE.Vector2());
+  private readonly buoys: Array<{ x: number; z: number; y: number; found: number; wanted: boolean }> = [];
+  private askedAt = 0;
+  private readonly asked = new THREE.DataTexture(new Float32Array(BUOYS * 4), BUOYS, 1, THREE.RGBAFormat, THREE.FloatType);
+  private readonly answers = target(BUOYS, 1);
+  private readonly ask = pass(Fn(() => vec4(this.heightAt((textureLoad as Node)(this.asked, (ivec2 as Node)(place().mul(vec2(BUOYS, 1)).floor())).xy), 0, 0, 1))());
+  private asking = false;
+
   private wind = -1;
   private clock = 0;
   private readonly random = gaussians();
@@ -149,6 +161,67 @@ export class Waves {
     });
     this.foam = texture(this.foams[0].texture);
     this.foamSteps = this.foams.map((_, i) => pass(this.foamFrom(this.foams[1 - i])));
+  }
+
+  /** How much of a field moves the water at this distance from the eye: only where the sea's rings are fine enough to follow it. */
+  moves(field: number, distance: Node): Node {
+    const texel = PATCHES[field] / N;
+    return smoothstep(texel * 2, texel * 6, distance.add(RING_SCALE).mul(RING_GROWTH - 1)).oneMinus();
+  }
+
+  /** Where a point of the sea at rest is carried to. */
+  carried(rest: Node, distance: Node): Node {
+    const moved = vec3(0).toVar();
+    [0, 1].forEach((field) => {
+      const at = rest.div(PATCHES[field]).add(0.5 / N);
+      moved.addAssign((texture(this.displacement[field].texture, at) as Node).level(0).xyz.mul(this.moves(field, distance)));
+    });
+    return moved.mul(vec3(this.choppy, 1, this.choppy)).mul(sheltered(rest));
+  }
+
+  /** How high the water stands at a place, now. The waves push it sideways too: found by stepping back once. */
+  heightAt(place: Node): Node {
+    const distance = length(place.sub(this.eye)).toVar();
+    return this.carried(place.sub(this.carried(place, distance).xz), distance).y;
+  }
+
+  /** For something afloat: `at(x, z)` says how high the water is there (a moment ago, eased). Ask only while it's afloat. */
+  buoy() {
+    const slot = { x: 0, z: 0, y: 0, found: 0, wanted: false };
+    if (this.buoys.length < BUOYS) this.buoys.push(slot);
+    return {
+      at: (x: number, z: number) => {
+        slot.x = x;
+        slot.z = z;
+        slot.wanted = true;
+        return slot.y;
+      },
+    };
+  }
+
+  /** Reading back from the GPU costs a frame on some: a few times a second is enough for a swell. */
+  private askHeights(renderer: THREE.WebGPURenderer, delta: number) {
+    for (const slot of this.buoys) slot.y += (slot.found - slot.y) * (1 - Math.exp(-delta * 9));
+    this.askedAt += delta;
+    if (this.asking || this.askedAt < 0.09 || !this.buoys.some((slot) => slot.wanted)) return;
+    this.askedAt = 0;
+    const to = this.asked.image.data as Float32Array;
+    this.buoys.forEach((slot, i) => {
+      to.set([slot.x, slot.z], i * 4);
+      slot.wanted = false;
+    });
+    this.asked.needsUpdate = true;
+    renderer.setRenderTarget(this.answers);
+    this.ask.render(renderer);
+    this.asking = true;
+    renderer
+      .readRenderTargetPixelsAsync(this.answers, 0, 0, BUOYS, 1)
+      .then((raw) => {
+        const half = raw as unknown as Uint16Array;
+        this.buoys.forEach((slot, i) => (slot.found = THREE.DataUtils.fromHalfFloat(half[i * 4])));
+      })
+      .catch(() => {})
+      .finally(() => (this.asking = false));
   }
 
   /** This texel: its place in the whole target, its field, and its wave (x, z cycles per patch). */
@@ -317,12 +390,14 @@ export class Waves {
       this.foamSteps[this.foamNow].render(renderer);
       this.foam.value = this.foams[this.foamNow].texture;
     }
+    this.askHeights(renderer, delta);
     renderer.setRenderTarget(target);
   }
 
   dispose() {
-    for (const made of [...this.displacement, ...this.slopes, ...this.foams, this.initial, this.ping, this.pong]) made.dispose();
+    for (const made of [...this.displacement, ...this.slopes, ...this.foams, this.initial, this.ping, this.pong, this.answers]) made.dispose();
+    this.asked.dispose();
     this.random.dispose();
-    for (const quad of [this.start, ...this.steps.map((entry) => entry.quad), ...this.foamSteps]) (quad.material as THREE.Material).dispose();
+    for (const quad of [this.start, this.ask, ...this.steps.map((entry) => entry.quad), ...this.foamSteps]) (quad.material as THREE.Material).dispose();
   }
 }

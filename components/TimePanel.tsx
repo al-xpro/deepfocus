@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, type ReactNode } from "react";
+import { useMemo } from "react";
 import { clockParts, formatMinutes, useMinuteClock } from "./sceneClock";
 import Digits from "./Digits";
 import { getSunTimes, sunElevationAt } from "./scene/timeUtils";
 import { dayTrack } from "./timeTrack";
 import { CLEAR, CONDITION_LABELS, conditionOf, type Condition } from "./scene/weather";
 import { conditionAllowed, conditionNote, fallbackCondition, sceneSeasonName, seasonDate, SEASON_LABELS, SEASONS, type SeasonName } from "./scene/season";
+import WindControl from "./WindControl";
 import { chooseWeather, locate, useSky, type SkyState } from "./skyStore";
 import { setSeasonPreference, useSeasonPreference } from "./seasonPreference";
 
@@ -94,7 +95,8 @@ function goLive(onChange: (hour: number | null) => void) {
  * back the live time, season and weather at once; while everything is live,
  * today's season and the live weather are marked in their rows. Some weathers
  * belong to a season: snow to winter, hail to summer, and fog to any but
- * summer. Every change goes straight to the scene; the panel holds no state of
+ * summer. The wind has a slider of its
+ * own, whatever the weather. Every change goes straight to the scene; the panel holds no state of
  * its own.
  */
 export default function TimePanel({
@@ -102,7 +104,6 @@ export default function TimePanel({
   value,
   minutes,
   onChange,
-  children,
 }: {
   /** The panel's heading, which names the scrubber. */
   titleId: string;
@@ -111,8 +112,6 @@ export default function TimePanel({
   /** Minutes since midnight currently shown by the scene. */
   minutes: number;
   onChange: (hour: number | null) => void;
-  /** More controls, after the weather (the wind, on the WebGPU test page). */
-  children?: ReactNode;
 }) {
   const sky = useSky();
   const season = useSeasonPreference();
@@ -331,7 +330,7 @@ export default function TimePanel({
           })}
         </div>
       </div>
-      {children}
+      <WindControl />
     </div>
   );
 }

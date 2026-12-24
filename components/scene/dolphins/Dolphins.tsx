@@ -1,13 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useRef } from "react";
-import { useFrame, useThree } from "@react-three/fiber";
+import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import { whenFirstViewReady } from "../loadStage";
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
+import { clamp, cos, float, Fn, normalLocal, positionLocal, select, sin, step, vec3 } from "three/tsl";
 import { createPod, GRAVITY, LEAP_HEIGHT, stepPod, type Dolphin, type DolphinEvents, type World } from "./brain";
 import { waterFx } from "../fx/waterPools";
-import { precompile } from "../precompile";
+import { useWarmed } from "../precompile";
+import { perObject, toNodeMaterial, type Node } from "../nodes";
+import { useWorld } from "../world";
 import { daylightOf, frozen, getFrameSnapshot, lifeWelcome, view } from "../sceneFrame";
 import { ICE_OBSTACLES } from "../ice";
 import { motionPrefs } from "../motionPrefs";
@@ -43,46 +46,42 @@ const MAX_BEND = 0.35;
  *
  * The normals turn with the slope of both, so the light follows the bend.
  */
-const BODY_DECLARATIONS = /* glsl */ `
-  uniform float uSwimPhase;
-  uniform float uSwimAmp;
-  uniform vec2 uBend;
-  uniform float uNodeScale;
-  uniform vec3 uNodeOffset;
-  // The swim's lift at a point along the body, and its slope there (per unit of z).
-  vec2 swimAt(float z) {
-    float raw = (0.35 - z) / 1.6;
-    float along = clamp(raw, 0.0, 1.0);
-    float wave = uSwimPhase - along * 2.6;
-    float lift = uSwimAmp * 0.2 * along * along * sin(wave);
-    float slope = uSwimAmp * 0.2 * (2.0 * along * sin(wave) - 2.6 * along * along * cos(wave));
-    return vec2(lift, -slope / 1.6 * step(0.0, raw) * step(raw, 1.0));
-  }
-  // The bend is mostly in the tail stock: the head and chest are stiffer.
-  float stiffness(float z) { return z > 0.0 ? 0.45 : 1.0; }
-`;
+const swimOf = (object: THREE.Object3D) => object.userData.swim as Swim;
 
-const BODY_NORMAL = /* glsl */ `
-  #include <beginnormal_vertex>
-  {
-    // In the model's own space: the file's quantized positions carry a scale and an offset on their node.
-    float z = position.z * uNodeScale + uNodeOffset.z;
-    float rise = uBend.y * z * stiffness(z) + swimAt(z).y;
-    float side = uBend.x * z * stiffness(z);
-    objectNormal.z -= rise * objectNormal.y + side * objectNormal.x;
-  }
-`;
-
-const BODY_POSE = /* glsl */ `
-  #include <begin_vertex>
-  {
-    vec3 p = transformed * uNodeScale + uNodeOffset;
-    float k = 0.5 * p.z * p.z * stiffness(p.z);
-    p.y += uBend.y * k + swimAt(p.z).x;
-    p.x += uBend.x * k;
-    transformed = (p - uNodeOffset) / uNodeScale;
-  }
-`;
+function bodyMaterial(source: THREE.MeshStandardMaterial) {
+  const material = toNodeMaterial(source);
+  if (material.map) material.map.colorSpace = THREE.SRGBColorSpace;
+  material.envMapIntensity = 1.1;
+  material.roughness = 0.55;
+  material.metalness = 0.05;
+  const phase = perObject(0, (object) => swimOf(object).phase.value);
+  const amp = perObject(1, (object) => swimOf(object).amp.value);
+  const bend = perObject(new THREE.Vector2(), (object) => swimOf(object).bend.value);
+  // The file's quantized positions carry a scale and an offset on their node: bent in the model's own space.
+  const scale = perObject(1, (object) => object.scale.x);
+  const offset = perObject(new THREE.Vector3(), (object) => object.position);
+  material.positionNode = Fn(() => {
+    const p = (positionLocal as Node).mul(scale).add(offset).toVar();
+    // The bend is mostly in the tail stock: the head and chest are stiffer.
+    const stiff = select(p.z.greaterThan(0), float(0.45), float(1)).toVar();
+    // The swim's lift at this point along the body, and its slope there (per unit of z).
+    const raw = float(0.35).sub(p.z).div(1.6).toVar();
+    const along = clamp(raw, 0, 1).toVar();
+    const wave = phase.sub(along.mul(2.6)).toVar();
+    const lift = amp.mul(0.2).mul(along).mul(along).mul(sin(wave));
+    const slope = amp.mul(0.2).mul(along.mul(sin(wave)).mul(2).sub(along.mul(along).mul(cos(wave)).mul(2.6)));
+    const inside = step(0, raw).mul(step(raw, 1));
+    const n = (normalLocal as Node).toVar();
+    const rise = bend.y.mul(p.z).mul(stiff).sub(slope.div(1.6).mul(inside));
+    const side = bend.x.mul(p.z).mul(stiff);
+    normalLocal.assign(vec3(n.x, n.y, n.z.sub(rise.mul(n.y)).sub(side.mul(n.x))));
+    const k = p.z.mul(p.z).mul(0.5).mul(stiff).toVar();
+    p.y.addAssign(bend.y.mul(k).add(lift));
+    p.x.addAssign(bend.x.mul(k));
+    return p.sub(offset).div(scale);
+  })();
+  return material;
+}
 
 interface Swim {
   phase: { value: number };
@@ -141,9 +140,14 @@ export default function Dolphins() {
   const random = useRef<() => number>(createSeededRandom(1));
   const trails = useRef<Trail[]>([]);
 
-  const models = useMemo(
-    () =>
-      Array.from({ length: COUNT }, (_, i) => {
+  // One material for the whole pod: each dolphin's own bend comes with it (perObject).
+  const models = useMemo(() => {
+    const bodies = new Map<THREE.Material, THREE.Material>();
+    scene.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (mesh.isMesh) bodies.set(mesh.material as THREE.Material, bodyMaterial(mesh.material as THREE.MeshStandardMaterial));
+    });
+    return Array.from({ length: COUNT }, (_, i) => {
         const clone = scene.clone(true);
         // Kept on the model itself: in development React runs this memo twice and
         // keeps the first result, so a ref filled here would hold the other run's.
@@ -152,35 +156,18 @@ export default function Dolphins() {
         clone.traverse((child) => {
           const mesh = child as THREE.Mesh;
           if (!mesh.isMesh) return;
-          const material = (mesh.material as THREE.MeshStandardMaterial).clone();
-          if (material.map) material.map.colorSpace = THREE.SRGBColorSpace;
-          material.envMapIntensity = 1.1;
-          material.roughness = 0.55;
-          material.metalness = 0.05;
-          const node = { uNodeScale: { value: mesh.scale.x }, uNodeOffset: { value: mesh.position.clone() } };
-          material.onBeforeCompile = (shader) => {
-            Object.assign(shader.uniforms, node, { uSwimPhase: swim.phase, uSwimAmp: swim.amp, uBend: swim.bend });
-            shader.vertexShader = `${BODY_DECLARATIONS}\n${shader.vertexShader}`
-              .replace("#include <beginnormal_vertex>", BODY_NORMAL)
-              .replace("#include <begin_vertex>", BODY_POSE);
-          };
-          mesh.material = material;
+          mesh.userData.swim = swim;
+          mesh.material = bodies.get(mesh.material as THREE.Material) ?? mesh.material;
         });
         return clone;
-      }),
-    [scene]
-  );
+      });
+  }, [scene]);
 
-  // Shaders compiled now, for the screen and the sea's reflection: the first
-  // leap would otherwise stall a frame as the reflection first shows a dolphin.
-  const gl = useThree((three) => three.gl);
-  const worldScene = useThree((three) => three.scene);
-  const camera = useThree((three) => three.camera);
-  useEffect(() => {
-    // Once mounting has settled (in development React mounts twice).
-    const start = setTimeout(() => void precompile(gl, worldScene, camera, models), 0);
-    return () => clearTimeout(start);
-  }, [models, gl, worldScene, camera]);
+  // Shaders compiled ahead: the first leap would otherwise stall a frame.
+  useWarmed(models);
+  // The pod lives on the real surface: its water is as high as the waves where it is.
+  const { waves } = useWorld();
+  const buoys = useMemo(() => Array.from({ length: COUNT }, () => waves.buoy()), [waves]);
 
   useEffect(() => {
     random.current = createSeededRandom(randomSeed());
@@ -216,7 +203,7 @@ export default function Dolphins() {
       if (!group) return;
       if (d.phase !== "airborne" && (welcome || d.y < -2.5)) shown[d.id] = welcome;
       group.visible = shown[d.id] ?? false;
-      group.position.set(d.x, d.y, d.z);
+      group.position.set(d.x, d.y + (shown[d.id] ? buoys[i].at(d.x, d.z) : 0), d.z);
       group.rotation.set(-d.pitch, yawFor(d.heading), d.bank);
 
       const swim = models[i]?.userData.swim as Swim | undefined;

@@ -73,7 +73,7 @@ export const PRIVACY = {
         ["Your choices are kept in your browser's local storage, on your device, and are never sent anywhere:"],
         {
           list: [
-            ["the hour, the season and the weather you chose;"],
+            ["the hour, the season, the weather and the wind you chose;"],
             ["whether you shared your position;"],
             ["a focus session that's running, so it survives a reload;"],
             ["whether you've already looked around, so the hint doesn't come back."],

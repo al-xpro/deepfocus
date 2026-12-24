@@ -53,11 +53,46 @@ shimmer, the rainbow and the aurora are built in code for this project.
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), fetched by our own server
   route (`app/api/sky/route.ts`), never by the visitor's browser.
 
-## Textures
+## Sea and sky
 
-- `public/textures/waternormals.jpg`: the water normal map from the
-  [three.js examples](https://github.com/mrdoob/three.js/tree/dev/examples/textures),
-  © three.js authors, [MIT License](https://github.com/mrdoob/three.js/blob/dev/LICENSE).
+The ocean's color, its glitter and the light in its crests, the atmosphere and the final
+grading (`components/scene/sea/sea.ts`, `air.ts`, `picture.ts`) are ported to three.js's node
+language from the [realistic ocean](https://vgpu.sh/examples/realistic-ocean) example of
+[vgpu](https://github.com/vercel-labs/vgpu) and the pieces it's made of. Changed: rewritten
+for both of three's renderers, exposed for day, dusk and night, and joined to this scene's
+own weather, clouds, haze and reflections. Its license:
+
+```text
+MIT License
+
+Copyright (c) 2025 Vercel, Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+The clouds follow the sky shader of [three.js](https://github.com/mrdoob/three.js) (© three.js
+authors, [MIT License](https://github.com/mrdoob/three.js/blob/dev/LICENSE)).
+
+Methods: J. Tessendorf, "Simulating Ocean Water" (the waves); K. Hasselmann et al., 1973 (how
+high a wind raises them); S. Hillaire, "A Scalable and Production Ready Sky and Atmosphere
+Rendering Technique", EGSR 2020 (the air); J. Jimenez, SIGGRAPH 2014 (the glare); S. Hill's
+ACES curve.
 
 ## Sound
 

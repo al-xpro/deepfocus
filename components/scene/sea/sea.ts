@@ -1,10 +1,12 @@
 import * as THREE from "three/webgpu";
-import { cameraPosition, clamp, dFdx, dFdy, dot, exp, float, floor, Fn, fract, length, log2, max, min, mix, normalize, positionLocal, positionWorld, pow, reflect, reflector, saturate, screenUV, smoothstep, sqrt, texture, uniform, varyingProperty, vec2, vec3, vec4 } from "three/tsl";
-import { PLACEMENTS, placementPosition } from "../scene/landscape";
-import { hazeAt } from "./land";
-import { hazeToward, type SkyLight } from "./sky";
+import { cameraPosition, clamp, dFdx, dFdy, dot, exp, float, Fn, length, log2, max, min, mix, normalize, positionLocal, positionWorld, pow, reflect, reflector, saturate, screenUV, smoothstep, sqrt, texture, uniform, varyingProperty, vec2, vec3, vec4 } from "three/tsl";
+import { hazeAt } from "../landMaterial";
+import { noise, type Node } from "../nodes";
+import { hazeToward, skyLights, type SkyLight } from "../skyLight";
+import { SeaExtras } from "./extras";
+import { sheltered } from "./shelter";
 import { PATCHES } from "./spectrum";
-import type { Waves } from "./waves";
+import { RING_GROWTH, RING_SCALE, type Waves } from "./waves";
 
 // The sea's surface: a disc of rings around the viewer, moved by the swell and the
 // waves, and shaded in every pixel with all three fields. What a pixel is too big to
@@ -17,13 +19,8 @@ import type { Waves } from "./waves";
 // The water's color, its glitter and the light in its crests are those of vgpu's
 // realistic-ocean example (microfacet-water; MIT, © 2025 Vercel, Inc.).
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Node = any;
-
 const RINGS = 260;
 const SEGMENTS = 384;
-const GROWTH = 1.026;
-const SCALE = 25;
 
 /** The example's deep blue-green water, and the paler water around foam (linear light). */
 const SCATTER = [0.0028, 0.0145, 0.019] as const;
@@ -38,7 +35,7 @@ function rings() {
   const position = new Float32Array((RINGS + 1) * SEGMENTS * 3);
   const index = new Uint32Array(RINGS * SEGMENTS * 6);
   for (let ring = 0; ring <= RINGS; ring++) {
-    const radius = SCALE * (Math.pow(GROWTH, ring) - 1);
+    const radius = RING_SCALE * (Math.pow(RING_GROWTH, ring) - 1);
     for (let segment = 0; segment < SEGMENTS; segment++) {
       const angle = (segment / SEGMENTS) * Math.PI * 2;
       position.set([Math.cos(angle) * radius, 0, Math.sin(angle) * radius], (ring * SEGMENTS + segment) * 3);
@@ -59,37 +56,6 @@ function rings() {
   return geometry;
 }
 
-/** Sheltered water: near the rocks and the beach the waves die down, so none floods the sand or bares a rock's foot. */
-const SHELTERS = [
-  { placement: PLACEMENTS.cliffRock, reach: 60, left: 0.15 },
-  { placement: PLACEMENTS.seaStacks, reach: 60, left: 0.15 },
-  { placement: PLACEMENTS.seaStacksSmall, reach: 60, left: 0.15 },
-  { placement: PLACEMENTS.beach, reach: 220, left: 0.04 },
-].map(({ placement, reach, left }) => {
-  const at = placementPosition(placement);
-  return { x: at.x, z: at.z, radius: placement.halfExtent * placement.scale, reach, left };
-});
-
-const sheltered: Node = Fn(([p]: Node[]) => {
-  const open = float(1).toVar();
-  for (const { x, z, radius, reach, left } of SHELTERS) {
-    open.assign(min(open, mix(float(left), float(1), smoothstep(radius, radius + reach, length(p.sub(vec2(x, z)))))));
-  }
-  return open;
-});
-
-const hash: Node = Fn(([p]: Node[]) => {
-  const q = (fract(p.xyx.mul(vec3(0.1031, 0.103, 0.0973))) as Node).toVar();
-  q.addAssign(dot(q, q.yzx.add(33.33)));
-  return fract(q.x.add(q.y).mul(q.z));
-});
-const noise: Node = Fn(([p]: Node[]) => {
-  const i = (floor(p) as Node).toVar();
-  const f = (fract(p) as Node).toVar();
-  const w = f.mul(f).mul(f.mul(-2).add(3)).toVar();
-  return mix(mix(hash(i), hash(i.add(vec2(1, 0))), w.x), mix(hash(i.add(vec2(0, 1))), hash(i.add(vec2(1, 1))), w.x), w.y);
-});
-
 export class SeaSurface {
   readonly mesh: THREE.Mesh;
   /** Where the mirror lies: the sea at rest. */
@@ -102,6 +68,8 @@ export class SeaSurface {
   /** Half the lens's height, as a tangent: how far a slope moves a reflection on screen. */
   readonly lens = uniform(0.52);
   readonly pixels = uniform(450);
+  /** The rain's rings, splashes, ice, summer's foam and plankton. */
+  readonly extras = new SeaExtras();
   private readonly mirror: Node;
 
   constructor(waves: Waves, sky: SkyLight) {
@@ -116,20 +84,10 @@ export class SeaSurface {
     material.fog = false;
     material.positionNode = Fn(() => {
       const at = (positionLocal as Node).xz;
-      const rest = at.add((cameraPosition as Node).xz).toVar();
-      const cell = length(at).add(SCALE).mul(GROWTH - 1).toVar();
-      const open = sheltered(rest).toVar();
+      const rest = at.add(waves.eye).toVar();
       vRest.assign(rest);
-      vOpen.assign(open);
-      const moved = vec3(0).toVar();
-      // Each field moves the disc only where its rings are fine enough to follow it.
-      [0, 1].forEach((field) => {
-        const texel = PATCHES[field] / 256;
-        const place = rest.div(PATCHES[field]).add(0.5 / 256);
-        const weight = smoothstep(texel * 2, texel * 6, cell).oneMinus();
-        moved.addAssign((texture(waves.displacement[field].texture, place) as Node).level(0).xyz.mul(weight));
-      });
-      return vec3(rest.x, 0, rest.y).add(moved.mul(vec3(waves.choppy, 1, waves.choppy)).mul(open));
+      vOpen.assign(sheltered(rest));
+      return vec3(rest.x, 0, rest.y).add(waves.carried(rest, length(at)));
     })();
     material.colorNode = Fn(() => this.shade(waves, sky, vRest, vOpen))();
 
@@ -176,6 +134,11 @@ export class SeaSurface {
       reads.push({ slopes: read.xy.mul(gain), calm, variance });
       lost.addAssign(variance.mul(calm).mul(calm).mul(weights[field].mul(weights[field]).oneMinus()));
     });
+    // Ice stills the water it lies on; rings spread on what's open.
+    const ice = this.extras.ice(rest).toVar();
+    slope.mulAssign(ice.x.mul(0.85).oneMinus());
+    const rain = this.extras.rainRings(rest, distance).toVar();
+    slope.subAssign(this.extras.ripples(rest).add(rain.mul(0.45)).mul(ice.x.oneMinus()));
     slope.divAssign(max(squeeze, vec2(0.35)));
     const jacobian = squeeze.x.mul(squeeze.y).toVar();
     const normal = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar();
@@ -200,7 +163,7 @@ export class SeaSurface {
     const seenFacets = float(0).toVar();
     const wobble = max(length(dFdx(mean3)), length(dFdy(mean3)));
     // Looking down into the sea, its wrinkles mix a wide piece of sky: clouds keep no edges there.
-    const blur = spread.add(wobble.mul(1.5)).add(smoothstep(0.08, 0.6, facing).mul(0.3)).add(0.006).toVar();
+    const blur = spread.add(wobble.mul(1.5)).add(smoothstep(0.05, 0.45, facing).mul(0.55)).add(0.006).toVar();
     for (const [x, z] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
       const facet = normalize(mean3.sub(vec3(x, 0, z).mul(spread))).toVar();
       const toward = max(dot(facet, view), 0).toVar();
@@ -234,6 +197,8 @@ export class SeaSurface {
     const lit = saturate(dot(normal, sky.sun)).toVar();
     const scatter = vec3(...SCATTER).add(vec3(...BUBBLES).mul(saturate(density.mul(1.6))));
     const body = scatter.mul(sky.ambient.add(sky.sunlight.mul(lit).div(Math.PI))).toVar();
+    // At night the water keeps a deep blue of its own, as eyes used to the dark see it.
+    body.addAssign(vec3(0.012, 0.03, 0.066).mul(skyLights.night));
     // Light through the thin top of a crest, seen against a low sun: turquoise.
     const level = normalize(vec3(sky.sun.x, 1e-4, sky.sun.z));
     const against = saturate(dot(normalize(vec3(view.x, 1e-4, view.z)), level.negate())).toVar();
@@ -253,9 +218,11 @@ export class SeaSurface {
     const nl = saturate(dot(normal, this.toLight)).toVar();
     const nv = max(facing, 1e-4);
     const bump = nh.mul(nh).mul(a2.sub(1)).add(1).toVar();
+    // Looking down at the water near the viewer, a sheet of glare says less than its sparkle.
+    const steep = mix(float(1), float(0.22), smoothstep(0.22, 0.62, view.y)).toVar();
     const facets = a2.div(bump.mul(bump).mul(Math.PI));
     const hidden = float(0.5).div(max(nl.mul(sqrt(nv.mul(nv).mul(a2.oneMinus()).add(a2))).add(nv.mul(sqrt(nl.mul(nl).mul(a2.oneMinus()).add(a2)))), 1e-5));
-    color.addAssign((this.light as Node).mul(min(facets.mul(hidden).mul(schlick(max(dot(view, half), 0))).mul(nl), 2000)));
+    color.addAssign((this.light as Node).mul(min(facets.mul(hidden).mul(schlick(max(dot(view, half), 0))).mul(nl), 2000)).mul(steep));
 
     // Whitecaps: where the crests fold, and the foam they leave, worn into lace.
     const fine = smoothstep(0.5, 4, mean).oneMinus();
@@ -270,13 +237,16 @@ export class SeaSurface {
     const foamLight = vec3(0.86, 0.89, 0.9).mul(sky.ambient.mul(1.05).add(sky.sunlight.mul(saturate(dot(normal, sky.sun).mul(0.5).add(0.5))).div(Math.PI)));
     color.assign(mix(color, foamLight, clamp(foam, 0, 1)));
 
+    color.assign(this.extras.over(color, { rest, distance, ice, rain, slope, foam, ambient: sky.ambient, normal }));
+
     // Far off, the sea fades into the sky just over it, as the example's does: no hard line.
     const out = view.negate().toVar();
     color.assign(mix(color, sky.mirrored(normalize(vec3(out.x, 0.02, out.z)), float(0.012)), exp(distance.div(-HAZE_DISTANCE / Math.LN2)).oneMinus()));
     // And the weather's haze, in the horizon's color.
     const air = hazeAt(distance, this.seaFog, this.mist);
     color.assign(mix(color, hazeToward(view.negate()), air));
-    return vec4(max(color, vec3(0)), 1);
+    // How far: the summer's heat shimmer moves only what's far (picture.ts).
+    return vec4(max(color, vec3(0)), smoothstep(500, 1100, distance));
   }
 
   dispose() {

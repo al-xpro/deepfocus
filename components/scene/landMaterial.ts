@@ -1,38 +1,46 @@
 import * as THREE from "three/webgpu";
-import { atan, clamp, dot, exp, float, Fn, length, materialColor, materialRoughness, max, min, mix, modelWorldMatrix, normalWorld, output, positionLocal, positionView, pow, saturate, select, sin, smoothstep, sqrt, uniform, vec3, vec4 } from "three/tsl";
-import { atmosphere } from "../scene/atmosphere";
-import { landNight } from "../scene/landscape";
-import { landSnow, landWet } from "../scene/models";
+import { atan, cameraPosition, clamp, dot, exp, float, Fn, length, materialColor, materialRoughness, max, min, mix, modelWorldMatrix, normalize, normalWorld, output, positionLocal, positionView, positionWorld, pow, saturate, select, sin, smoothstep, sqrt, uniform, vec3, vec4 } from "three/tsl";
+import { atmosphere } from "./atmosphere";
+import { landSnow, landWet } from "./models";
+import { live, luma, toNodeMaterial, type Node } from "./nodes";
 
-// The land's materials for the WebGPU renderer: the live scene's own haze, night
-// look, snow and wind (landscape.tsx, models.ts), which change WebGL shader text
-// and so do nothing here, written as nodes. The numbers are the live scene's: read
-// each frame from the same objects.
+// The land's materials: its haze, its night look, the snow and the rain on it, the
+// wind in the palms. A landmark takes the haze of the sky behind it, not the average
+// all around, and keeps a dark version of its own color at night.
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Node = any;
-interface LandHaze {
+/**
+ * The land at night (set each frame by the light rig): `gain` raises its own lit
+ * color as the eye adapts (1 by day, no effect); `haze`, how much of the haze it
+ * takes then (the night horizon is dark: the full haze made it black again).
+ */
+export const landNight = { gain: { value: 1 }, haze: { value: 0.6 } };
+
+export interface LocalHazeOptions {
+  /** The most haze it takes. */
+  cap?: { value: number };
+  /** The brightest it may look, as a share of the sky behind it (a distant mountain is never brighter than its sky). */
+  ceiling?: { value: number };
+  /** How much it's drawn in the sky's own color, only shaded by its light: 0 … 1 (the volcano). */
+  silhouette?: { value: number };
+  /** Scales the night look for this model. */
+  night?: { value: number };
+  /** The brightest its night look may be (linear, on screen): 0.012 is about 30/255. */
+  nightCap?: { value: number };
+  /** The darkest it may look by day, as a share of its sky: far away, air lies between it and the eye. */
+  floor?: { value: number };
+  /** The most saturated its own lit color may be, before the haze. 1 leaves it as it is. */
+  chroma?: { value: number };
+}
+interface LandHaze extends Required<LocalHazeOptions> {
   haze: { value: THREE.Color };
-  cap: { value: number };
-  ceiling: { value: number };
-  silhouette: { value: number };
-  night: { value: number };
-  floor: { value: number };
-  nightCap: { value: number };
-  chroma: { value: number };
 }
 
-/** A number or a color the live scene keeps in `{ value }`, read each time it's drawn. */
-const live = (source: { value: number }): Node => (uniform(source.value) as Node).onRenderUpdate(() => source.value);
-
-export const land = { exposure: uniform(0.3), density: uniform(0), wind: uniform(0.2), clock: uniform(0) };
+export const land = { exposure: uniform(0.3), density: uniform(0), wind: uniform(0.2), clock: uniform(0), sunWay: uniform(new THREE.Vector3(0, 1, 0)), sunLight: uniform(new THREE.Vector3()) };
 const gain = live(landNight.gain);
 const nightHaze = live(landNight.haze);
 const snow = live(landSnow);
 const wet = live(landWet);
 const mist = live(atmosphere.uMist);
-
-const luma = (color: Node): Node => dot(color, vec3(0.2126, 0.7152, 0.0722));
 
 /**
  * How bright a grey looks on screen after three's ACES tone mapping, and the
@@ -55,7 +63,7 @@ const lightFor: Node = Fn(([bright]: Node[]) => {
 /** The haze between the eye and a depth, 0 … 1 (atmosphere.ts, HAZE_GLSL). */
 export const hazeAt: Node = Fn(([depth, density, fog]: Node[]) => exp(density.mul(depth).pow(2).negate()).mul(exp(pow(fog.mul(depth), 0.6).negate())).oneMinus());
 
-function landOutput({ haze, cap, ceiling, silhouette, night, floor, nightCap, chroma }: LandHaze) {
+function landOutput(edges: boolean, { haze, cap, ceiling, silhouette, night, floor, nightCap, chroma }: LandHaze) {
   const sky = (uniform(new THREE.Color()) as Node).onRenderUpdate(() => haze.value);
   const uCap = live(cap), uCeiling = live(ceiling), uShape = live(silhouette), uNight = live(night), uFloor = live(floor), uNightCap = live(nightCap), uChroma = live(chroma);
   return Fn(() => {
@@ -91,24 +99,16 @@ function landOutput({ haze, cap, ceiling, silhouette, night, floor, nightCap, ch
     const dim = mix(vec3(nightLight), adapted.mul(nightLight.div(adaptedLuma)), 0.5).toVar();
     dim.assign(mix(dim, vec3(0.8, 0.88, 1).mul(nightLight), uShape));
     color.assign(select(gain.greaterThan(1), max(color, dim), color));
-    return vec4(color, (output as Node).a);
+    // Its alpha says how far it is, for the heat shimmer (picture.ts); in the sea's mirror, that it's there.
+    const far = select((cameraPosition as Node).y.lessThan(0), float(1), smoothstep(500, 1100, positionView.z.negate()));
+    return vec4(color, edges ? (output as Node).a : far);
   })();
 }
 
-const converted = new WeakMap<THREE.Material, THREE.Material>();
-
-function toNodes(source: THREE.MeshStandardMaterial) {
-  const known = converted.get(source);
-  if (known) return known;
-  const material = new THREE.MeshStandardNodeMaterial();
-  const from = source as unknown as Record<string, unknown>;
-  const to = material as unknown as Record<string, unknown>;
-  for (const key in from) {
-    if (["uuid", "type", "userData", "onBeforeCompile", "customProgramCacheKey"].includes(key)) continue;
-    to[key] = from[key];
-  }
+function dress(source: THREE.MeshStandardMaterial, haze: LandHaze) {
+  const material = toNodeMaterial(source);
   material.fog = false;
-  const { snow: weathered, wind, landHaze } = source.userData as { snow?: boolean; wind?: boolean; landHaze?: LandHaze };
+  const { snow: weathered, wind, translucent } = source.userData as { snow?: boolean; wind?: boolean; translucent?: boolean };
   if (weathered) {
     const base = materialColor as Node;
     const settled = Fn(() => {
@@ -138,19 +138,32 @@ function toNodes(source: THREE.MeshStandardMaterial) {
       );
     })();
   }
-  if (landHaze) material.outputNode = landOutput(landHaze);
-  converted.set(source, material);
-  converted.set(material, material);
+  if (translucent) {
+    // Light through the leaves: a frond between the viewer and the sun glows a little with its color.
+    const through = saturate(dot(normalize((positionWorld as Node).sub(cameraPosition)), land.sunWay));
+    material.emissiveNode = (materialColor as Node).rgb.mul(land.sunLight).mul(through.mul(through).mul(0.12)) as Node;
+  }
+  material.outputNode = landOutput(source.alphaToCoverage, haze);
   return material;
 }
 
-/** Gives every model under `root` its WebGPU material (once each: call it as often as you like). */
-export function dressLand(root: THREE.Object3D) {
-  root.traverse((child) => {
+const NO_CAP = { value: 1 };
+const NO_CEILING = { value: 100 };
+const NONE = { value: 0 };
+const FULL = { value: 1 };
+const NIGHT_CAP = { value: 0.022 };
+
+/** Gives every mesh of a model its land material, once. Meshes that share a material go on sharing it. */
+export function dressLand(model: THREE.Object3D, haze: { value: THREE.Color }, options: LocalHazeOptions = {}) {
+  const all: LandHaze = { haze, cap: NO_CAP, ceiling: NO_CEILING, silhouette: NONE, night: FULL, floor: NONE, nightCap: NIGHT_CAP, chroma: FULL };
+  for (const key of Object.keys(options) as Array<keyof LocalHazeOptions>) if (options[key]) all[key] = options[key];
+  const made = new Map<THREE.Material, THREE.Material>();
+  model.traverse((child) => {
     const mesh = child as THREE.Mesh;
-    if (!mesh.isMesh || Array.isArray(mesh.material)) return;
-    const material = mesh.material as THREE.MeshStandardMaterial;
-    // Its haze is set in an effect, after it mounts: not before.
-    if (material.isMeshStandardMaterial && material.userData.landHaze) mesh.material = toNodes(material);
+    if (!mesh.isMesh || mesh.userData.dressed) return;
+    mesh.userData.dressed = true;
+    const source = mesh.material as THREE.MeshStandardMaterial;
+    if (!made.has(source)) made.set(source, dress(source, all));
+    mesh.material = made.get(source)!;
   });
 }

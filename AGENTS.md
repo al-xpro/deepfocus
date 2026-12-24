@@ -45,26 +45,36 @@ app/api/sky/            the visitor's place and weather (validated, cached, rate
 public/sw.js            the service worker that keeps each album track after its one download
 components/             interface: page, panels, the album (album.ts), the focus bell (bell.ts),
                         loader; timeTrack.ts colors the time scrubber by the day's light
-  Scene.tsx             the scene, or a still backdrop where the browser has no WebGL 2
+  Scene.tsx             the scene, or a still backdrop where the browser has no WebGPU or WebGL 2
+  WindControl.tsx       the wind slider, calm to choppy, whatever the weather (windPreference.ts)
   skyStore.ts           the live sky: place, weather, the condition chosen to preview
   GlassPanel.tsx        the panels: a popover on desktop, a sheet on phones; the popover's glass
                         and its arrow are one outline (panelShape.ts, tested)
   SiteFooter.tsx        every page's footer, with the studio's VAT number
-components/scene/       the 3D scene (React Three Fiber)
-  OceanScene.tsx        sky, environment map, stars, moon, sun, camera
-  envBuilder.ts         the environment map, rebuilt one draw per frame, the light easing in
+components/scene/       the 3D scene (React Three Fiber, on three's WebGPURenderer: WebGPU, or by
+                        itself WebGL 2 where there's none; `?webgl` in the URL forces that)
+  world.ts              the sky, the sea and the picture, moved on once a frame; useWorld()
+  OceanScene.tsx        what the scene is made of: stars, constellations, comets, camera
+  nodes.ts              what the shaders share. They're all written in TSL (three's nodes)
+  sea/spectrum.ts       the waves a wind raises (pure, tested); waves.ts moves them on the GPU
+                        (a Fourier transform in ordinary passes) and says how high the water
+                        is: heightAt() in a shader, buoy() on the page
+  sea/sea.ts            the water's surface and color; extras.ts what lies on it: ripples, rain
+                        rings, ice, foam lines, plankton; shelter.ts calm water by the land
+  air.ts                sunlight in a real atmosphere (Hillaire), and the sun's disc
+  skyLight.ts           the sky as one function of a direction: air, clouds, moon, aurora,
+                        rainbow, night. The dome, the reflections, the land's light and the
+                        haze all read it
+  picture.ts            the finished picture: full-range light, the sun's glare, the grade, the
+                        heat shimmer; compiles shaders ahead
   softwareGpu.ts        no GPU (software WebGL): frames asked for once the last one is done
   constellations.ts     the constellations the night sky draws (the field guide draws them too)
-  skyClouds.ts          the sky's clouds for the stars: they hide behind them
   skyLights.ts          when the rainbow, the aurora, the heat shimmer and the bioluminescence
-                        show (tested): Rainbow.tsx, Aurora.tsx, the rest in waterShader.ts
-  atmosphere.ts         the haze: the sky's measured horizon, mixed in before tone mapping (tested)
-  Ocean.tsx             the water
-  waterShader.ts        our changes to three's water: light, ripples, rain rings, sea ice, foam,
-                        bioluminescence, heat shimmer, haze
+                        show (tested)
+  atmosphere.ts         the haze's thickness for a weather (tested), and its colors
   SceneEncounters.tsx   lights; mounts the landscape, the dolphins, the gulls, the water effects
-  landscape.tsx         placed models: promontory, beach and its palms, rocks, the volcano; their
-                        haze, their ceiling against the sky, and their night look
+  landMaterial.ts       the land's look: haze, night, snow and rain on it, wind in the palms
+  landscape.tsx         placed models: promontory, beach and its palms, rocks, the volcano
   dolphins/             the pod: brain.ts (pure behavior, tested) and Dolphins.tsx
   life/Gulls.tsx        seagulls: fly-bys, feeding on the water, perching on the rocks
   life/gullPose.ts      the gull's poses without a rig: its wings in a shader, head, legs, feet
@@ -77,9 +87,8 @@ components/scene/       the 3D scene (React Three Fiber)
                         floes (SeasonDrift.tsx, seasonShapes.ts)
   sceneFrame.ts         the snapshot for this frame, where the view looks, the haze color
   loadStage.ts          two loading stages: the first view's models, then the rest
-  precompile.ts         shaders compiled ahead, side by side: the whole scene before its
-                        first frame (SceneStart in OceanCanvas.tsx), later models before
-                        they show (useWarmed)
+  precompile.ts         shaders compiled ahead: the whole scene before its first frame
+                        (SceneStart in OceanCanvas.tsx), later models before they show (useWarmed)
   placements.ts         where each model sits (landscape.tsx adds its look)
   sceneConfig.ts        day, twilight and night values for every scene parameter
   timeUtils.ts          sun position and the scene snapshot for a moment
@@ -110,13 +119,17 @@ public/models/          glTF models (third-party, see CREDITS.md)
 - **The frame loop:** no allocations inside `useFrame` (reuse vectors, colors and
   arrays), and no React state updates per frame. Read the scene snapshot; don't recompute
   it per component.
+- **Both renderers:** write shaders in TSL (`nodes.ts`), never GLSL or WGSL, and no compute:
+  WebGL 2 has none. Check every change with and without `?webgl`. Tone mapping comes last, on
+  the whole picture (`picture.ts`): `toneMapped: false` does nothing, and light is in the
+  scene's own units, the sky's.
 - **No stalls:** nothing may compile a shader on its first draw. Anything mounted from the
   start is compiled with the scene; a model that arrives later is hidden until its shaders
-  are ready (`useWarmed`); new variants of a material (a define, `transparent`) are
+  are ready (`useWarmed`); new variants of a material (`transparent`) are
   compiled ahead too. No synchronous reads from the GPU (`readPixels` into a buffer with
   a fence instead), and no geometry work in the page that can be measured ahead
-  (rockMap.ts). Heavy GPU work that repeats (the environment map) is spread over frames
-  (envBuilder.ts): measure a change's GPU time per frame with timer queries, not only
+  (rockMap.ts). Nothing is read back from the GPU every frame (Waves.askHeights): on WebGL it
+  stalls. Measure a change's GPU time per frame with timer queries, not only
   its frame rate on a fast GPU.
 - **No third-party requests before the visitor acts:** no trackers, no embeds, no CDN
   scripts on load. Self-host fonts, decoders and media. The page talks only to our own

@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, type CSSProperties } from "react";
-import { windSpeedOf } from "./spectrum";
+import { windSpeedOf } from "./scene/sea/spectrum";
 import { setWindPreference, useWindPreference } from "./windPreference";
 
 /** The sea a wind makes, in a sailor's words (the Beaufort scale's, up to each speed in m/s). */

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
 import { clone as cloneSkeleton } from "three/examples/jsm/utils/SkeletonUtils.js";
 
 // Models are meshopt-compressed by scripts/optimize-models.mjs; the decoder ships
@@ -29,28 +29,6 @@ export interface MaterialTuning {
   snow?: boolean;
 }
 
-/**
- * Adds a change to a material's shader, after any it already has. Each change
- * names itself in the program's cache key: two materials whose patches read
- * alike in source but differ in what they chain to never share a program.
- */
-export function extendShader(
-  material: THREE.Material,
-  name: string,
-  patch: (shader: THREE.WebGLProgramParametersWithUniforms) => void
-) {
-  if (material.userData[name]) return;
-  material.userData[name] = true;
-  const previous = material.onBeforeCompile.bind(material);
-  const previousKey = material.customProgramCacheKey();
-  material.onBeforeCompile = (shader, renderer) => {
-    previous(shader, renderer);
-    patch(shader);
-  };
-  material.customProgramCacheKey = () => `${previousKey}|${name}`;
-  material.needsUpdate = true;
-}
-
 /** How much snow lies on the land, 0 … 1 (set each frame from the weather). */
 export const landSnow = { value: 0 };
 /**
@@ -59,33 +37,6 @@ export const landSnow = { value: 0 };
  * the sun), and under a storm sky they stood out pale and bright.
  */
 export const landWet = { value: 0 };
-
-/**
- * Weather on the land: wet rock darkens; snow on faces that look up turns them
- * white and matte, the flatter the whiter, settling first on the lighter parts
- * of the texture.
- */
-export function addSnow(material: THREE.MeshStandardMaterial) {
-  extendShader(material, "snow", (shader) => {
-    shader.uniforms.uLandSnow = landSnow;
-    shader.uniforms.uLandWet = landWet;
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float uLandSnow;\nuniform float uLandWet;")
-      .replace(
-        "#include <normal_fragment_maps>",
-        `#include <normal_fragment_maps>
-        diffuseColor.rgb *= 1.0 - 0.5 * uLandWet;
-        if ( uLandSnow > 0.001 ) {
-          float up = inverseTransformDirection( normal, viewMatrix ).y;
-          // Lighter, flatter patches of the texture take the snow first.
-          float speckle = clamp( dot( diffuseColor.rgb, vec3( 0.3, 0.59, 0.11 ) ), 0.0, 1.0 );
-          float settled = smoothstep( 0.8 - 0.45 * uLandSnow, 0.95 - 0.35 * uLandSnow, up + speckle * 0.12 ) * smoothstep( 0.0, 0.35, uLandSnow );
-          diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.86, 0.89, 0.93 ), settled );
-          roughnessFactor = mix( roughnessFactor, 0.9, settled );
-        }`
-      );
-  });
-}
 
 function enhanceMaterials(model: THREE.Object3D, tuning: MaterialTuning) {
   model.traverse((child) => {
@@ -108,7 +59,8 @@ function enhanceMaterials(model: THREE.Object3D, tuning: MaterialTuning) {
       if (tuning.aoIntensity !== undefined) material.aoMapIntensity = tuning.aoIntensity;
       if (tuning.matte) material.roughnessMap = null;
       if (tuning.tint !== undefined) material.color.multiply(new THREE.Color(tuning.tint));
-      if (tuning.snow) addSnow(material);
+      // Snow and rain on it: its land material's (landMaterial.ts).
+      if (tuning.snow) material.userData.snow = true;
       material.needsUpdate = true;
     }
   });

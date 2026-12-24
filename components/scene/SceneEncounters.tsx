@@ -2,10 +2,11 @@
 
 import { Suspense, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
 import { vecFromSpherical } from "./timeUtils";
 import { frozen, getFrameSnapshot, getWeather, lightning, view } from "./sceneFrame";
-import { addPromontoryCore, BeachPalms, Landmark, landNight, PLACEMENTS, shapeBeach, Volcano } from "./landscape";
+import { addPromontoryCore, BeachPalms, Landmark, PLACEMENTS, shapeBeach, Volcano } from "./landscape";
+import { landNight } from "./landMaterial";
 import { useFirstViewReady } from "./loadStage";
 import { landSnow, landWet } from "./models";
 import Dolphins from "./dolphins/Dolphins";
@@ -25,7 +26,7 @@ const FILL_NEUTRAL = new THREE.Color(0xdde4f0);
 /** How much the land's own lit color is raised at night, as the eye adapts. */
 const NIGHT_GAIN = 7;
 
-export function EncounterLightRig() {
+function EncounterLightRig() {
   const sunLightRef = useRef<THREE.DirectionalLight>(null);
   const glareLightRef = useRef<THREE.DirectionalLight>(null);
   const fillLightRef = useRef<THREE.PointLight>(null);

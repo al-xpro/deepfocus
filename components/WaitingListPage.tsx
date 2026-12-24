@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ComponentProps, type ComponentType, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Dock from "./Dock";
 import FocusBar, { stopSession, useSession } from "./FocusMode";
 import LookHint from "./LookHint";
@@ -11,14 +11,7 @@ import SceneLoader from "./SceneLoader";
 import SiteFooter from "./SiteFooter";
 import { setTimePreference, useTimePreference } from "./timePreference";
 
-/** `SceneView`: another scene behind the same page, and `skyControls` for it (the WebGPU test page, app/lab). */
-export default function WaitlistPage({
-  SceneView = Scene,
-  skyControls,
-}: {
-  SceneView?: ComponentType<ComponentProps<typeof Scene>>;
-  skyControls?: ReactNode;
-}) {
+export default function WaitlistPage() {
   const timeOverride = useTimePreference();
   const [focusMode, setFocusMode] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -73,7 +66,7 @@ export default function WaitlistPage({
     // held sideways scrolls a whole landscape instead of squashing it.
     <div className="relative min-h-[max(100dvh,34rem)]">
       <SceneLoader visible={!ready && !gaveUpWaiting && !noScene} progress={progress} />
-      <SceneView
+      <Scene
         timeOverrideHour={timeOverride}
         onProgressChange={setProgress}
         onReadyChange={setReady}
@@ -101,7 +94,6 @@ export default function WaitlistPage({
             onTimeChange={setTimePreference}
             onFocus={enterFocus}
             focusButtonRef={focusButtonRef}
-            skyControls={skyControls}
           />
         </header>
 

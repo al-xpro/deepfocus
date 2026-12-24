@@ -1,0 +1,200 @@
+import { createContext, useContext } from "react";
+import * as THREE from "three/webgpu";
+import { float, fog, positionView, uniform } from "three/tsl";
+import { getWindPreference } from "../windPreference";
+import { atmosphere, hazeFor, type HazeParams } from "./atmosphere";
+import { MAX_RINGS, rings, seaCurrent } from "./fx/waterPools";
+import { hazeAt, land } from "./landMaterial";
+import { motionPrefs } from "./motionPrefs";
+import { live, type Node } from "./nodes";
+import { Picture } from "./picture";
+import { frozen, getFrameSnapshot, getSeason, getWeather, lightning, seasonal, summerLights } from "./sceneFrame";
+import { sceneParams } from "./sceneParams";
+import { publishSceneTone } from "./sceneTone";
+import { SeaSurface } from "./sea/sea";
+import { Waves } from "./sea/waves";
+import { auroraStrength, rainbowStrength } from "./skyLights";
+import { SkyLight, skyLights } from "./skyLight";
+import { vecFromSpherical } from "./timeUtils";
+
+// The sky, the sea and the picture they make, moved on once a frame from the
+// scene's own state: the time, the season, the weather, and the visitor's wind.
+
+/** The sky's own layer: the camera sees it, the sea's mirror doesn't (it looks the sky up). */
+export const SKY_LAYER = 1;
+const MOONLIGHT = new THREE.Color(0xc7dbff);
+/** The share of the sunlight that lights the land besides the scene's lights (the sun's disc, which the sky's map leaves out). */
+const DISC_LIGHT = 0.3;
+/** Seconds the rain's memory takes to fade once it stops, for the rainbow. */
+const AFTER_RAIN = 110;
+
+/** `?sun=elevation,azimuth` (degrees) sets the sun by hand, to compare pictures. */
+const sunByHand = (() => {
+  const given = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("sun");
+  const [elevation, azimuth] = (given ?? "").split(",").map(Number);
+  return given && Number.isFinite(elevation) && Number.isFinite(azimuth) ? { elevation, azimuth } : null;
+})();
+
+export class World {
+  readonly sky = new SkyLight();
+  /** The waves run toward the viewer from ahead, a little across. */
+  readonly waves = new Waves(new THREE.Vector2(0.55, 0.83));
+  readonly sea = new SeaSurface(this.waves, this.sky);
+  readonly sun = new THREE.DirectionalLight(0xffffff, DISC_LIGHT);
+  /** The wind on the water now, 0 … 1: it follows the visitor's slider, easing. */
+  wind = getWindPreference();
+
+  private picture: Picture | null = null;
+  private time = 0;
+  private afterRain = 0;
+  private readonly toSun = new THREE.Vector3();
+  private readonly toMoon = new THREE.Vector3();
+  private readonly moonlight = new THREE.Color();
+  private readonly haze: HazeParams = { density: 0, mist: 0, seaFog: 0, skyFog: 0, skyFogTop: 0 };
+
+  attach(scene: THREE.Scene, camera: THREE.Camera) {
+    camera.layers.enable(SKY_LAYER);
+    this.sea.mirrorOnly(camera, 0);
+    scene.environment = this.sky.environment.texture;
+    // The air between the eye and everything that isn't the land (landMaterial.ts has its own).
+    const color = uniform(atmosphere.uHazeColor.value) as Node;
+    scene.fogNode = fog(color, hazeAt((positionView as Node).z.negate(), land.density, live(atmosphere.uMist)).mul(float(1)));
+    if (process.env.NODE_ENV !== "production") Object.assign(window, { world: this, sceneCamera: camera });
+    return () => {
+      scene.environment = null;
+      scene.fogNode = null;
+    };
+  }
+
+  update(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, pixels: number, delta: number, now: number) {
+    const scene = getFrameSnapshot();
+    const weather = getWeather();
+    const dt = Math.min(delta, 0.1);
+    this.time += Math.min(delta, 1 / 30);
+    vecFromSpherical(scene.sunElev, scene.sunAz, this.toSun);
+    if (sunByHand) {
+      const [e, a] = [sunByHand.elevation, sunByHand.azimuth].map(THREE.MathUtils.degToRad);
+      this.toSun.set(Math.cos(e) * Math.sin(a), Math.sin(e), -Math.cos(e) * Math.cos(a));
+    }
+    vecFromSpherical(scene.moonElev, scene.moonAz, this.toMoon);
+
+    const haze = hazeFor(weather, this.haze, summerLights.heat);
+    atmosphere.uSeaFog.value = haze.seaFog;
+    atmosphere.uMist.value = haze.mist;
+    atmosphere.uSkyFog.value = haze.skyFog;
+    atmosphere.uSkyFogTop.value = haze.skyFogTop;
+    atmosphere.uHeat.value = summerLights.heat;
+    atmosphere.uHeatClock.value += dt * (motionPrefs.reduced ? 0.25 : 1);
+    land.density.value = haze.density;
+    land.exposure.value = scene.exposure;
+    land.wind.value = this.wind * (motionPrefs.reduced ? 0.25 : 1);
+    land.sunWay.value.copy(this.toSun);
+    land.clock.value = now;
+
+    this.updateLights(dt);
+    const { cloud, rain, snow, storm, hail } = weather;
+    const grey = THREE.MathUtils.smoothstep(cloud, 0.5, 1);
+    this.sky.update(renderer, scene, this.toSun, this.toMoon, this.time, now, cloud, storm, 1 - 0.28 * grey - 0.1 * rain - 0.14 * snow - 0.2 * storm - 0.12 * hail);
+    // The wind is the visitor's own (windPreference.ts), whatever the weather; it rises and falls, never jumps.
+    this.wind += (getWindPreference() - this.wind) * (1 - Math.exp(-dt * 1.6));
+    this.waves.eye.value.set(camera.position.x, camera.position.z);
+    this.waves.update(renderer, Math.min(delta, 1 / 20) * (motionPrefs.reduced ? 0.5 : 1), this.wind);
+
+    // The glitter: the sun's while it's up, then the moon's.
+    const { sea, sky, sun } = this;
+    if (scene.sunElev > -1.2 || sunByHand) {
+      sea.toLight.value.copy(this.toSun);
+      sea.light.value.copy(sky.sunlight.value);
+    } else {
+      const up = THREE.MathUtils.smoothstep(scene.moonElev, -1, 4) * (0.2 + 0.8 * scene.moonFraction) * (1 - 0.95 * cloud);
+      const { r, g, b } = this.moonlight.copy(MOONLIGHT).multiplyScalar(0.4 * up * THREE.MathUtils.smoothstep(-scene.sunElev, 1.2, 8));
+      sea.toLight.value.copy(this.toMoon);
+      sea.light.value.set(r, g, b);
+    }
+    land.sunLight.value.copy(sky.sunlight.value);
+    sea.seaFog.value = haze.seaFog;
+    sea.mist.value = haze.mist;
+    sea.lens.value = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    sea.pixels.value = pixels / 2;
+    this.updateExtras(scene.exposure, now);
+
+    sun.position.copy(this.toSun).multiplyScalar(300);
+    sun.color.setRGB(sky.sunlight.value.x, sky.sunlight.value.y, sky.sunlight.value.z, THREE.LinearSRGBColorSpace);
+    publishSceneTone(scene);
+  }
+
+  /** The sky's rarer lights: when each shows is decided in skyLights.ts. */
+  private updateLights(dt: number) {
+    const scene = getFrameSnapshot();
+    const { cloud, fog: mist, rain } = getWeather();
+    const latitude = sceneParams.location?.latitude ?? 40;
+    skyLights.aurora.value = 0.5 * auroraStrength({ sunElev: scene.sunElev, winter: getSeason().name === "winter", cloud, fog: mist, latitude });
+    skyLights.auroraClock.value += dt * (motionPrefs.reduced ? 0.2 : 1);
+    vecFromSpherical(0, latitude >= 0 ? 0 : 180, skyLights.pole.value);
+    const raining = THREE.MathUtils.smoothstep(rain, 0.05, 0.25);
+    this.afterRain = Math.max(raining, this.afterRain - dt / AFTER_RAIN);
+    skyLights.rainbow.value = 0.45 * rainbowStrength({ afterRain: this.afterRain, cloud, fog: mist, sunElev: scene.sunElev });
+    skyLights.flash.value = lightning.flash;
+  }
+
+  /** What lies on the water: rings from splashes, rain, ice, summer's foam and plankton. */
+  private updateExtras(exposure: number, now: number) {
+    const { extras } = this.sea;
+    const weather = getWeather();
+    let ringing = 0;
+    for (let i = 0; i < MAX_RINGS; i++) {
+      const t = rings.life[i] > 0 ? rings.age[i] / rings.life[i] : 1;
+      if (t >= 1) {
+        extras.rings[i].w = 0;
+        continue;
+      }
+      ringing = 1;
+      // The front spreads quickly, then slows; its strength comes in at once and ebbs away.
+      const front = 1.5 + rings.size[i] * 0.9 * Math.pow(rings.age[i], 0.8);
+      const fade = THREE.MathUtils.smoothstep(t, 0, 0.04) * (1 - t) * (1 - t) * (1 - THREE.MathUtils.smoothstep(t, 0.7, 1));
+      extras.rings[i].set(rings.x[i], rings.z[i], front, (rings.strength[i] * fade * 0.5) / Math.sqrt(1 + front * 0.06));
+    }
+    extras.ringing.value = ringing;
+    extras.rain.value = Math.min(1, weather.rain + weather.snow * 0.35 + weather.hail * 0.9);
+    extras.clock.value = now;
+    extras.frozen.value = frozen.ice;
+    extras.foam.value = seasonal.seaweed;
+    extras.drift.value.set(seaCurrent.offsetX, seaCurrent.offsetZ);
+    const flow = Math.hypot(seaCurrent.x, seaCurrent.z);
+    if (flow > 1e-4) extras.flow.value.set(seaCurrent.x / flow, seaCurrent.z / flow);
+    extras.glow.value = (summerLights.glow * 0.5) / Math.max(exposure, 0.05);
+    extras.iceSun.value.copy(this.sky.sunlight.value).multiplyScalar(0.3);
+    extras.iceSunWay.value.copy(this.toSun);
+  }
+
+  private pictureOf(renderer: THREE.WebGPURenderer) {
+    return (this.picture ??= new Picture(renderer));
+  }
+
+  /** Draws the frame: the scene, the sun's glare, the grade. */
+  render(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, width: number, height: number) {
+    const picture = this.pictureOf(renderer);
+    picture.exposure.value = getFrameSnapshot().exposure * (1 + lightning.flash * 0.5);
+    picture.render(renderer, scene, camera, width, height);
+  }
+
+  /** Compiles what's under `roots` ahead, shown or not, for the picture they'll be drawn into. */
+  compile(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, roots: THREE.Object3D[]) {
+    return this.pictureOf(renderer).compile(renderer, scene, camera, roots);
+  }
+
+  dispose() {
+    this.sky.dispose();
+    this.waves.dispose();
+    this.sea.dispose();
+    this.picture?.dispose();
+  }
+}
+
+export const WorldContext = createContext<World | null>(null);
+
+export function useWorld() {
+  const world = useContext(WorldContext);
+  if (!world) throw new Error("useWorld: outside the scene");
+  return world;
+}

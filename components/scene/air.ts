@@ -1,6 +1,7 @@
 import * as THREE from "three/webgpu";
 import { abs, acos, clamp, cos, dot, exp, float, Fn, length, Loop, max, min, normalize, saturate, select, sin, sqrt, step, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
-import { pass } from "./waves";
+import type { Node } from "./nodes";
+import { pass } from "./sea/waves";
 
 // The air: how sunlight scatters through a real atmosphere, from S. Hillaire, "A
 // Scalable and Production Ready Sky and Atmosphere Rendering Technique" (EGSR 2020).
@@ -10,9 +11,6 @@ import { pass } from "./waves";
 // about in it (both once), and the whole sky for the sun's height (when the sun moves).
 //
 // Distances are kilometres from the planet's center; light is relative to the sun's.
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Node = any;
 
 const GROUND = 6360;
 const TOP = 6460;
