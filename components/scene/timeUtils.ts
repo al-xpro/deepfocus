@@ -46,10 +46,7 @@ export interface SceneSnapshot extends SunMoonPosition {
   sunHaloScale: number;
   sunHaloOpacity: number;
   sunGlowColorHex: number;
-  cloudScale: number;
-  cloudSpeed: number;
   cloudCoverage: number;
-  cloudDensity: number;
   cloudElevation: number;
   /** 0 … 1: a grey cloud deck over the whole sky (set by the weather). */
   overcast: number;
@@ -469,30 +466,10 @@ export function getSceneSnapshot(
     nightFactor
   );
 
-
-
-  const cloudSpeed = blendScalar(
-    sceneConfig.clouds.daySpeed,
-    sceneConfig.clouds.twilightSpeed,
-    sceneConfig.clouds.nightSpeed,
-    noonFactor,
-    twilightFactor,
-    nightFactor
-  );
-
   const cloudCoverage = blendScalar(
     sceneConfig.clouds.dayCoverage,
     sceneConfig.clouds.twilightCoverage,
     sceneConfig.clouds.nightCoverage,
-    noonFactor,
-    twilightFactor,
-    nightFactor
-  );
-
-  const cloudDensity = blendScalar(
-    sceneConfig.clouds.dayDensity,
-    sceneConfig.clouds.twilightDensity,
-    sceneConfig.clouds.nightDensity,
     noonFactor,
     twilightFactor,
     nightFactor
@@ -565,10 +542,7 @@ export function getSceneSnapshot(
       twilightFactor,
       nightFactor
     ),
-    cloudScale: sceneConfig.clouds.scale,
-    cloudSpeed,
     cloudCoverage,
-    cloudDensity,
     cloudElevation: sceneConfig.clouds.elevation,
     overcast: 0,
   };

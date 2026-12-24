@@ -99,7 +99,7 @@ export const waterFx = {
       spawnParticle(
         x + Math.cos(angle) * 1.2, 0.2, z + Math.sin(angle) * 1.2,
         Math.cos(angle) * out + fx * forward, (6 + rand() * 11) * Math.sqrt(strength), Math.sin(angle) * out + fz * forward,
-        0.7 + rand() * 0.7, 0.45 + rand() * 0.9, 34
+        0.7 + rand() * 0.7, 0.25 + rand() * 0.55, 34
       );
     }
     const sheet = Math.round(26 * strength);
@@ -107,7 +107,7 @@ export const waterFx = {
       spawnParticle(
         x + (rand() - 0.5) * 2, 0.4, z + (rand() - 0.5) * 2,
         (rand() - 0.5) * 2.5, (10 + rand() * 9) * Math.sqrt(strength), (rand() - 0.5) * 2.5,
-        0.6 + rand() * 0.5, 0.7 + rand() * 1.1, 30
+        0.6 + rand() * 0.5, 0.9 + rand() * 1.2, 30, 1.6
       );
     }
     spawnFoam(x, z, 7 * strength, 4.5, 1);

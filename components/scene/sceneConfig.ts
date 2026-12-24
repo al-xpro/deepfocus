@@ -51,16 +51,9 @@ export const sceneConfig = {
     timeScale: 0.12,
   },
   clouds: {
-    scale: 0.00018,
-    daySpeed: 0.00002,
-    twilightSpeed: 0.00004,
-    nightSpeed: 0.000012,
     dayCoverage: 0,
     twilightCoverage: 0,
     nightCoverage: 0,
-    dayDensity: 0.18,
-    twilightDensity: 0.52,
-    nightDensity: 0.18,
     elevation: 0.56,
   },
   sun: {
