@@ -3,7 +3,7 @@ import * as THREE from "three/webgpu";
 import { float, fog, positionView, uniform } from "three/tsl";
 import { getWind } from "../windPreference";
 import { atmosphere, hazeFor, type HazeParams } from "./atmosphere";
-import { stepBreeze } from "./breeze";
+import { breeze, stepBreeze } from "./breeze";
 import { MAX_RINGS, rings, seaCurrent } from "./fx/waterPools";
 import { hazeAt, land } from "./landMaterial";
 import { motionPrefs } from "./motionPrefs";
@@ -137,7 +137,7 @@ export class World {
   /** The sky's rarer lights: when each shows is decided in skyLights.ts. */
   private updateLights(dt: number) {
     const scene = getFrameSnapshot();
-    const { cloud, fog: mist, rain } = getWeather();
+    const { cloud, fog: mist, rain, storm } = getWeather();
     const latitude = sceneParams.location?.latitude ?? 40;
     skyLights.aurora.value = 0.5 * auroraStrength({ sunElev: scene.sunElev, winter: getSeason().name === "winter", cloud, fog: mist, latitude });
     skyLights.auroraClock.value += dt * (motionPrefs.reduced ? 0.2 : 1);
@@ -145,7 +145,11 @@ export class World {
     const raining = THREE.MathUtils.smoothstep(rain, 0.05, 0.25);
     this.afterRain = Math.max(raining, this.afterRain - dt / AFTER_RAIN);
     skyLights.rainbow.value = 0.45 * rainbowStrength({ afterRain: this.afterRain, cloud, fog: mist, sunElev: scene.sunElev });
-    skyLights.flash.value = lightning.flash;
+    skyLights.flash.value = lightning.flash * lightning.near;
+    skyLights.strike.value.copy(lightning.way);
+    skyLights.shafts.value = Math.min(1, storm + 0.45 * THREE.MathUtils.smoothstep(rain, 0.15, 0.5));
+    skyLights.sweep.value = breeze.carried / 5200;
+    this.sea.storm.value = storm;
   }
 
   /** What lies on the water: rings from splashes, rain, ice, summer's foam and plankton. */

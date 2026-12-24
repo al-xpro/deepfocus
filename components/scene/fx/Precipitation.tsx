@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three/webgpu";
 import { atan, attribute, cameraViewMatrix, clamp, cos, dot, float, Fn, fract, instancedBufferAttribute, length, max, mix, normalize, select, sin, smoothstep, step, uniform, uv, varyingProperty, vec2, vec3, vec4 } from "three/tsl";
@@ -11,6 +11,7 @@ import { points, type Node } from "../nodes";
 import { getWeather, lightning } from "../sceneFrame";
 import type { Waves } from "../sea/waves";
 import { useWorld } from "../world";
+import { Lightning } from "./lightning";
 
 // Rain, snow, hail and lightning around the viewer, from the weather on
 // screen. They move entirely in the vertex shader (no work per frame on the
@@ -232,47 +233,18 @@ class Falling {
   }
 }
 
-/** A jagged bolt from the cloud base down to the sea, by midpoint displacement. */
-function boltPoints() {
-  let points = [new THREE.Vector3(0, 620, 0), new THREE.Vector3((Math.random() - 0.5) * 160, 0, (Math.random() - 0.5) * 60)];
-  let spread = 110;
-  for (let level = 0; level < 6; level++) {
-    const next: THREE.Vector3[] = [];
-    for (let i = 0; i < points.length - 1; i++) {
-      const mid = points[i].clone().lerp(points[i + 1], 0.5);
-      mid.x += (Math.random() - 0.5) * spread;
-      mid.z += (Math.random() - 0.5) * spread * 0.4;
-      next.push(points[i], mid);
-    }
-    next.push(points[points.length - 1]);
-    points = next;
-    spread *= 0.55;
-  }
-  return points;
-}
-
 export default function Precipitation() {
   const world = useWorld();
-  const boltRef = useRef<THREE.Line>(null);
-  const storm = useRef({ next: 6, start: -10 });
-
   const fields = useMemo(() => new Falling(world.waves), [world]);
 
-  const bolt = useMemo(() => {
-    const geometry = new THREE.BufferGeometry().setFromPoints(boltPoints());
-    const material = new THREE.LineBasicMaterial({ color: new THREE.Color("#dfe8ff").multiplyScalar(40), transparent: true, opacity: 0, fog: false });
-    const line = new THREE.Line(geometry, material);
-    line.frustumCulled = false;
-    return { geometry, material, line };
-  }, []);
+  const storm = useMemo(() => new Lightning(), []);
 
   useEffect(
     () => () => {
       fields.dispose();
-      bolt.geometry.dispose();
-      bolt.material.dispose();
+      storm.dispose();
     },
-    [fields, bolt]
+    [fields, storm]
   );
 
   useFrame((state) => {
@@ -281,32 +253,8 @@ export default function Precipitation() {
     const reduced = motionPrefs.reduced;
     fields.update(state.camera as THREE.PerspectiveCamera, state.size.height, { time, reduced });
 
-    // Lightning: now and then a distant bolt and a double flash, while it storms
-    // (rarely in a hailstorm: its thunder is further off).
-    const st = storm.current;
-    let flash = 0;
-    if (weather.storm > 0.25 && !reduced) {
-      if (time >= st.next) {
-        st.start = time;
-        st.next = time + (4 + Math.random() * 10) / Math.max(weather.storm, 0.3);
-        const line = boltRef.current;
-        if (line) {
-          line.geometry.setFromPoints(boltPoints());
-          const bearing = Math.random() * Math.PI * 2;
-          const distance = 1500 + Math.random() * 2500;
-          line.position.set(state.camera.position.x + Math.sin(bearing) * distance, 0, state.camera.position.z - Math.cos(bearing) * distance);
-        }
-      }
-      const t = time - st.start;
-      if (t < 0.08) flash = 1;
-      else if (t < 0.15) flash = 0.15;
-      else if (t < 0.24) flash = 0.8;
-      else if (t < 0.9) flash = 0.8 * Math.exp(-(t - 0.24) * 6);
-      flash *= weather.storm;
-    }
-    lightning.flash = flash;
-    const line = boltRef.current;
-    if (line) (line.material as THREE.LineBasicMaterial).opacity = flash > 0.3 ? flash : 0;
+    if (reduced) storm.quiet();
+    else storm.update(time, weather.storm, state.camera.position);
   });
 
   return (
@@ -314,7 +262,7 @@ export default function Precipitation() {
       <primitive object={fields.rain} />
       <primitive object={fields.snow} />
       <primitive object={fields.hail} />
-      <primitive ref={boltRef} object={bolt.line} />
+      <primitive object={storm.bolt} />
     </>
   );
 }

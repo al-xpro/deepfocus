@@ -27,6 +27,8 @@ const SEGMENTS = 384;
 /** The example's deep blue-green water, and the paler water around foam (linear light). */
 const SCATTER = [0.0028, 0.0145, 0.019] as const;
 const BUBBLES = [0.02, 0.07, 0.065] as const;
+/** Under a storm: sand and air stirred up in it. */
+const CHURNED = [0.0042, 0.0165, 0.0135] as const;
 const ROUGHNESS = 0.2;
 /** The ripples, steeper than simulated: real water has finer ones still, which roughen it. */
 const RIPPLES = 1.5;
@@ -69,6 +71,8 @@ export class SeaSurface {
   readonly toLight = uniform(new THREE.Vector3(0, 1, 0));
   readonly seaFog = uniform(0);
   readonly mist = uniform(0);
+  /** 0 … 1: churned up, the water goes a darker, murkier green. */
+  readonly storm = uniform(0);
   /** Half the lens's height, as a tangent: how far a slope moves a reflection on screen. */
   readonly lens = uniform(0.52);
   /** The rain's rings, splashes, ice, summer's foam and plankton. */
@@ -187,6 +191,8 @@ export class SeaSurface {
       seenFacets.addAssign(share);
     }
     reflection.divAssign(seenFacets);
+    // The rain roughens it too: it mirrors less of that sky.
+    reflection.mulAssign(mix(vec3(1), vec3(0.62, 0.72, 0.68), this.storm as Node));
 
     // The land in front of that sky. A slope turns the reflected ray by twice its own
     // angle: up and down the picture for a face toward the eye, far less sideways.
@@ -219,7 +225,8 @@ export class SeaSurface {
 
     // The water itself: the light that goes in and comes back.
     const lit = saturate(dot(normal, sky.sun)).toVar();
-    const scatter = vec3(...SCATTER).add(vec3(...BUBBLES).mul(saturate(density.mul(1.6))));
+    const churned = this.storm as Node;
+    const scatter = mix(vec3(...SCATTER), vec3(...CHURNED), churned).add(vec3(...BUBBLES).mul(saturate(density.mul(1.6))));
     const body = scatter.mul(sky.ambient.add(sunlight.mul(lit).div(Math.PI))).toVar();
     // At night the water keeps a deep blue of its own, as eyes used to the dark see it.
     body.addAssign(vec3(0.007, 0.018, 0.04).mul(skyLights.night));

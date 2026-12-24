@@ -1,5 +1,5 @@
 import * as THREE from "three/webgpu";
-import { atan, cameraPosition, clamp, dot, exp, float, Fn, length, materialColor, materialRoughness, max, min, mix, modelWorldMatrix, normalize, normalLocal, normalWorld, output, positionGeometry, positionLocal, positionView, positionWorld, pow, saturate, select, sin, smoothstep, sqrt, transformNormalToView, uniform, vec3, vec4 } from "three/tsl";
+import { atan, cameraPosition, clamp, dot, exp, float, Fn, length, materialColor, materialRoughness, max, min, mix, modelWorldMatrix, normalize, normalLocal, normalWorld, output, positionGeometry, positionLocal, positionView, positionWorld, pow, saturate, select, sin, smoothstep, sqrt, transformNormalToView, uniform, vec2, vec3, vec4 } from "three/tsl";
 import { atmosphere } from "./atmosphere";
 import { landSnow, landWet } from "./models";
 import { farness, live, luma, toNodeMaterial, type Node } from "./nodes";
@@ -128,7 +128,8 @@ function dress(source: THREE.MeshStandardMaterial, haze: LandHaze) {
     const rough = mix(materialRoughness as Node, float(0.9), settled) as Node;
     if (shore) {
       // Where the sea reaches it (sea/shoreNodes.ts): no snow lies there, and it's wet even on a dry day.
-      const water = surfOnLand(shore).toVar();
+      // White water shows less at night: alone on a black sea it drew a bright line.
+      const water = (surfOnLand(shore) as Node).mul(vec2(1, clamp(gain.sub(1).div(6), 0, 1).mul(-0.6).add(1))).toVar();
       const bare = mix(looks, base.rgb, water.x);
       material.colorNode = vec4(underSurf(bare, water), base.a) as Node;
       material.roughnessNode = mix(mix(rough, float(shore === "sand" ? 0.28 : 0.42), water.x), float(0.8), water.y) as Node;

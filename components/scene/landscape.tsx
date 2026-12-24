@@ -283,9 +283,11 @@ export function Volcano() {
     // Always a silhouette, barely there in fog: the cone stands above low sea mist.
     const weather = getWeather();
     const fog = weather.fog;
-    VOLCANO_HAZE_CAP.value = 0.74 + 0.23 * fog;
+    // Rain between it and the eye hides it as fog does.
+    const veiled = Math.min(1, fog + 0.7 * weather.rain + weather.storm + 0.7 * weather.snow);
+    VOLCANO_HAZE_CAP.value = 0.74 + 0.23 * fog + 0.24 * Math.max(0, veiled - fog);
     VOLCANO_NIGHT_CAP.value = 0.0022 * (1 - 0.75 * Math.min(1, fog + 0.6 * weather.rain + 0.6 * weather.snow + 0.4 * weather.storm));
-    VOLCANO_CEILING.value = 0.55 + 0.45 * THREE.MathUtils.smoothstep(fog, 0.1, 0.8);
+    VOLCANO_CEILING.value = 0.55 + 0.45 * THREE.MathUtils.smoothstep(veiled, 0.1, 0.8);
     const sprite = glow.current;
     if (!sprite) return;
     // Only in the dark: from the end of civil twilight (it showed, orange on the

@@ -52,8 +52,12 @@ const u = {
   moonLight: uniform(new THREE.Vector3()),
   moonlit: uniform(0),
   storm: uniform(0),
-  /** The storm's lightning, on the clouds. */
+  /** The storm's lightning: how bright, and toward where it strikes. */
   flash: uniform(0),
+  strike: uniform(new THREE.Vector3(0, 1, 0)),
+  /** Rain hanging from the clouds far off: how much, and how far the wind has swept it. */
+  shafts: uniform(0),
+  sweep: uniform(0),
   aurora: uniform(0),
   auroraClock: uniform(0),
   /** Toward the pole the aurora stands over. */
@@ -61,7 +65,7 @@ const u = {
   rainbow: uniform(0),
 };
 /** What the frame sets directly (world.ts). */
-export const skyLights = { aurora: u.aurora, auroraClock: u.auroraClock, pole: u.pole, rainbow: u.rainbow, flash: u.flash, night: u.night };
+export const skyLights = { aurora: u.aurora, auroraClock: u.auroraClock, pole: u.pole, rainbow: u.rainbow, flash: u.flash, strike: u.strike, shafts: u.shafts, sweep: u.sweep, night: u.night };
 
 const ring: Node = uniformArray(atmosphere.uHazeRing.value.map((c) => new THREE.Vector3(c.r, c.g, c.b)));
 
@@ -155,6 +159,24 @@ const rainbowAt = (direction: Node): Node => {
   return spectrum.mul(band).add(smoothstep(25, 40.4, angle).oneMinus().mul(0.16)).mul(smoothstep(0, 0.08, direction.y));
 };
 
+/** Lightning in the clouds: brightest where it strikes, fading around it, more through the thin places. */
+const flashAt = (direction: Node, thick: Node, billow: Node): Node => {
+  const apart = acos(clamp(dot(direction, u.strike), -1, 1)).toVar();
+  const around = exp(apart.mul(apart).mul(-14)).mul(2.6).add(exp(apart.mul(-2.4)).mul(0.5)).add(0.05);
+  // The eye, used to the dark, takes it harder at night.
+  return vec3(0.74, 0.84, 1).mul(u.flash).mul(u.night.mul(1.6).add(1)).mul(around).mul(mix(float(1.2), float(0.75), thick)).mul(mix(float(0.22), float(1.75), billow));
+};
+
+/** Curtains of rain under the clouds, far off: how much of the sky behind them they take. */
+const shaftsAt = (direction: Node): Node => {
+  const flat = normalize(direction.xz.add(vec2(1e-5, 0))).add(direction.y.mul(0.22)).toVar();
+  const wide = smoothstep(0.32, 0.8, smooth(flat.mul(3.3).add(u.sweep)));
+  const fine = smooth(flat.mul(17).add(u.sweep.mul(1.6))).mul(0.6).add(smooth(flat.mul(41).sub(u.sweep)).mul(0.4));
+  // They end in the mist over the sea, higher than the land stands.
+  const hangs = smoothstep(0.42, 0.14, direction.y).mul(smoothstep(0.035, 0.13, direction.y));
+  return wide.mul(fine.mul(0.75).add(0.45)).mul(hangs).mul(u.shafts);
+};
+
 /** The sky's light from a direction. `disc`: with the sun's disc; `fogged`: with the weather's fog at the horizon. */
 function skyFunction(air: Air, { disc, fogged, lights = 0 }: { disc: boolean; fogged: boolean; lights?: number }): Node {
   return Fn(([direction]: Node[]) => {
@@ -183,6 +205,8 @@ function skyFunction(air: Air, { disc, fogged, lights = 0 }: { disc: boolean; fo
       });
     }
     const deckNoise = float(1).toVar();
+    const thick = float(0.5).toVar();
+    const billow = float(0.5).toVar();
 
     If(direction.y.greaterThan(0.0001).and(u.coverage.greaterThan(0)), () => {
       // What the light does in the clouds there (clouds.ts); the light itself is given here.
@@ -192,7 +216,13 @@ function skyFunction(air: Air, { disc, fogged, lights = 0 }: { disc: boolean; fo
       const lit = clouds.x.div(inside).toVar();
       const open = clouds.y.div(inside).toVar();
       // A deck isn't one grey: thicker and thinner places drift through it.
-      deckNoise.assign(mix(mix(float(1.3), float(1.12), u.storm), mix(float(0.66), float(0.3), u.storm), clouds.z));
+      // Under a storm the whole deck is thick: its underside heaves and hangs in folds.
+      If(u.storm.greaterThan(0.01), () => {
+        const place = direction.xz.div(direction.y.add(0.16)).toVar();
+        place.addAssign(vec2(smooth(place.mul(1.3).add(u.sweep)), smooth(place.mul(1.3).add(41))).mul(0.9));
+        billow.assign(smoothstep(0.24, 0.78, smooth(place.mul(1.9).add(u.sweep.mul(1.4))).mul(0.56).add(smooth(place.mul(4.7).sub(u.sweep)).mul(0.29)).add(smooth(place.mul(11)).mul(0.15))));
+      });
+      deckNoise.assign(mix(float(1), mix(float(0.66), float(1.28), billow), u.storm.mul(0.9)).mul(mix(mix(float(1.3), float(1.12), u.storm), mix(float(0.66), float(0.5), u.storm), clouds.z)));
 
       const sunColor = u.light.mul(mix(float(0.36), float(0.24), u.overcast)).toVar();
       const ambient = day.mul(0.8).add(vec3(luma(day)).mul(0.35)).add(L0.mul(0.5));
@@ -202,7 +232,8 @@ function skyFunction(air: Air, { disc, fogged, lights = 0 }: { disc: boolean; fo
       cloud.mulAssign(max(smoothstep(-0.08, 0.3, u.sun.y), 0.03));
       // At night: skyglow and moonlight on the clouds.
       cloud.addAssign(L0.mul(0.9).add(vec3(0.02, 0.024, 0.032)).mul(open.mul(0.6).add(lit.mul(u.moonOnClouds).mul(2)).add(0.3)).mul(u.night));
-      cloud.addAssign(vec3(0.8, 0.88, 1).mul(u.flash).mul(open).mul(0.9));
+      thick.assign(clouds.z);
+      cloud.addAssign(flashAt(direction, thick, billow));
 
       color.subAssign(sunDisc.add(moon).mul(alpha));
       color.assign(mix(color, mix(color, cloud, Fex), alpha));
@@ -219,8 +250,13 @@ function skyFunction(air: Air, { disc, fogged, lights = 0 }: { disc: boolean; fo
     const sifted = dot(u.light, vec3(0.2126, 0.7152, 0.0722)).mul(max(u.sun.y, 0)).mul(0.15);
     const luminance = dot(color, vec3(0.2126, 0.7152, 0.0722)).mul(mix(float(0.6), float(2.1), u.night)).add(sifted);
     const deck = mix(float(0.5), float(1), smoothstep(0, 0.45, direction.y));
-    color.assign(mix(color, mix(vec3(0.95, 0.97, 1), vec3(0.8, 0.96, 0.98), u.storm).mul(luminance).mul(0.82).mul(deck).mul(deckNoise).add(vec3(0.8, 0.88, 1).mul(u.flash).mul(deckNoise).mul(0.5)), u.overcast));
-    if (fogged) color.assign(mix(color, hazeToward(direction), u.fog.mul(smoothstep(float(0), max(u.fogTop, 0.001), direction.y).oneMinus())));
+    color.assign(mix(color, mix(vec3(0.95, 0.97, 1), vec3(0.76, 0.9, 0.88), u.storm).mul(luminance).mul(0.82).mul(deck).mul(deckNoise).add(flashAt(direction, thick, billow)), u.overcast));
+    if (fogged) {
+      color.assign(mix(color, hazeToward(direction), u.fog.mul(smoothstep(float(0), max(u.fogTop, 0.001), direction.y).oneMinus())));
+      If(u.shafts.greaterThan(0.01), () => {
+        color.mulAssign(shaftsAt(direction).mul(-0.38).add(1));
+      });
+    }
     return max(color, vec3(0));
   });
 }
