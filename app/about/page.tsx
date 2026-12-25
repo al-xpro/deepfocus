@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
-import { Blocks, BODY, PageTitle, SectionTitle, WordsShell } from "@/components/Words";
+import type { ReactNode } from "react";
+import { Blocks, BODY, Caption, PageTitle, SectionTitle, WordsShell } from "@/components/Words";
+import GuideImage from "../guide/GuideImage";
 import { SITE_NAME } from "../site";
-import { ABOUT } from "./about";
-import Dive from "./Dive";
-import Plankton from "./Plankton";
+import { ABOUT, HOURS, HOURS_ALT, HOURS_CAPTION, MAKING_CAPTION } from "./about";
+import fourHours from "./four-hours.webp";
+import Making from "./Making";
 
 const title = `${ABOUT.title} · ${SITE_NAME}`;
 const { description } = ABOUT;
@@ -16,32 +18,39 @@ export const metadata: Metadata = {
   alternates: { canonical: "/about" },
 };
 
-const depthOf = (meters: number) => `${meters.toLocaleString("en")} m`;
-
-/**
- * The About page, read on the way down: it opens on the lit water under the surface and
- * darkens to the depth where sunlight ends (Dive.tsx has the gauge). The last section,
- * who made it, is in the dark, with the plankton for company.
- */
-export default function AboutPage() {
-  const last = ABOUT.sections.length - 1;
-  return (
-    <WordsShell current="/about" className="descent">
-      <Dive>
-        <PageTitle title={ABOUT.title} lead={ABOUT.lead} />
-        {ABOUT.sections.map((section, i) => (
-          <section key={section.title} data-depth={section.depth} className={`relative ${i === last ? "mt-24 pb-10 sm:mt-32" : "mt-16 sm:mt-24"}`}>
-            {i === last ? <Plankton /> : null}
-            <div className={`${BODY} relative`}>
-              <SectionTitle>{section.title}</SectionTitle>
-              <p className="mt-2 text-[0.875rem] font-light leading-relaxed text-white/60">
-                <span className="tabular-nums">{depthOf(section.depth)} down.</span> {section.light}
-              </p>
-              <Blocks blocks={section.blocks} />
-            </div>
-          </section>
+/** What each section shows under its words. */
+const FIGURES: Record<string, ReactNode> = {
+  "The setting": (
+    <figure>
+      <GuideImage src={fourHours} alt={HOURS_ALT} sizes="(min-width: 800px) 720px, 100vw" placeholder="blur" className="h-auto w-full" />
+      <p aria-hidden="true" className="mt-3 grid grid-cols-4 text-center text-[0.8125rem] font-light text-white/80">
+        {HOURS.map((hour) => (
+          <span key={hour}>{hour}</span>
         ))}
-      </Dive>
+      </p>
+      <Caption>{HOURS_CAPTION}</Caption>
+    </figure>
+  ),
+  "The making": (
+    <figure>
+      <Making titleId="making-title" />
+      <Caption>{MAKING_CAPTION}</Caption>
+    </figure>
+  ),
+};
+
+/** The About page: the setting, with a picture from the scene; the making, drawn; what's invented; who made it. */
+export default function AboutPage() {
+  return (
+    <WordsShell current="/about">
+      <PageTitle title={ABOUT.title} lead={ABOUT.lead} />
+      {ABOUT.sections.map((section) => (
+        <section key={section.title} className={`${BODY} mt-12 sm:mt-14`}>
+          <SectionTitle>{section.title}</SectionTitle>
+          <Blocks blocks={section.blocks} />
+          {FIGURES[section.title] ? <div className="mt-8 sm:mt-10">{FIGURES[section.title]}</div> : null}
+        </section>
+      ))}
     </WordsShell>
   );
 }

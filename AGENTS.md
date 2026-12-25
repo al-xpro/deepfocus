@@ -36,8 +36,9 @@ app/guide/              the field guide: its content in guide.ts (also served as
                         night sky and the heat shimmer drawn (the weather table from the
                         scene's own rules); pictures (photos/) taken in photo mode (?camera=,
                         ?drift=); the Open Graph image is the hero (opengraph-image.jpg)
-app/about/              the About page, read as a dive (Dive.tsx: the gauge); app/contact/ the
-                        Contact page and its whistle; app/privacy/ the Privacy page. Their
+app/about/              the About page: a picture from the scene (four-hours.webp, taken in photo
+                        mode) and the sea's making, drawn; app/contact/ the Contact page and
+                        the time in Italy (hours.ts, tested); app/privacy/ the Privacy page. Their
                         words are data (about.ts, contact.ts, privacy.ts; words.ts the types),
                         drawn by components/Words.tsx and written as Markdown by app/markdown.ts
 app/markdown.ts         the site as Markdown for agents: /llms.txt, and every page at its own

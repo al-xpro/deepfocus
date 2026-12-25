@@ -65,6 +65,11 @@ export function SectionTitle({ children }: { children: ReactNode }) {
   return <h2 className="rule-t rule-strong pt-6 text-[1.375rem] font-normal leading-snug tracking-[-0.015em]">{children}</h2>;
 }
 
+/** What a picture or a drawing says, under it. */
+export function Caption({ children }: { children: ReactNode }) {
+  return <figcaption className="mx-auto mt-4 max-w-[60ch] text-center text-[0.8125rem] font-light leading-relaxed text-white/60">{children}</figcaption>;
+}
+
 /** The page's name, large, and what it says in a sentence. */
 export function PageTitle({ title, lead, children }: { title: string; lead: string; children?: ReactNode }) {
   return (
@@ -76,9 +81,9 @@ export function PageTitle({ title, lead, children }: { title: string; lead: stri
   );
 }
 
-export function WordsShell({ current, className = "", children }: { current: string; className?: string; children: ReactNode }) {
+export function WordsShell({ current, children }: { current: string; children: ReactNode }) {
   return (
-    <div className={`relative flex min-h-dvh min-w-[320px] flex-col bg-ink text-text ${className}`}>
+    <div className="flex min-h-dvh min-w-[320px] flex-col bg-ink text-text">
       <header className={`${GUTTER} py-5 sm:py-8`}>
         <div className={BODY}>
           <Link href="/" className="inline-flex items-center gap-2.5 rounded-sm text-[1.0625rem] font-normal tracking-[-0.01em]">

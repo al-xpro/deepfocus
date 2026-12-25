@@ -3,7 +3,7 @@ import { Blocks, BODY, LINK, PageTitle, SectionTitle, WordsShell } from "@/compo
 import { AUTHOR, SITE_NAME } from "../site";
 import { CONTACT } from "./contact";
 import CopyEmail from "./CopyEmail";
-import Whistle from "./Whistle";
+import ItalyNow from "./ItalyNow";
 
 const title = `${CONTACT.title} · ${SITE_NAME}`;
 const { description } = CONTACT;
@@ -16,20 +16,20 @@ export const metadata: Metadata = {
   alternates: { canonical: "/contact" },
 };
 
-/** The Contact page: an address, under a whistle that can be played. No form here: nothing to send, nothing to keep. */
+/** The Contact page: the address first, then what time it is where it's read. No form here: nothing to send, nothing to keep. */
 export default function ContactPage() {
   return (
     <WordsShell current="/contact">
       <PageTitle title={CONTACT.title} lead={CONTACT.lead} />
-      <div className={`${BODY} mt-12 sm:mt-14`}>
+      <div className={`${BODY} mt-10 sm:mt-12`}>
         <p className="flex flex-wrap items-baseline gap-x-5 gap-y-2">
           <a href={`mailto:${AUTHOR.email}`} className={`${LINK} break-all text-[clamp(1.375rem,4.4vw,2.25rem)] font-normal tracking-[-0.02em]`}>
             {AUTHOR.email}
           </a>
           <CopyEmail email={AUTHOR.email} />
         </p>
-        <div className="mt-12">
-          <Whistle titleId="whistle-title" caption={CONTACT.caption} />
+        <div className="mt-12 sm:mt-14">
+          <ItalyNow titleId="hours-title" />
         </div>
       </div>
       {CONTACT.sections.map((section) => (

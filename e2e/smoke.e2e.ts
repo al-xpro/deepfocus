@@ -180,22 +180,20 @@ test("the field guide loads, with its contents and credits", async ({ page }) =>
   expect(errors).toEqual([]);
 });
 
-test("about reads as a dive, and contact gives an address and a whistle to play", async ({ page }) => {
+test("about says what this is, and contact how to write, and what time it is there", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/about");
   await expect(page.getByRole("heading", { level: 1, name: "About" })).toBeVisible();
   // Agents verify these pages by what they say: 500 characters at least.
   expect((await page.locator("main").innerText()).length).toBeGreaterThan(500);
-  const gauge = page.locator(".dive-gauge > span").first();
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  await expect(gauge).toHaveText("1,000 m");
+  await expect(page.getByRole("img", { name: /A beach with palms/ })).toBeVisible();
+  await expect(page.getByRole("img", { name: /A long swell/ })).toBeVisible();
   await page.getByRole("link", { name: "say hello" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Contact" })).toBeVisible();
   expect((await page.locator("main").innerText()).length).toBeGreaterThan(500);
   await expect(page.locator("main a[href^='mailto:']").first()).toBeVisible();
-  await page.getByRole("button", { name: "Play the whistle" }).click();
-  await expect(page.getByText("Playing", { exact: true })).toBeVisible();
-  await expect(page.getByText("Play", { exact: true })).toBeVisible();
+  // The browser's own clock is Italy's in these tests.
+  await expect(page.getByText(/where your email arrives, in Italy: the same time as yours/)).toBeVisible();
   expect(errors).toEqual([]);
 });
 

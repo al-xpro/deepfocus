@@ -41,8 +41,7 @@ export default function SiteFooter({ current, agents = "/llms.txt", className = 
               {AUTHOR.name}
             </ExternalLink>
           </li>
-          {/* Agents read it wherever it is; on a phone its room goes to the pages for people. */}
-          <li className="max-sm:hidden">
+          <li>
             <ExternalLink href={agents} className={link}>
               For agents
             </ExternalLink>
