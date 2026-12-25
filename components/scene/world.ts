@@ -50,6 +50,9 @@ export class World {
   /** The wind on the water now, 0 … 1: it follows the live wind or the visitor's slider, easing. */
   wind = getWind();
 
+  private halfWaves = false;
+  private held = 0;
+  private even = false;
   private picture: Picture | null = null;
   private afterRain = 0;
   private readonly toSun = new THREE.Vector3();
@@ -81,6 +84,11 @@ export class World {
       scene.environment = null;
       scene.fogNode = null;
     };
+  }
+
+  /** Every other frame, on a device that can't keep up (quality.ts). */
+  moveWaves(everyOther: boolean) {
+    this.halfWaves = everyOther;
   }
 
   update(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, delta: number, now: number) {
@@ -123,7 +131,13 @@ export class World {
     surf.grey.value = grey;
     surf.power.value = (0.16 + 0.84 * Math.pow(this.wind, 1.2)) * (1 - 0.9 * frozen.ice);
     this.waves.eye.value.set(camera.position.x, camera.position.z);
-    this.waves.update(renderer, Math.min(delta, 1 / 20) * (motionPrefs.reduced ? 0.5 : 1), this.wind);
+    // On a device that can't keep up (quality.ts), the waves move every other frame, twice as far.
+    this.held += Math.min(delta, 1 / 20);
+    this.even = !this.even;
+    if (!this.halfWaves || this.even) {
+      this.waves.update(renderer, this.held * (motionPrefs.reduced ? 0.5 : 1), this.wind);
+      this.held = 0;
+    }
 
     // The glitter: the sun's while it's up, then the moon's.
     const { sea, sky, sun } = this;

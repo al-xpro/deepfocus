@@ -1,6 +1,7 @@
 import * as THREE from "three/webgpu";
 import { asin, atan, Break, clamp, cos, dot, exp, float, floor, Fn, fract, If, length, Loop, max, min, mix, mod, normalize, pow, sin, smoothstep, sqrt, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 import { hash2, noise, type Node } from "./nodes";
+import { quality } from "./quality";
 import { pass } from "./sea/waves";
 
 // The clouds, with their volume: a layer of air over the sea filled with billows, and a
@@ -14,8 +15,7 @@ import { pass } from "./sea/waves";
 // hides (a); all but the last two times (a). The sky gives them their light (skyLight.ts),
 // so the clouds turn gold the moment the sun is low.
 
-const WIDTH = 1536;
-const HEIGHT = 384;
+const { width: WIDTH, height: HEIGHT } = quality.clouds;
 /** Seconds a map takes. */
 const TAKES = 1.4;
 const HURRIES = 0.3;

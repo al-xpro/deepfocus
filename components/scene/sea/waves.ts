@@ -4,6 +4,7 @@ import type { Node } from "../nodes";
 import { createSeededRandom } from "../random";
 import { sheltered } from "./shelter";
 import { BANDS, GRAVITY, PATCHES, seaFor, type Sea } from "./spectrum";
+import { quality } from "../quality";
 
 // The moving sea, computed on the GPU (after J. Tessendorf, "Simulating Ocean
 // Water", and vgpu's realistic-ocean example): hundreds of thousands of waves, each
@@ -22,7 +23,7 @@ const FOAM_SIZE = 512;
 const LOOP = 1200;
 const TAU = Math.PI * 2;
 /** The sea's mesh (sea.ts): rings around the eye, each this much wider than the last. */
-export const RING_GROWTH = 1.026;
+export const RING_GROWTH = Math.exp(6.674 / quality.rings);
 export const RING_SCALE = 25;
 /** A buoy feels the water's slope over this many meters. */
 const BESIDE = 2;

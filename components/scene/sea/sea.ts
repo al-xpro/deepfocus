@@ -1,9 +1,10 @@
 import * as THREE from "three/webgpu";
-import { cameraPosition, clamp, dFdx, dFdy, dot, exp, float, Fn, length, max, min, mix, normalize, positionLocal, positionWorld, pow, reflect, reflector, saturate, screenSize, screenUV, smoothstep, sqrt, texture, uniform, varyingProperty, vec2, vec3, vec4 } from "three/tsl";
+import { cameraPosition, clamp, dFdx, dFdy, dot, exp, float, Fn, If, length, max, min, mix, normalize, positionLocal, positionWorld, pow, reflect, reflector, saturate, screenSize, screenUV, smoothstep, sqrt, texture, uniform, varyingProperty, vec2, vec3, vec4 } from "three/tsl";
 import { cloudShade } from "../clouds";
 import { hazeAt } from "../landMaterial";
 import { shadeOnSea } from "../landShadows";
 import { luma, noise, type Node } from "../nodes";
+import { quality } from "../quality";
 import { hazeToward, skyLights, type SkyLight } from "../skyLight";
 import { SeaExtras } from "./extras";
 import { sheltered } from "./shelter";
@@ -22,8 +23,7 @@ import { RING_GROWTH, RING_SCALE, type Waves } from "./waves";
 // The water's color, its glitter and the light in its crests are those of vgpu's
 // realistic-ocean example (microfacet-water; MIT, © 2025 Vercel, Inc.).
 
-const RINGS = 260;
-const SEGMENTS = 384;
+const { rings: RINGS, segments: SEGMENTS } = quality;
 
 /** The example's deep blue-green water, and the paler water around foam (linear light). */
 const SCATTER = [0.0028, 0.0145, 0.019] as const;
@@ -83,7 +83,7 @@ export class SeaSurface {
   constructor(waves: Waves, sky: SkyLight) {
     this.level.rotation.x = -Math.PI / 2;
     this.level.updateMatrixWorld(true);
-    this.mirror = reflector({ target: this.level, resolutionScale: 0.5, generateMipmaps: true, bounces: false, samples: 4 });
+    this.mirror = reflector({ target: this.level, resolutionScale: quality.mirror, generateMipmaps: true, bounces: false, samples: 4 });
 
     const vRest: Node = varyingProperty("vec2", "vRest");
     const vOpen: Node = varyingProperty("float", "vOpen");
@@ -167,7 +167,7 @@ export class SeaSurface {
     const schlick = (cosine: Node): Node => pow(cosine.oneMinus(), 5).mul(0.98).add(0.02);
     const fresnel = schlick(max(facing, 1e-4)).toVar();
 
-    // The sky, mirrored by the pixel's own slope, and by four facets leaning as far as the
+    // The sky, mirrored by the pixel's own slope, and by facets leaning as far as the
     // slopes it doesn't show: far water scatters the sky instead of shining like glass.
     const skySlope = vec2(0).toVar();
     const skyLost = float(0).toVar();
@@ -184,7 +184,7 @@ export class SeaSurface {
     const wobble = max(length(dFdx(mean3)), length(dFdy(mean3)));
     // Looking down into the sea, its wrinkles mix a wide piece of sky: clouds keep no edges there.
     const blur = spread.add(wobble.mul(1.5)).add(smoothstep(0.05, 0.45, facing).mul(0.55)).add(0.006).toVar();
-    for (const [x, z] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+    for (const [x, z] of quality.facets) {
       const facet = normalize(mean3.sub(vec3(x, 0, z).mul(spread))).toVar();
       const toward = max(dot(facet, view), 0).toVar();
       const ray = (reflect(view.negate(), facet) as Node).toVar();
@@ -259,23 +259,27 @@ export class SeaSurface {
     const hidden = float(0.5).div(max(nl.mul(sqrt(nv.mul(nv).mul(a2.oneMinus()).add(a2))).add(nv.mul(sqrt(nl.mul(nl).mul(a2.oneMinus()).add(a2)))), 1e-5));
     color.addAssign((this.light as Node).mul(shade).mul(min(facets.mul(hidden).mul(schlick(max(dot(view, half), 0))).mul(nl).mul(steep), 2000)));
 
-    // Whitecaps: where the crests fold, and the foam they leave, worn into lace.
-    const fine = smoothstep(0.5, 4, mean).oneMinus();
-    // Streaks along the wind, broken into threads.
-    const { x: wx, y: wz } = waves.heading.clone().normalize();
-    const streak = vec2(rest.x.mul(wx).add(rest.y.mul(wz)).mul(0.36), rest.y.mul(wx).sub(rest.x.mul(wz))).toVar();
-    streak.addAssign(vec2(noise(rest.mul(0.21)), noise(rest.mul(0.21).add(31.7))).mul(1.8));
-    const thread = (scale: number, from: number) => noise(streak.mul(scale).add(from)).mul(2).sub(1).abs();
-    const ragged = thread(0.8, 0).mul(0.5).add(thread(2.1, 9.1).mul(0.32)).add(thread(5.7, 3.7).mul(0.18)).toVar();
-    const lace = smoothstep(ragged.sub(0.05), ragged.add(0.45), density.mul(0.8)).toVar();
-    const foam = mix(density.mul(density).mul(0.5), lace, fine).mul(smoothstep(0.01, 0.12, density)).mul(min(float(1), float(9).div(max(long, 1)))).mul(0.9).toVar();
-    const foamLight = vec3(0.86, 0.89, 0.9).mul(sky.ambient.mul(1.05).add(sunlight.mul(saturate(dot(normal, this.toLight).mul(0.5).add(0.5))).div(Math.PI)));
-    // Surf is the sea itself, paler with the air in it: only its thickest threads go white.
-    const surfing = saturate(surf.x.sub(broken).mul(3)).toVar();
-    const paler = body.mul(1.5).add(foamLight.mul(vec3(0.24, 0.35, 0.39))).toVar();
-    paler.assign(mix(paler, vec3(luma(paler)), 0.3));
-    const threads = smoothstep(0.55, 0.95, foam.mul(noise(rest.mul(0.9)).mul(0.7).add(0.55)));
-    color.assign(mix(color, mix(foamLight, mix(paler, foamLight, threads.mul(0.5)), surfing), clamp(foam.mul(surfing.mul(-0.2).add(1)), 0, 1)));
+    // Whitecaps: where the crests fold, and the foam they leave, worn into lace. Worked out
+    // only where there is some: most of the sea has none.
+    const foam = float(0).toVar();
+    If(density.greaterThan(0.01), () => {
+      const fine = smoothstep(0.5, 4, mean).oneMinus();
+      // Streaks along the wind, broken into threads.
+      const { x: wx, y: wz } = waves.heading.clone().normalize();
+      const streak = vec2(rest.x.mul(wx).add(rest.y.mul(wz)).mul(0.36), rest.y.mul(wx).sub(rest.x.mul(wz))).toVar();
+      streak.addAssign(vec2(noise(rest.mul(0.21)), noise(rest.mul(0.21).add(31.7))).mul(1.8));
+      const thread = (scale: number, from: number) => noise(streak.mul(scale).add(from)).mul(2).sub(1).abs();
+      const ragged = thread(0.8, 0).mul(0.5).add(thread(2.1, 9.1).mul(0.32)).add(thread(5.7, 3.7).mul(0.18)).toVar();
+      const lace = smoothstep(ragged.sub(0.05), ragged.add(0.45), density.mul(0.8)).toVar();
+      foam.assign(mix(density.mul(density).mul(0.5), lace, fine).mul(smoothstep(0.01, 0.12, density)).mul(min(float(1), float(9).div(max(long, 1)))).mul(0.9));
+      const foamLight = vec3(0.86, 0.89, 0.9).mul(sky.ambient.mul(1.05).add(sunlight.mul(saturate(dot(normal, this.toLight).mul(0.5).add(0.5))).div(Math.PI)));
+      // Surf is the sea itself, paler with the air in it: only its thickest threads go white.
+      const surfing = saturate(surf.x.sub(broken).mul(3)).toVar();
+      const paler = body.mul(1.5).add(foamLight.mul(vec3(0.24, 0.35, 0.39))).toVar();
+      paler.assign(mix(paler, vec3(luma(paler)), 0.3));
+      const threads = smoothstep(0.55, 0.95, foam.mul(noise(rest.mul(0.9)).mul(0.7).add(0.55)));
+      color.assign(mix(color, mix(foamLight, mix(paler, foamLight, threads.mul(0.5)), surfing), clamp(foam.mul(surfing.mul(-0.2).add(1)), 0, 1)));
+    });
 
     color.assign(this.extras.over(color, { rest, distance, ice, rain, rings, slope, foam, land: surf.w, ambient: sky.ambient, view }));
 

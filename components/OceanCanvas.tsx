@@ -17,6 +17,7 @@ import { conditionAllowed, fallbackCondition, sceneSeasonName } from "./scene/se
 import { CLEAR, conditionOf } from "./scene/weather";
 import { FramePacer, isSoftwareRenderer } from "./scene/softwareGpu";
 import { useWorld, World, WorldContext } from "./scene/world";
+import { Pace, STEPS, type Step } from "./scene/quality";
 
 /** If a first-view model never arrives, the scene opens without it after this long. */
 const GIVE_UP_AFTER = 20_000;
@@ -126,40 +127,40 @@ function SoftwarePacing({ pacerRef }: { pacerRef: RefObject<FramePacer | null> }
   return null;
 }
 
-/** Frame times kept for the resolution check (more than three seconds at 120 fps). */
-const FRAME_SAMPLES = new Float32Array(512);
-
 /**
- * The resolution, decided once: a few seconds after the scene appears (once the
- * second loading stage has settled), the median frame time over three seconds;
- * a device that can't hold about 45 frames a second gets 1× the CSS pixels
- * instead of 1.5×, and keeps it. It never changes while the visitor looks
- * around: following the frame rate (drei's PerformanceMonitor) switched the
- * resolution down and up again as frames dipped during a drag, and the whole
- * view changed sharpness as it turned.
+ * Holds the frame rate: a second after the scene appears, and from then on, a device that
+ * can't show about 60 frames a second gets a softer picture, then calmer work (quality.ts,
+ * Pace). One way, and never while the visitor turns the view.
  */
-function ResolutionCheck({ onSlow }: { onSlow: () => void }) {
+function KeepPace({ onStep }: { onStep: (step: Step) => void }) {
   const ready = useFirstViewReady();
+  const world = useWorld();
+  const pace = useRef<Pace | null>(null);
   const from = useRef(-1);
-  const count = useRef(0);
-  const done = useRef(false);
+  const turning = useRef(false);
+
+  useEffect(() => {
+    const down = () => (turning.current = true);
+    const up = () => (turning.current = false);
+    window.addEventListener("pointerdown", down);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    return () => {
+      window.removeEventListener("pointerdown", down);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+    };
+  }, []);
 
   useFrame((state, delta) => {
-    if (done.current || !ready) return;
-    const now = state.clock.elapsedTime;
-    if (from.current < 0) from.current = now + 4;
-    if (now < from.current) return;
-    if (count.current < FRAME_SAMPLES.length) FRAME_SAMPLES[count.current++] = delta;
-    if (now < from.current + 3) return;
-    // Too few frames (the tab was hidden): measure again.
-    if (count.current < 60) {
-      from.current = now;
-      count.current = 0;
-      return;
-    }
-    done.current = true;
-    const median = FRAME_SAMPLES.subarray(0, count.current).sort()[Math.floor(count.current / 2)];
-    if (median > 1 / 45) onSlow();
+    if (!ready) return;
+    if (from.current < 0) from.current = state.clock.elapsedTime + 1;
+    if (state.clock.elapsedTime < from.current) return;
+    pace.current ??= new Pace();
+    const step = pace.current.frame(delta * 1000, !turning.current);
+    if (step === null) return;
+    world.moveWaves(STEPS[step].halfWaves);
+    onStep(STEPS[step]);
   });
 
   return null;
@@ -172,10 +173,12 @@ function contextOf(renderer: THREE.WebGPURenderer) {
 
 /** `?webgl` in the address: the renderer's fallback, for browsers without WebGPU, to check it. */
 const forceWebGL = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("webgl");
+/** `?gpu` in development: the renderer times its passes on the GPU (renderer.info.render.timestamp), to see what costs. */
+const timed = process.env.NODE_ENV !== "production" && typeof window !== "undefined" && new URLSearchParams(window.location.search).has("gpu");
 
 /** WebGPU, or by itself WebGL 2 where the browser has none. */
 async function createRenderer({ canvas }: { canvas: HTMLCanvasElement }) {
-  const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: "high-performance", forceWebGL });
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: "high-performance", forceWebGL, trackTimestamp: timed });
   await renderer.init();
   document.documentElement.dataset.renderer = contextOf(renderer) ? "webgl2" : "webgpu";
   return renderer;
@@ -228,9 +231,9 @@ export default function OceanCanvas({ timeOverrideHour = null, showModels = true
     startSky();
   }, []);
 
-  // The resolution: up to 1.5× the CSS pixels, or 1× on a device that can't keep up
-  // (ResolutionCheck, decided once), and from the start on a software renderer.
-  const [maxDpr, setMaxDpr] = useState(1.5);
+  // The resolution: up to 1.5× the CSS pixels, less on a device that can't keep up
+  // (KeepPace), and 1× from the start on a software renderer.
+  const [maxDpr, setMaxDpr] = useState(STEPS[0].dpr);
   // No GPU (softwareGpu.ts): frames paced to the renderer, 1× from the start.
   const [software, setSoftware] = useState(false);
   const pacer = useRef<FramePacer | null>(null);
@@ -245,7 +248,7 @@ export default function OceanCanvas({ timeOverrideHour = null, showModels = true
           look around.
         </span>
       }
-      dpr={[1, software ? 1 : maxDpr]}
+      dpr={[Math.min(1, maxDpr), software ? 1 : maxDpr]}
       // The land's shadows are its own (scene/landShadows.ts); the renderer only has to allow them.
       shadows="percentage"
       frameloop={software ? "demand" : "always"}
@@ -271,7 +274,7 @@ export default function OceanCanvas({ timeOverrideHour = null, showModels = true
       gl={createRenderer as unknown as GLProps}
     >
       <WorldContext value={world}>
-        {software ? <SoftwarePacing pacerRef={pacer} /> : <ResolutionCheck onSlow={() => setMaxDpr(1)} />}
+        {software ? <SoftwarePacing pacerRef={pacer} /> : <KeepPace onStep={({ dpr }) => setMaxDpr(dpr)} />}
         <SceneStart onProgressChange={onProgressChange} onReadyChange={onReadyChange} pacerRef={pacer} />
         <OceanScene showModels={showModels} />
       </WorldContext>

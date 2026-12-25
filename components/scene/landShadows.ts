@@ -1,6 +1,7 @@
 import * as THREE from "three/webgpu";
 import { clamp, dot, float, floor, Fn, fract, If, mix, normalWorld, positionWorld, step, texture, uniform, vec2 } from "three/tsl";
 import type { Node } from "./nodes";
+import { quality } from "./quality";
 
 // The land's own shadows, and the ones it lays on the sea. Each stretch of land is drawn
 // once from where the sun stands, and what the sun can't see is in shade. The land doesn't
@@ -8,7 +9,7 @@ import type { Node } from "./nodes";
 
 export type LandRegion = "stacks" | "beach" | "promontory";
 
-const SIZE = 1024;
+const SIZE = quality.shadows;
 /** The sun moving this far (radians) draws the shadows again. */
 const TURN = 0.0018;
 /** Seconds a shadow takes to come in once its land has arrived. */
