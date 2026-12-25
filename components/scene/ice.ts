@@ -2,7 +2,7 @@ import type { Obstacle } from "./dolphins/brain";
 
 // Where the sea freezes in winter: a frozen bay behind the starting view,
 // around the sea stacks and the beach (pack ice that breaks into floes toward
-// its edge, drawn by the water's shader, Ocean.tsx). Small floes drift near
+// its edge, drawn by the water's shader, sea/extras.ts). Small floes drift near
 // the viewer too (fx/SeasonDrift.tsx).
 
 /**

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { PRESETS } from "../weather";
 import { PATCHES, seaFor, windFor, windSpeedOf } from "./spectrum";
 
 describe("the sea for a wind", () => {
@@ -12,10 +11,10 @@ describe("the sea for a wind", () => {
     }
   });
 
-  it("is gentle on a clear day and rough in a storm", () => {
-    expect(seaFor(PRESETS.clear.wind).height).toBeLessThan(0.8);
-    expect(seaFor(PRESETS.storm.wind).height).toBeGreaterThan(2.5);
-    expect(seaFor(PRESETS.storm.wind).height).toBeLessThan(5);
+  it("is gentle in a light breeze and rough in a gale", () => {
+    expect(seaFor(0.2).height).toBeLessThan(0.8);
+    expect(seaFor(1).height).toBeGreaterThan(2.5);
+    expect(seaFor(1).height).toBeLessThan(5);
   });
 
   it("changes smoothly: no jump a weather fade would show", () => {

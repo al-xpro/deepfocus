@@ -77,6 +77,8 @@ components/scene/       the 3D scene (React Three Fiber, on three's WebGPURender
                         haze all read it
   picture.ts            the finished picture: full-range light, the sun's glare, the grade, the
                         heat shimmer; compiles shaders ahead
+  quality.ts            what's drawn on each device, decided before the first frame, and what
+                        gives way, one way, on one that can't hold 60 frames a second (tested)
   softwareGpu.ts        no GPU (software WebGL): frames asked for once the last one is done
   constellations.ts     the constellations the night sky draws (the field guide draws them too)
   skyLights.ts          when the rainbow, the aurora, the heat shimmer and the bioluminescence

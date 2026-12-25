@@ -62,7 +62,7 @@ const lightFor: Node = Fn(([bright]: Node[]) => {
   return sqrt(b.mul(b).add(a.mul(c).mul(4))).sub(b).div(a.mul(2)).mul(0.6).div(land.exposure);
 });
 
-/** The haze between the eye and a depth, 0 … 1 (atmosphere.ts, HAZE_GLSL). */
+/** The haze between the eye and a depth, 0 … 1 (its thickness: atmosphere.ts, hazeFor). */
 export const hazeAt: Node = Fn(([depth, density, fog]: Node[]) => exp(density.mul(depth).pow(2).negate()).mul(exp(pow(fog.mul(depth), 0.6).negate())).oneMinus());
 
 function landOutput(edges: boolean, landHaze: LandHaze, glowing: Node) {

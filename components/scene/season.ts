@@ -103,15 +103,13 @@ export function seasonDate(name: SeasonName, latitude: number, year: number) {
 
 const COLD_LIGHT = new THREE.Color(0xdfe9ff);
 const WARM_LIGHT = new THREE.Color(0xfff0d8);
-const COLD_SEA = new THREE.Color(0x24485a);
-const WARM_SEA = new THREE.Color(0x13808f);
 const scratch = new THREE.Color();
 const tint = new THREE.Color();
 
 /**
  * The season's effect on the scene's state for this frame: a cooler, clearer
- * light and a steel-grey sea in a cold winter; a warmer light and a turquoise
- * sea where the water is warm. Only by day: night stays night.
+ * light in a cold winter, a warmer one where the water is warm. Only by day: night
+ * stays night.
  */
 export function applySeason(snapshot: SceneSnapshot, season: Season) {
   const daylight = 1 - snapshot.nightFactor;
@@ -120,10 +118,6 @@ export function applySeason(snapshot: SceneSnapshot, season: Season) {
   scratch.setHex(snapshot.lightColorHex);
   scratch.lerp(tint.copy(COLD_LIGHT), 0.35 * cold).lerp(tint.copy(WARM_LIGHT), 0.18 * warm * (1 - snapshot.twilightFactor));
   snapshot.lightColorHex = scratch.getHex();
-  scratch.setHex(snapshot.waterColorHex);
-  scratch.lerp(tint.copy(COLD_SEA), 0.55 * cold).lerp(tint.copy(WARM_SEA), 0.35 * warm * (1 - snapshot.twilightFactor));
-  snapshot.waterColorHex = scratch.getHex();
-  snapshot.turbidity *= 1 - 0.18 * season.cold + 0.08 * season.summer * (1 - season.cold);
   return snapshot;
 }
 

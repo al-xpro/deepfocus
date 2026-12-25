@@ -1,7 +1,7 @@
 // When the sky's rarer lights show, and how strongly: pure, tested
 // (skyLights.test.ts). The rainbow (Rainbow.tsx), winter's aurora (Aurora.tsx),
-// summer's heat shimmer by day (HeatShimmer.tsx, and the far sea's reflection
-// in waterShader.ts) and bioluminescence by night (waterShader.ts).
+// summer's heat shimmer by day (picture.ts) and bioluminescence by night
+// (sea/extras.ts).
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const smoothstep = (edge0: number, edge1: number, x: number) => {

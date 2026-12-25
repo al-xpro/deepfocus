@@ -69,7 +69,7 @@ export const skyLights = { aurora: u.aurora, auroraClock: u.auroraClock, pole: u
 
 const ring: Node = uniformArray(atmosphere.uHazeRing.value.map((c) => new THREE.Vector3(c.r, c.g, c.b)));
 
-/** The horizon's color toward a direction (atmosphere.ts, HAZE_RING_GLSL). */
+/** The horizon's color toward a direction (atmosphere.ts, the haze ring). */
 export const hazeToward: Node = Fn(([direction]: Node[]) => {
   const turn = fract(atan(direction.z, direction.x).div(Math.PI * 2).add(1)).mul(HAZE_RING).toVar();
   const i = int(floor(turn)).toVar();

@@ -1,6 +1,6 @@
 // Water contact: droplets (particles), foam patches and ripples.
 // Anything in the scene emits through `waterFx`; WaterFx.tsx draws the particles
-// and the foam, and the water's own shader draws the ripples (Ocean.tsx).
+// and the foam, and the water's own shader draws the ripples (sea/extras.ts).
 // Fixed-size ring buffers: no allocation per splash, the oldest is reused.
 
 export const MAX_PARTICLES = 3200;

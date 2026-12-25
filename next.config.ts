@@ -1,5 +1,4 @@
 import type { NextConfig } from "next";
-import { wgslTurbopackRule } from "@vgpu/wgsl/next";
 
 /** The album's storage (Vercel Blob): the only other origin the page talks to, and only when a track is picked. */
 const ALBUM_ORIGIN = "https://uenlwfg6hnx1nqe1.public.blob.vercel-storage.com";
@@ -45,8 +44,6 @@ const nextConfig: NextConfig = {
   turbopack: {
     // This folder is the project (a lockfile higher up in the home folder confused it).
     root: process.cwd(),
-    // vgpu's shaders: each .wgsl import is prepared at build time, so no parser reaches the browser.
-    rules: { "*.wgsl": wgslTurbopackRule({ minify: true }) },
   },
   transpilePackages: ["three"],
   images: {

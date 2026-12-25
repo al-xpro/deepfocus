@@ -5,7 +5,7 @@ import { Label, Sea } from "./drawing";
 
 // Heat shimmer, drawn: the far island, the volcano and the line of the horizon
 // waver in the warm air (an SVG displacement, its noise changing slowly), the
-// stack nearby stands still, as in the scene (scene/HeatShimmer.tsx). Still for
+// stack nearby stands still, as in the scene (scene/picture.ts). Still for
 // anyone who prefers reduced motion.
 
 const W = 600;
