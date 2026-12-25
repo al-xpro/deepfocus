@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three/webgpu";
@@ -113,7 +113,9 @@ export function Landmark({
   const night = useMemo(() => ({ value: placement.night ?? 1 }), [placement.night]);
   const chroma = useMemo(() => ({ value: placement.chroma ?? 1 }), [placement.chroma]);
 
-  useEffect(() => {
+  // Before anything takes hold of its materials: useFadeIn's effect, below, fades in the ones
+  // it finds. Run after it, this gave the model new ones, left fully transparent.
+  useLayoutEffect(() => {
     // The model first (the promontory gains its core), then its haze, on every mesh.
     onModel?.(model);
     dressLand(model, haze, { cap: hazeCap, ceiling: hazeCeiling, silhouette, night, nightCap, chroma }, region);

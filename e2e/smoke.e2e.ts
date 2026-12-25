@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import sharp from "sharp";
 
 /**
  * Errors in the console, minus three's own deprecation notice and the analytics
@@ -37,6 +38,31 @@ test("the ocean page loads with its scene and copy", async ({ page }) => {
   await expect(page.locator("canvas")).toBeVisible();
   await expect(page.getByText("A concept. Nothing is sent.")).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("the sea stacks stand behind the viewer, on the first visit and after coming back", async ({ page, isMobile }) => {
+  test.skip(isMobile, "the same scene");
+  await page.setViewportSize({ width: 900, height: 560 });
+  await page.addInitScript(() => {
+    for (const [key, value] of Object.entries({ time: "15", weather: "clear", season: "summer", wind: "0.1" })) localStorage.setItem(`deepfocus:${key}`, value);
+  });
+  test.setTimeout(120_000);
+  // Right in front of the tall stack (photo mode): its grey rock, or the blue sky behind it.
+  const blue = async () => {
+    const picture = await page.screenshot({ clip: { x: 228, y: 150, width: 40, height: 120 } });
+    const [red, , blueness] = (await sharp(picture).stats()).channels;
+    return Math.round(blueness.mean - red.mean);
+  };
+  const drawn = async () => {
+    await expect(page.locator("[data-scene-loader]")).toHaveCSS("opacity", "0", { timeout: 45_000 });
+    await expect.poll(blue, { timeout: 30_000 }).toBeLessThan(18);
+  };
+  await page.goto("/?camera=-45,9,120,-74,6,172,46");
+  await drawn();
+  await page.getByRole("navigation", { name: "Footer" }).getByRole("link", { name: "Contact", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Contact" })).toBeVisible();
+  await page.goBack();
+  await drawn();
 });
 
 test("the loading panel shows until the scene has drawn, then fades away", async ({ page }) => {
