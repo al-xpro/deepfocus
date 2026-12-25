@@ -144,7 +144,7 @@ export default function WaitlistForm({ id }: { id: string }) {
       />
       <button
         type="submit"
-        className="glass-selected relative z-20 flex h-11 shrink-0 cursor-pointer items-center rounded-full px-6 text-sm font-normal transition-colors duration-(--duration-fast)"
+        className="waitlist-join glass-selected relative z-20 flex h-11 shrink-0 cursor-pointer items-center rounded-full px-6 text-sm font-normal transition-colors duration-(--duration-fast)"
       >
         {status === "done" ? "Not sent" : "Join"}
       </button>

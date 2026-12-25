@@ -10,7 +10,7 @@ import { castShadows, landShade, updateShadows, type LandRegion } from "./landSh
 import { motionPrefs } from "./motionPrefs";
 import { live, type Node } from "./nodes";
 import { Picture } from "./picture";
-import { frozen, getFrameSnapshot, getSeason, getWeather, lightning, seasonal, summerLights } from "./sceneFrame";
+import { frozen, getFrameSnapshot, getSeason, getWeather, lightning, seasonal, summerLights, view } from "./sceneFrame";
 import { sceneParams } from "./sceneParams";
 import { publishSceneTone } from "./sceneTone";
 import { SeaSurface } from "./sea/sea";
@@ -158,7 +158,20 @@ export class World {
 
     sun.position.copy(this.toSun).multiplyScalar(300);
     sun.color.setRGB(sky.sunlight.value.x, sky.sunlight.value.y, sky.sunlight.value.z, THREE.LinearSRGBColorSpace);
-    publishSceneTone(scene);
+    const { x, y, z } = sky.ambient.value;
+    publishSceneTone(scene, (0.2126 * x + 0.7152 * y + 0.0722 * z) * scene.exposure, this.glareAhead(camera));
+  }
+
+  /** How much of the sun's path on the water is in the view, 0 … 1: for the text that lies over it. */
+  private glareAhead(camera: THREE.PerspectiveCamera) {
+    const { x, y, z } = this.toSun;
+    if (y < -0.02) return 0;
+    const { x: r, y: g, z: b } = this.sky.sunlight.value;
+    const strong = THREE.MathUtils.smoothstep(0.2126 * r + 0.7152 * g + 0.0722 * b, 0.4, 4);
+    // Between the way the view faces and the sun's, on the level; the path is wide, more so under a high sun.
+    const apart = Math.abs(Math.atan2(Math.sin(view.bearing - Math.atan2(x, -z)), Math.cos(view.bearing - Math.atan2(x, -z))));
+    const half = Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect) + 0.25 + 0.35 * y;
+    return strong * (1 - THREE.MathUtils.smoothstep(apart, half - 0.2, half + 0.12)) * (1 - THREE.MathUtils.smoothstep(y, 0.86, 0.97));
   }
 
   /** The sky's rarer lights: when each shows is decided in skyLights.ts. */
