@@ -7,8 +7,16 @@
 //
 // There, and only there, the scene asks for its next frame once the GPU has
 // finished the last one (a fence): the same scene, as fast as that machine can
-// draw it, without blocking the page between frames. Devices with a GPU are
-// left as they are.
+// draw it, without blocking the page between frames. It rests between frames for
+// as long as the last one took, so the page can answer, and draws less: half the
+// pixels each way, and a quarter of the sea's points (SeaSurface.coarser). The
+// sea's surface alone was 690 of a frame's 740 ms. Devices with a GPU are left
+// as they are.
+
+/** Pixels drawn for each CSS pixel without a GPU. */
+export const SOFTWARE_DPR = 0.5;
+/** The longest rest between two frames, in milliseconds. */
+const LONGEST_REST = 500;
 
 const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render/i;
 
@@ -32,6 +40,9 @@ export class FramePacer {
   private fence: WebGLSync | null = null;
   /** When the frame on its way was asked for (0: none). */
   private asked = 0;
+  /** When the last frame was asked for, and when the next may be. */
+  private began = 0;
+  private restUntil = 0;
 
   constructor(private readonly gl: WebGL2RenderingContext) {}
 
@@ -43,8 +54,11 @@ export class FramePacer {
       if (this.gl.getSyncParameter(this.fence, this.gl.SYNC_STATUS) !== this.gl.SIGNALED) return false;
       this.gl.deleteSync(this.fence);
       this.fence = null;
+      const now = performance.now();
+      this.restUntil = now + Math.min(now - this.began, LONGEST_REST);
     }
-    this.asked = performance.now();
+    if (performance.now() < this.restUntil) return false;
+    this.asked = this.began = performance.now();
     return true;
   }
 

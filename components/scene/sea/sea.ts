@@ -40,7 +40,6 @@ const HAZE_DISTANCE = 5000;
 
 function rings() {
   const position = new Float32Array((RINGS + 1) * SEGMENTS * 3);
-  const index = new Uint32Array(RINGS * SEGMENTS * 6);
   for (let ring = 0; ring <= RINGS; ring++) {
     const radius = RING_SCALE * (Math.pow(RING_GROWTH, ring) - 1);
     for (let segment = 0; segment < SEGMENTS; segment++) {
@@ -48,19 +47,26 @@ function rings() {
       position.set([Math.cos(angle) * radius, 0, Math.sin(angle) * radius], (ring * SEGMENTS + segment) * 3);
     }
   }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(position, 3));
+  geometry.setIndex(triangles(1));
+  return geometry;
+}
+
+/** The rings' triangles, over every `step`th ring and point (both counts divide by 2). */
+function triangles(step: 1 | 2) {
+  const index = new Uint32Array((RINGS / step) * (SEGMENTS / step) * 6);
+  const out = step * SEGMENTS;
   let i = 0;
-  for (let ring = 0; ring < RINGS; ring++) {
-    for (let segment = 0; segment < SEGMENTS; segment++) {
+  for (let ring = 0; ring < RINGS; ring += step) {
+    for (let segment = 0; segment < SEGMENTS; segment += step) {
       const a = ring * SEGMENTS + segment;
-      const b = ring * SEGMENTS + ((segment + 1) % SEGMENTS);
-      index.set([a, b, a + SEGMENTS, b, b + SEGMENTS, a + SEGMENTS], i);
+      const b = ring * SEGMENTS + ((segment + step) % SEGMENTS);
+      index.set([a, b, a + out, b, b + out, a + out], i);
       i += 6;
     }
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(position, 3));
-  geometry.setIndex(new THREE.BufferAttribute(index, 1));
-  return geometry;
+  return new THREE.BufferAttribute(index, 1);
 }
 
 export class SeaSurface {
@@ -109,6 +115,11 @@ export class SeaSurface {
     const eye = mirror.getVirtualCamera(camera);
     eye.layers.set(layer);
     mirror.getRenderTarget(eye).texture.anisotropy = 16;
+  }
+
+  /** A quarter of the points, before the first frame: for a browser with no GPU (softwareGpu.ts). */
+  coarser() {
+    this.mesh.geometry.setIndex(triangles(2));
   }
 
   /** Before `mirrorOnly`: the mirror's image is made there. */

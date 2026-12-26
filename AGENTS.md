@@ -79,7 +79,8 @@ components/scene/       the 3D scene (React Three Fiber, on three's WebGPURender
                         heat shimmer; compiles shaders ahead
   quality.ts            what's drawn on each device, decided before the first frame, and what
                         gives way, one way, on one that can't hold 60 frames a second (tested)
-  softwareGpu.ts        no GPU (software WebGL): frames asked for once the last one is done
+  softwareGpu.ts        no GPU (software WebGL): a lighter picture, each frame asked for once the last one
+                        is done and the page has had a rest
   constellations.ts     the constellations the night sky draws (the field guide draws them too)
   skyLights.ts          when the rainbow, the aurora, the heat shimmer and the bioluminescence
                         show (tested)

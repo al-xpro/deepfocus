@@ -15,7 +15,7 @@ import { hazeMeasure } from "./scene/atmosphere";
 import { chooseWeather, startSky, useSky } from "./skyStore";
 import { conditionAllowed, fallbackCondition, sceneSeasonName } from "./scene/season";
 import { CLEAR, conditionOf } from "./scene/weather";
-import { FramePacer, isSoftwareRenderer } from "./scene/softwareGpu";
+import { FramePacer, isSoftwareRenderer, SOFTWARE_DPR } from "./scene/softwareGpu";
 import { useWorld, World, WorldContext } from "./scene/world";
 import { Pace, STEPS, type Step } from "./scene/quality";
 
@@ -100,7 +100,8 @@ function SceneStart({
 
 /**
  * On a software renderer only (softwareGpu.ts): the next frame is asked for
- * once the GPU has finished the last one, instead of at every display refresh.
+ * once the GPU has finished the last one and the page has had a rest, instead of
+ * at every display refresh.
  */
 function SoftwarePacing({ pacerRef }: { pacerRef: RefObject<FramePacer | null> }) {
   const renderer = useRenderer();
@@ -232,9 +233,9 @@ export default function OceanCanvas({ timeOverrideHour = null, showModels = true
   }, []);
 
   // The resolution: up to 1.5× the CSS pixels, less on a device that can't keep up
-  // (KeepPace), and 1× from the start on a software renderer.
+  // (KeepPace), and half from the start on a software renderer.
   const [maxDpr, setMaxDpr] = useState(STEPS[0].dpr);
-  // No GPU (softwareGpu.ts): frames paced to the renderer, 1× from the start.
+  // No GPU (softwareGpu.ts): frames paced to the renderer, and less in each.
   const [software, setSoftware] = useState(false);
   const pacer = useRef<FramePacer | null>(null);
   const world = useMemo(() => new World(), []);
@@ -248,7 +249,7 @@ export default function OceanCanvas({ timeOverrideHour = null, showModels = true
           look around.
         </span>
       }
-      dpr={[Math.min(1, maxDpr), software ? 1 : maxDpr]}
+      dpr={software ? SOFTWARE_DPR : [Math.min(1, maxDpr), maxDpr]}
       // The land's shadows are its own (scene/landShadows.ts); the renderer only has to allow them.
       shadows="percentage"
       frameloop={software ? "demand" : "always"}
@@ -269,7 +270,10 @@ export default function OceanCanvas({ timeOverrideHour = null, showModels = true
       onCreated={({ gl, camera }) => {
         camera.lookAt(0, 8, 0);
         const context = contextOf(gl as unknown as THREE.WebGPURenderer);
-        if (context && isSoftwareRenderer(context)) setSoftware(true);
+        if (context && isSoftwareRenderer(context)) {
+          world.sea.coarser();
+          setSoftware(true);
+        }
       }}
       gl={createRenderer as unknown as GLProps}
     >

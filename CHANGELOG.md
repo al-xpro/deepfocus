@@ -40,6 +40,8 @@ none), and everything in it takes its light and its motion from one sky and one 
 - Bioluminescence lives in wide shoals that light up as waves pass, thickest at the rocks.
 - Touch devices start with lighter settings, and any device that can't hold 60 frames a second
   steps down once, to a softer picture.
+- Without a GPU (as on PageSpeed's servers) the sea is drawn softer and with fewer points, and
+  the page gets a rest between frames: about 230 ms a frame instead of 740.
 - The glass turns dark with white text under a dim sky by day too (overcast, fog, rain,
   snow), not only at dusk and night; panels have a little more body, and their quieter
   text is stronger. The dock, the panels and the email field now keep a contrast of 4.5:1
