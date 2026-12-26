@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { beginLoad, loadNow, loadSeen, onLoadMark } from "./loadMarks";
-import { ALMOST, Bar, timeLeft } from "./loadPlan";
+import { beginLoad, loadNow, loadSeen, markLoad, onLoadMark } from "./loadMarks";
+import { Bar } from "./loadPlan";
 
 /**
  * The loading panel: until every model has arrived, so the scene is only ever
@@ -36,21 +36,26 @@ export default function SceneLoader({ visible }: { visible: boolean }) {
       return;
     }
     const touch = window.matchMedia("(pointer: coarse)").matches;
-    beginLoad();
-    // Where the line got to on its own, before the page could run (globals.css, loader-start).
-    const { transform } = getComputedStyle(line);
-    bar.current = new Bar(loadNow(), transform === "none" ? 0 : new DOMMatrix(transform).a);
     const aim = () => {
-      const now = loadNow();
-      const takes = timeLeft(now, loadSeen(), touch);
-      const from = bar.current!.aim(now, takes);
-      move(from, ALMOST, takes);
+      const { from, to, takes } = bar.current!.aim(loadNow(), loadSeen(), touch);
+      move(from, to, takes);
       said.setAttribute("aria-valuenow", String(Math.round(from * 100)));
     };
-    aim();
-    const timer = window.setInterval(aim, 200);
-    const stop = onLoadMark(aim);
+    beginLoad();
+    let timer = 0;
+    let stop = () => {};
+    // Once the whole page has started: the scene asks the browser what it can draw with, which may take a second.
+    const first = window.setTimeout(() => {
+      markLoad("page");
+      // Where the line got to on its own, before the page could run (globals.css, loader-start).
+      const { transform } = getComputedStyle(line);
+      bar.current = new Bar(loadNow(), transform === "none" ? 0 : new DOMMatrix(transform).a);
+      aim();
+      timer = window.setInterval(aim, 200);
+      stop = onLoadMark(aim);
+    }, 0);
     return () => {
+      window.clearTimeout(first);
       window.clearInterval(timer);
       stop();
     };

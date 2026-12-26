@@ -67,12 +67,15 @@ export function timeLeft(now: number, seen: Seen, touch: boolean) {
 
 /** As far as the bar goes before the ocean is really there. */
 export const ALMOST = 0.97;
+/** And before the scene's code is in: what's known by then is a guess, and the page may stand still. */
+const HALFWAY = 0.5;
 
-/** The bar: from where it is to the end, at an even pace, in the time that's left. */
+/** The bar: from where it is toward the end, at an even pace, in the time that's left. */
 export class Bar {
   private from: number;
   /** Still until it first sets off. */
   private takes = Infinity;
+  private to = ALMOST;
 
   constructor(
     private since: number,
@@ -82,14 +85,16 @@ export class Bar {
   }
 
   at(now: number) {
-    return this.from + (ALMOST - this.from) * Math.min(1, Math.max(0, (now - this.since) / this.takes));
+    return Math.min(Math.max(this.to, this.from), this.from + (ALMOST - this.from) * Math.max(0, (now - this.since) / this.takes));
   }
 
-  /** Sets off again from where it is; returns where that is. */
-  aim(now: number, takes: number) {
-    this.from = this.at(now);
+  /** Sets off again from where it is: how far it may go now, and in how long. */
+  aim(now: number, seen: Seen, touch: boolean) {
+    this.from = Math.min(ALMOST, this.at(now));
     this.since = now;
-    this.takes = Math.max(takes, 1);
-    return this.from;
+    this.takes = Math.max(timeLeft(now, seen, touch), 1);
+    this.to = seen.code === undefined ? Math.max(HALFWAY, this.from) : ALMOST;
+    const share = this.from < ALMOST ? (this.to - this.from) / (ALMOST - this.from) : 0;
+    return { from: this.from, to: this.to, takes: Math.max(1, this.takes * share) };
   }
 }

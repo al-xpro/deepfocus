@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALMOST, Bar, timeLeft, type Seen } from "./loadPlan";
+import { ALMOST, Bar, type Seen } from "./loadPlan";
 
 /** Eight starts, measured (milliseconds): the panel painted, then the stages, then the ocean. */
 const STARTS: Record<string, { panel: number; ready: number; touch: boolean } & Required<Omit<Seen, "shadersDone" | "noGpu">> & Pick<Seen, "noGpu">> = {
@@ -25,7 +25,7 @@ function run({ panel, ready, touch, ...stages }: (typeof STARTS)[string]) {
       continue;
     }
     const seen = Object.fromEntries(Object.entries(stages).filter(([name, at]) => (name === "network" ? stages.code <= now : at <= now))) as unknown as Seen;
-    if (Math.round((now - panel) / 10) % 20 === 0 || Object.values(stages).some((at) => at > now - 10 && at <= now)) bar.aim(now, timeLeft(now, seen, touch));
+    if (Math.round((now - panel) / 10) % 20 === 0 || Object.values(stages).some((at) => at > now - 10 && at <= now)) bar.aim(now, seen, touch);
     shown.push([now, bar.at(now)]);
   }
   return shown;
@@ -46,9 +46,19 @@ describe("the loading bar", () => {
   it("slows down but never waits full when something takes far longer than expected", () => {
     const bar = new Bar(400, 0.05);
     const seen: Seen = { page: 400, code: 700, network: 600 };
-    for (let now = 700; now < 9_000; now += 200) bar.aim(now, timeLeft(now, seen, true));
-    const [then, later] = [bar.at(9_000), (bar.aim(9_000, timeLeft(9_000, seen, true)), bar.at(9_800))];
+    for (let now = 700; now < 9_000; now += 200) bar.aim(now, seen, true);
+    const [then, later] = [bar.at(9_000), (bar.aim(9_000, seen, true), bar.at(9_800))];
     expect(later).toBeGreaterThan(then);
     expect(later).toBeLessThan(ALMOST);
+  });
+
+  it("stops halfway when the page stands still before the scene's code is in, and goes on evenly from there", () => {
+    const bar = new Bar(185, 0.03);
+    bar.aim(185, { page: 185 }, false);
+    // Nothing runs for a second and a half; the browser goes on moving the line.
+    expect(bar.at(1_700)).toBe(0.5);
+    const { from, to, takes } = bar.aim(1_700, { page: 185, code: 1_690, network: 1_500 }, false);
+    expect([from, to]).toEqual([0.5, ALMOST]);
+    expect(takes).toBeGreaterThan(500);
   });
 });
