@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Label } from "../guide/drawing";
+import { Label } from "./drawing";
 
 // How the sea is made, drawn: a long swell, the waves of today's wind and the ripples on
 // them, each running at its own pace (as at sea: the longer the faster), and under them
@@ -30,7 +30,7 @@ function line(y: number, height: (x: number) => number) {
   return path;
 }
 
-export default function Making({ titleId }: { titleId: string }) {
+export default function WavesDrawing({ titleId }: { titleId: string }) {
   const paths = useRef<Array<SVGPathElement | null>>([]);
   const sea = useRef<SVGPathElement>(null);
   const gull = useRef<SVGGElement>(null);
@@ -73,7 +73,7 @@ export default function Making({ titleId }: { titleId: string }) {
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby={titleId} className="block h-auto w-full text-white">
         <title id={titleId}>A long swell, shorter waves raised by the wind and small ripples, one above the other; under them their sum, the sea, with a gull floating on it.</title>
         <defs>
-          <linearGradient id="making-fade" gradientUnits="userSpaceOnUse" x1={0} x2={W} y1={0} y2={0}>
+          <linearGradient id="waves-fade" gradientUnits="userSpaceOnUse" x1={0} x2={W} y1={0} y2={0}>
             <stop offset="0" stopColor="currentColor" stopOpacity={0} />
             <stop offset="0.14" stopColor="currentColor" />
             <stop offset="0.86" stopColor="currentColor" />
@@ -88,13 +88,13 @@ export default function Making({ titleId }: { titleId: string }) {
             }}
             d={line(wave.y, (x) => heightOf(wave, x, 0))}
             fill="none"
-            stroke="url(#making-fade)"
+            stroke="url(#waves-fade)"
             strokeOpacity={0.5}
             strokeWidth={1}
             vectorEffect="non-scaling-stroke"
           />
         ))}
-        <path ref={sea} d={line(SEA, (x) => sumAt(x, 0))} fill="none" stroke="url(#making-fade)" strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        <path ref={sea} d={line(SEA, (x) => sumAt(x, 0))} fill="none" stroke="url(#waves-fade)" strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
         {/* A gull at rest on the water, facing right. */}
         <g ref={gull} transform={`translate(${GULL} ${(SEA - sumAt(GULL, 0) - 3).toFixed(1)})`} fill="currentColor">
           <ellipse cx={0} cy={0} rx={8.5} ry={3.8} />

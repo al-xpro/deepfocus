@@ -1,8 +1,9 @@
 import * as THREE from "three/webgpu";
 import { acos, asin, atan, cameraPosition, clamp, cos, dot, exp, float, floor, Fn, fract, If, int, length, max, min, mix, normalize, positionWorld, pow, sin, smoothstep, sqrt, step, sub, texture, textureLoad, ivec2, uniform, uniformArray, uv, vec2, vec3, vec4 } from "three/tsl";
-import { daylightOf } from "./sceneFrame";
+import { daylightOf, seasonColors } from "./sceneFrame";
 import { atmosphere, HAZE_RING, hazeMeasure, skyBehind } from "./atmosphere";
 import type { SceneSnapshot } from "./timeUtils";
+import type { Weather } from "./weather";
 import { Air } from "./air";
 import { breeze } from "./breeze";
 import { Clouds, cloudsAt, fineCloudsAt } from "./clouds";
@@ -35,6 +36,12 @@ const u = {
   gain: uniform(6),
   /** The sun's light through the air, in the scene's units. */
   light: uniform(new THREE.Vector3()),
+  /** The season's color for the sky around the sun (season.ts), and how much of it at the sun's height. */
+  season: uniform(new THREE.Vector3(1, 1, 1)),
+  golden: uniform(0),
+  /** The sun behind a deck: how much of its disc is hidden, and how much shows as a pale one. */
+  veil: uniform(0),
+  pale: uniform(0),
   coverage: uniform(0),
   elevation: uniform(0.5),
   overcast: uniform(0),
@@ -188,6 +195,11 @@ function skyFunction(air: Air, { disc, fogged, lights = 0 }: { disc: boolean; fo
     const low = smoothstep(0.02, 0.4, direction.y).oneMinus();
     day.assign(mix(day, mix(vec3(1.05, 0.98, 1.06), vec3(1.5, 0.95, 0.62), low).mul(luma(day)), u.dusk.mul(0.72)));
 
+    // The season's color, as bright as the air's own: at the horizon and around the sun, more as it sets.
+    const seasonal = day.mul(u.season).toVar();
+    seasonal.mulAssign(luma(day).div(max(luma(seasonal), 1e-6)));
+    day.assign(mix(day, seasonal, pow(u.golden, 2).mul(low.mul(0.55).add(pow(max(cosTheta, 0), 6).mul(0.45)))));
+
     // The night's own light: nearly black, so the constellations stand out, a little paler
     // toward the horizon, more under a moon; and the
     // blue hour, on the side away from the sun.
@@ -197,7 +209,7 @@ function skyFunction(air: Air, { disc, fogged, lights = 0 }: { disc: boolean; fo
 
     // As bright as the buffer holds, all colors together: clipped one by one, a golden sun turned white.
     const brightest = max(u.light.x, max(u.light.y, max(u.light.z, 1e-6)));
-    const sunDisc = disc ? u.light.mul(min(Air.disc(direction, u.sun), float(45000).div(brightest))).toVar() : vec3(0);
+    const sunDisc = disc ? u.light.mul(min(Air.disc(direction, u.sun), float(45000).div(brightest))).mul(pow(u.veil.oneMinus(), 4)).toVar() : vec3(0);
     const moon: Node = disc ? moonAt(direction).toVar() : vec3(0);
     const color = day.add(L0).add(sunDisc).add(moon).toVar();
     if (lights > 0) {
@@ -236,7 +248,9 @@ function skyFunction(air: Air, { disc, fogged, lights = 0 }: { disc: boolean; fo
       thick.assign(clouds.z);
       cloud.addAssign(flashAt(direction, thick, billow));
 
-      color.subAssign(sunDisc.add(moon).mul(alpha));
+      // The sun's disc is thousands of times brighter than a cloud: a tenth of it through a
+      // cloud's edge was still a hard white ball.
+      color.subAssign(sunDisc.mul(pow(alpha.oneMinus(), 3).oneMinus())).subAssign(moon.mul(alpha));
       color.assign(mix(color, mix(color, cloud, Fex), alpha));
     });
 
@@ -252,6 +266,15 @@ function skyFunction(air: Air, { disc, fogged, lights = 0 }: { disc: boolean; fo
     const luminance = dot(color, vec3(0.2126, 0.7152, 0.0722)).mul(mix(float(0.6), float(2.1), u.night)).add(sifted);
     const deck = mix(float(0.5), float(1), smoothstep(0, 0.45, direction.y));
     color.assign(mix(color, mix(vec3(0.95, 0.97, 1), vec3(0.76, 0.9, 0.88), u.storm).mul(luminance).mul(0.82).mul(deck).mul(deckNoise).add(flashAt(direction, thick, billow)), u.overcast));
+    if (disc) {
+      // Behind a deck the sun is a brighter place in it; under dry clouds, a pale disc too.
+      If(u.veil.greaterThan(0.01), () => {
+        const apart = length(direction.sub(u.sun)).toVar();
+        const patch = exp(apart.mul(apart).div(-0.035)).mul(0.3).add(exp(apart.mul(apart).div(-0.0022)).mul(u.pale).mul(0.34));
+        const ball = smoothstep(0.0135, 0.006, apart).mul(u.pale).mul(0.6);
+        color.mulAssign(patch.add(ball).mul(mix(float(1.15), float(0.35), thick)).mul(u.veil).mul(u.storm.mul(-0.6).add(1)).mul(smoothstep(-0.02, 0.06, u.sun.y)).add(1));
+      });
+    }
     if (fogged) {
       color.assign(mix(color, hazeToward(direction), u.fog.mul(smoothstep(float(0), max(u.fogTop, 0.001), direction.y).oneMinus())));
       If(u.shafts.greaterThan(0.01), () => {
@@ -321,6 +344,7 @@ export class SkyLight {
   private readonly drawProbe = pass(Fn(() => (vec4 as Node)(this.clearSky((textureLoad as Node)(this.directions, (ivec2 as Node)(floor((uv() as Node).mul(vec2(READS, 1))))).xyz), 1))());
   /** Straight from the sun and from the sky, relative to the sun's own light. */
   private readonly direct = new THREE.Vector3();
+  private readonly tinted = new THREE.Vector3();
   private readonly skylight = new THREE.Vector3(0.03, 0.04, 0.06);
   private key = "";
   private builtAt = -Infinity;
@@ -344,7 +368,8 @@ export class SkyLight {
     return (texture(this.reflected.texture, mapPlace(direction)) as Node).level(level).rgb;
   }
 
-  update(renderer: THREE.WebGPURenderer, scene: SceneSnapshot, sun: THREE.Vector3, moon: THREE.Vector3, dt: number, now: number, cloud: number, storm: number, dimming: number) {
+  update(renderer: THREE.WebGPURenderer, scene: SceneSnapshot, sun: THREE.Vector3, moon: THREE.Vector3, dt: number, now: number, weather: Weather, dimming: number) {
+    const { cloud, storm } = weather;
     u.storm.value = storm;
     u.sun.value.copy(sun);
     u.dusk.value = THREE.MathUtils.smoothstep(-scene.sunElev, -3, 2) * (1 - THREE.MathUtils.smoothstep(-scene.sunElev, 7, 13));
@@ -355,7 +380,14 @@ export class SkyLight {
     const open = EXPOSURE * (1 + DAY_LIFT * THREE.MathUtils.smoothstep(scene.sunElev, 5, 34) + DUSK_LIFT * u.dusk.value) * Math.pow(Math.max(arriving, DARKEST), -ADAPTATION);
     // The weather's own dimming (weather.ts) stays; the rest of the live scene's exposure is undone.
     u.gain.value = (open * 0.6) / Math.max(0.02, scene.exposure / dimming);
-    u.light.value.copy(this.direct).multiplyScalar(u.gain.value);
+    // The season's color in the sun's light, as bright as before.
+    u.golden.value = seasonColors.strength;
+    u.season.value.copy(seasonColors.sun);
+    this.tinted.copy(this.direct).multiply(seasonColors.sun);
+    this.tinted.multiplyScalar(luma(this.direct) / Math.max(luma(this.tinted), 1e-6));
+    u.light.value.copy(this.direct).lerp(this.tinted, seasonColors.strength).multiplyScalar(u.gain.value);
+    u.veil.value = THREE.MathUtils.smoothstep(cloud, 0.5, 0.88);
+    u.pale.value = 1 - Math.min(1, 2.6 * weather.rain + 1.3 * weather.snow + storm + weather.hail + 0.5 * weather.fog);
     u.coverage.value = scene.cloudCoverage;
     u.elevation.value = scene.cloudElevation;
     u.overcast.value = scene.overcast;
@@ -380,7 +412,7 @@ export class SkyLight {
     this.drawReflected.render(renderer);
     // The land's light and the haze: only when the sky changes, eight times a second at most.
     const step = (value: number, size: number) => Math.round(value / size);
-    const key = [step(scene.sunElev, 0.25), step(scene.sunAz, 0.25), Math.round(Math.log(u.gain.value) * 40), step(u.night.value, 0.04), step(u.moonlit.value, 0.05), step(u.dusk.value, 0.05), step(scene.cloudCoverage, 0.03), step(scene.overcast, 0.03), skyBehind.length].join("|");
+    const key = [step(scene.sunElev, 0.25), step(scene.sunAz, 0.25), Math.round(Math.log(u.gain.value) * 40), step(u.season.value.x, 0.05), step(u.season.value.z, 0.1), step(u.night.value, 0.04), step(u.moonlit.value, 0.05), step(u.dusk.value, 0.05), step(scene.cloudCoverage, 0.03), step(scene.overcast, 0.03), skyBehind.length].join("|");
     if (key !== this.key && now - this.builtAt >= 0.125 && !this.reading) {
       this.key = key;
       this.builtAt = now;

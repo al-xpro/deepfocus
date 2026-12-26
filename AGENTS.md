@@ -31,16 +31,18 @@ app/                    layout, metadata (site.ts: the address and author; JSON-
                         layout), robots, sitemap, manifest, the Open Graph image, the page;
                         loaderTone.ts colors the loading panel (components/SceneLoader.tsx)
                         for the visitor's hour before the first paint
-app/guide/              the field guide: its content in guide.ts (also served as Markdown by
-                        llms.txt/route.ts), the plan of the bay, the dolphins, the gulls, the
-                        night sky and the heat shimmer drawn (the weather table from the
-                        scene's own rules); pictures (photos/) taken in photo mode (?camera=,
-                        ?drift=); the Open Graph image is the hero (opengraph-image.jpg)
-app/about/              the About page: a picture from the scene (four-hours.webp, taken in photo
-                        mode) and the sea's making, drawn; app/contact/ the Contact page and
-                        the time in Italy (hours.ts, tested); app/privacy/ the Privacy page. Their
-                        words are data (about.ts, contact.ts, privacy.ts; words.ts the types),
-                        drawn by components/Words.tsx and written as Markdown by app/markdown.ts
+app/about/              the About page: first what DeepFocus is (fictional) and who made it, then a
+                        field guide to the ocean. Its content is in guide.ts (also served as Markdown
+                        by llms.txt/route.ts); the plan of the bay, the waves, the dolphins, the gulls,
+                        the night sky and the heat shimmer are drawn; Weathers.tsx, the table whose
+                        rows change its picture (still ones), from the scene's own rules; pictures
+                        (photos/) taken in photo mode (?camera=, ?drift=); the Open Graph image is the
+                        hero (opengraph-image.jpg)
+app/contact/            the Contact page: the address, one day drawn as a line of water with the
+                        visitor's time and Alex's on it (OneDay.tsx; hours.ts, tested), and where else
+                        to go. app/privacy/ the Privacy page. Their words are data (contact.ts,
+                        privacy.ts; words.ts the types), drawn by components/Words.tsx and written as
+                        Markdown by app/markdown.ts
 app/markdown.ts         the site as Markdown for agents: /llms.txt, and every page at its own
                         address for `Accept: text/markdown` (rewrites in next.config.ts, to
                         app/markdown/)
@@ -77,11 +79,11 @@ components/scene/       the 3D scene (React Three Fiber, on three's WebGPURender
                         haze all read it
   picture.ts            the finished picture: full-range light, the sun's glare, the grade, the
                         heat shimmer; compiles shaders ahead
-  quality.ts            what's drawn on each device, decided before the first frame, and what
-                        gives way, one way, on one that can't hold 60 frames a second (tested)
+  quality.ts            what's drawn on each device, and what gives way, one way, on one that can't
+                        hold 60 frames a second: tried behind the loading panel, then watched (tested)
   softwareGpu.ts        no GPU (software WebGL): a lighter picture, each frame asked for once the last one
                         is done and the page has had a rest
-  constellations.ts     the constellations the night sky draws (the field guide draws them too)
+  constellations.ts     the constellations the night sky draws (the About page draws them too)
   skyLights.ts          when the rainbow, the aurora, the heat shimmer and the bioluminescence
                         show (tested)
   atmosphere.ts         the haze's thickness for a weather (tested), and its colors
@@ -109,7 +111,8 @@ components/scene/       the 3D scene (React Three Fiber, on three's WebGPURender
   timeUtils.ts          sun position and the scene snapshot for a moment
   sceneParams.ts        the time override, the place, the weather the scene fades toward
   weather.ts            the weather model: observations and presets to intensities (tested)
-  season.ts             the seasons; which weathers each allows; ice and snow (tested)
+  season.ts             the seasons; the color each gives the sun and the water; which weathers
+                        each allows; ice and snow (tested)
   ice.ts                winter: the frozen bay's place
 components/wallpaper.ts "Save this sky": captures a frame (scene/WallpaperCapture.tsx)
 public/models/          glTF models (third-party, see CREDITS.md)
@@ -140,7 +143,8 @@ public/models/          glTF models (third-party, see CREDITS.md)
   scene's own units, the sky's.
 - **No stalls:** nothing may compile a shader on its first draw. Anything mounted from the
   start is compiled with the scene; a model that arrives later is hidden until its shaders
-  are ready (`useWarmed`); new variants of a material (`transparent`) are
+  are ready (`useWarmed`), also what stands behind the viewer (three leaves it out of a
+  compilation: picture.ts), and on WebGL it's drawn once, unseen; new variants of a material (`transparent`) are
   compiled ahead too. No synchronous reads from the GPU (`readPixels` into a buffer with
   a fence instead), and no geometry work in the page that can be measured ahead
   (rockMap.ts). Nothing is read back from the GPU every frame (Waves.askHeights): on WebGL it

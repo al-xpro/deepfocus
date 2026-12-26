@@ -1,26 +1,32 @@
 import { conditionAllowed, SEASON_LABELS, SEASONS } from "@/components/scene/season";
 import { CONDITION_LABELS } from "@/components/scene/weather";
 import {
+  GUIDE_CONCEPT,
   GUIDE_LEAD,
   GUIDE_SEASONS,
-  GUIDE_TITLE,
   GUIDE_VISIT,
   LIFE,
   SEASONS_CHAPTER,
+  SEASON_AFLOAT,
   SEASON_DRIFT,
+  SEASON_LIGHT,
+  SEASON_SUNS,
   SEASONS_INTRO,
   SETTING,
   SETTING_CAPTION,
   SKY,
+  WATER,
+  WATER_PHOTO,
   WEATHERS,
+  WINDS,
   type GuideChapter,
   type GuideEntry,
 } from "./guide";
 import { SITE_URL } from "../site";
 
-// The field guide for agents: the same content as the page, as Markdown, from
-// the same data (guide.ts). Served at /guide/llms.txt ("For agents" on /guide),
-// and at /guide itself when it's asked for as Markdown (app/markdown.ts).
+// The About page for agents: the same content as the page, as Markdown, from
+// the same data (guide.ts). Served at /about/llms.txt ("For agents" on /about),
+// and at /about itself when it's asked for as Markdown (app/markdown.ts).
 
 function entry(item: GuideEntry, level = "###") {
   const lines = [`${level} ${item.name}`, "", item.story, "", `Where and when: ${item.look}`];
@@ -50,17 +56,23 @@ function weatherTable() {
 
 export function guideMarkdown() {
   return [
-    `# ${GUIDE_TITLE}: a field guide`,
+    "# About DeepFocus: a field guide to its ocean",
     "",
-    `> ${GUIDE_LEAD} DeepFocus is a concept landing page by AlxPro for a fictional focus app; this ocean is drawn live, in real time, in the visitor's browser. Distances are in metres.`,
+    `> ${GUIDE_LEAD} The ocean is drawn live, in real time, in the visitor's browser. Distances are in metres.`,
+    "",
+    GUIDE_CONCEPT.map((part) => (typeof part === "string" ? part : `[${part.text}](${part.href})`)).join(""),
     "",
     GUIDE_VISIT,
     "",
-    `- [The field guide for people](${SITE_URL}/guide)`,
+    `- [This page for people](${SITE_URL}/about)`,
     `- [The ocean](${SITE_URL}/)`,
-    `- [About DeepFocus, for agents](${SITE_URL}/llms.txt)`,
+    `- [The site, for agents](${SITE_URL}/llms.txt)`,
     "",
     chapter(SETTING).replace(SETTING.intro, `${SETTING.intro}\n\nDrawing: ${SETTING_CAPTION}`),
+    "",
+    chapter(WATER).replace(WATER.intro, `${WATER.intro}\n\nPicture: ${WATER_PHOTO.caption}`),
+    "",
+    `Pictures, the same place in two winds: ${WINDS.map((photo) => photo.caption).join("; ")}.`,
     "",
     chapter(LIFE),
     "",
@@ -69,6 +81,12 @@ export function guideMarkdown() {
     `## ${SEASONS_CHAPTER.title}`,
     "",
     SEASONS_INTRO,
+    "",
+    entry(SEASON_LIGHT),
+    "",
+    `Pictures: ${SEASON_SUNS.map((photo) => photo.caption).join("; ")}.`,
+    "",
+    entry(SEASON_AFLOAT),
     "",
     `Pictures: ${SEASON_DRIFT.map((photo) => photo.caption).join("; ")}.`,
     ...GUIDE_SEASONS.flatMap((season) => [

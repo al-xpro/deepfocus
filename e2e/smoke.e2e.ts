@@ -167,41 +167,78 @@ test("focus mode hides the copy and comes back with Escape", async ({ page, isMo
   await expect(heading).toBeVisible();
 });
 
-test("the field guide loads, with its contents and credits", async ({ page }) => {
+test("about says first what's invented, then guides through the ocean", async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto("/guide");
+  await page.goto("/about");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("The DeepFocus");
-  for (const chapter of ["The setting", "Life on the water", "The sky", "The seasons"]) {
-    await expect(page.getByRole("heading", { level: 2, name: chapter })).toBeAttached();
+  await expect(page.locator("main p").first()).toContainText("DeepFocus is a fictional product.");
+  for (const chapter of ["The setting", "The water", "Life on the water", "The sky", "The seasons"]) {
+    await expect(page.getByRole("heading", { level: 2, name: chapter, exact: true })).toBeAttached();
   }
   await expect(page.getByRole("navigation", { name: "Contents" }).first()).toBeAttached();
+  await expect(page.getByRole("img", { name: /A long swell/ })).toBeAttached();
   await page.getByRole("button", { name: "Credits" }).click();
   await expect(page.getByRole("dialog", { name: "Credits" })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
-test("about says what this is, and contact how to write, and what time it is there", async ({ page }) => {
+test("a row of the weather table changes the picture above it, by keyboard too", async ({ page }) => {
+  await page.goto("/about#weather");
+  await expect(page.getByRole("img", { name: "The sea stacks under a clear blue sky" })).toBeVisible();
+  const storm = page.getByRole("button", { name: "Storm", exact: true });
+  await storm.click();
+  await expect(storm).toHaveAttribute("aria-pressed", "true");
+  const picture = page.getByRole("img", { name: /^The sea stacks in a storm/ });
+  await expect(picture).toBeVisible();
+  // Its photo is the one that shows, once it has loaded.
+  await expect(picture.locator("img[src*='storm']")).toHaveCSS("opacity", "1");
+  await expect(picture.locator("img[src*='clear']")).toHaveCSS("opacity", "0");
+  await page.getByRole("button", { name: "Snow", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("img", { name: /^The sea stacks in snow/ })).toBeVisible();
+});
+
+test("a missing page is the open sea, with a way back", async ({ page }) => {
+  const response = await page.goto("/nowhere");
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading", { level: 1, name: "Lost at sea." })).toBeVisible();
+  await expect(page.locator("canvas")).toBeVisible();
+  await page.getByRole("link", { name: "Back to shore" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("sets sail");
+});
+
+test("contact gives the address, the time for both of us, and where else to go", async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto("/about");
-  await expect(page.getByRole("heading", { level: 1, name: "About" })).toBeVisible();
-  // Agents verify these pages by what they say: 500 characters at least.
-  expect((await page.locator("main").innerText()).length).toBeGreaterThan(500);
-  await expect(page.getByRole("img", { name: /A beach with palms/ })).toBeVisible();
-  await expect(page.getByRole("img", { name: /A long swell/ })).toBeVisible();
-  await page.getByRole("link", { name: "say hello" }).click();
+  await page.goto("/contact");
   await expect(page.getByRole("heading", { level: 1, name: "Contact" })).toBeVisible();
+  // Agents verify this page by what it says: 500 characters at least.
   expect((await page.locator("main").innerText()).length).toBeGreaterThan(500);
   await expect(page.locator("main a[href^='mailto:']").first()).toBeVisible();
   // The browser's own clock is Italy's in these tests.
-  await expect(page.getByText(/where your email arrives, in Italy: the same time as yours/)).toBeVisible();
+  await expect(page.getByText(/^It’s \d+:\d\d [AP]M for both of us\.$/)).toBeVisible();
+  const ways = page.locator("main li a");
+  await expect(ways).toHaveText([/^Work with me/, /^How it was made/, /^The code/, /^What to find here/]);
+  await expect(ways.nth(1)).toHaveAttribute("href", "https://alxpro.com/portfolio/deepfocus");
+  await ways.nth(3).click();
+  await expect(page).toHaveURL(/\/about$/);
   expect(errors).toEqual([]);
+});
+
+test.describe("from another time zone", () => {
+  test.use({ timezoneId: "America/New_York" });
+  test("contact says how far apart the two clocks are", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-01-16T00:30:00Z")); // 7:30 PM in New York, 1:30 AM in Italy
+    await page.goto("/contact");
+    await expect(page.getByText("It’s 1:30 AM in Italy, where I am: 6 hours ahead of you, already tomorrow.", { exact: true })).toBeVisible();
+    await expect(page.getByText("7:30 PM", { exact: true })).toBeVisible();
+  });
 });
 
 test("the ocean's footer leads to every page, on one row on a phone", async ({ page }) => {
   await page.goto("/");
   const footer = page.getByRole("navigation", { name: "Footer" });
   const boxes = [];
-  for (const name of ["Field guide", "About", "Contact", "Privacy"]) {
+  for (const name of ["About", "Contact", "Privacy"]) {
     const link = footer.getByRole("link", { name, exact: true });
     await expect(link).toBeVisible();
     boxes.push((await link.boundingBox())!.y);
@@ -211,7 +248,7 @@ test("the ocean's footer leads to every page, on one row on a phone", async ({ p
 
 test("the privacy page loads, and every footer has the studio's VAT number", async ({ page }) => {
   const errors = watchErrors(page);
-  for (const path of ["/", "/guide", "/about", "/contact", "/privacy"]) {
+  for (const path of ["/", "/about", "/contact", "/privacy"]) {
     await page.goto(path);
     await expect(page.getByRole("contentinfo")).toContainText("VAT IT03164000303");
   }
@@ -223,8 +260,7 @@ test("a page asked for as Markdown answers in Markdown, a missing one too", asyn
   const headers = { accept: "text/markdown" };
   for (const [path, text] of [
     ["/", "## When to use"],
-    ["/guide", "# The DeepFocus ocean"],
-    ["/about", "# About"],
+    ["/about", "DeepFocus is a fictional product."],
     ["/contact", "mailto:"],
     ["/privacy", "# Privacy"],
   ]) {
@@ -256,13 +292,13 @@ test("structured data says who is behind the site", async ({ request }) => {
 });
 
 test("search engines and agents find what they read", async ({ request }) => {
-  const guide = await request.get("/guide/llms.txt");
-  expect(guide.headers()["content-type"]).toContain("text/markdown");
-  expect(await guide.text()).toContain("# The DeepFocus ocean");
+  const about = await request.get("/about/llms.txt");
+  expect(about.headers()["content-type"]).toContain("text/markdown");
+  expect(await about.text()).toContain("# About DeepFocus: a field guide to its ocean");
   expect(await (await request.get("/llms.txt")).text()).toContain("# DeepFocus");
   expect(await (await request.get("/robots.txt")).text()).toContain("Sitemap: https://deepfocus.alxpro.com/sitemap.xml");
   const sitemap = await (await request.get("/sitemap.xml")).text();
-  for (const path of ["/guide", "/about", "/contact", "/privacy"]) expect(sitemap).toContain(`https://deepfocus.alxpro.com${path}<`);
+  for (const path of ["/about", "/contact", "/privacy"]) expect(sitemap).toContain(`https://deepfocus.alxpro.com${path}<`);
   const manifest = await (await request.get("/manifest.webmanifest")).json();
   expect(manifest.name).toBe("DeepFocus");
 });

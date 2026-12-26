@@ -17,6 +17,8 @@ export const AUTHOR = {
   description: "The studio of Alex Prostamo, a full stack developer in Italy: websites, web apps, AI solutions and Web Vitals for clients worldwide.",
   email: "alxpro.dev@gmail.com",
   contact: "https://alxpro.com/contact",
+  /** How this site was made: the case study. */
+  caseStudy: "https://alxpro.com/portfolio/deepfocus",
   country: "IT",
   /** Italian law asks a business for its VAT number on its website (D.P.R. 633/1972, art. 35): it's in every footer. */
   vat: "IT03164000303",

@@ -78,6 +78,8 @@ export class SeaSurface {
   readonly toLight = uniform(new THREE.Vector3(0, 1, 0));
   readonly seaFog = uniform(0);
   readonly mist = uniform(0);
+  /** The season's color in the water (season.ts), times the water's own. */
+  readonly season = uniform(new THREE.Vector3(1, 1, 1));
   /** 0 … 1: churned up, the water goes a darker, murkier green. */
   readonly storm = uniform(0);
   /** Half the lens's height, as a tangent: how far a slope moves a reflection on screen. */
@@ -115,6 +117,13 @@ export class SeaSurface {
     const eye = mirror.getVirtualCamera(camera);
     eye.layers.set(layer);
     mirror.getRenderTarget(eye).texture.anisotropy = 16;
+  }
+
+  /** The mirror as the view `camera` sees it. */
+  mirrorView(camera: THREE.Camera) {
+    const { reflector: mirror } = this.mirror;
+    const eye: THREE.Camera = mirror.getVirtualCamera(camera);
+    return { camera: eye, target: mirror.getRenderTarget(eye) as THREE.RenderTarget };
   }
 
   /** A quarter of the points, before the first frame: for a browser with no GPU (softwareGpu.ts). */
@@ -240,7 +249,7 @@ export class SeaSurface {
     // The water itself: the light that goes in and comes back.
     const lit = saturate(dot(normal, this.toLight)).toVar();
     const churned = this.storm as Node;
-    const scatter = mix(vec3(...SCATTER), vec3(...CHURNED), churned).add(vec3(...BUBBLES).mul(saturate(max(broken, surf.x.mul(0.4)).mul(1.6))));
+    const scatter = mix(vec3(...SCATTER).mul(this.season), vec3(...CHURNED), churned).add(vec3(...BUBBLES).mul(saturate(max(broken, surf.x.mul(0.4)).mul(1.6))));
     const body = scatter.mul(sky.ambient.add(sunlight.mul(lit).div(Math.PI))).toVar();
     // At night the water keeps a deep blue of its own, as eyes used to the dark see it.
     body.addAssign(vec3(0.003, 0.0085, 0.02).mul(skyLights.night));

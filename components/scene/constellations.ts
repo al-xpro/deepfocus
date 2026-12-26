@@ -1,5 +1,5 @@
 // The constellations the night sky draws (OceanScene's Constellations), by
-// each star's elevation and azimuth in degrees. The field guide draws them too.
+// each star's elevation and azimuth in degrees. The About page draws them too.
 
 export const CONSTELLATION_SETS = [
   {

@@ -6,7 +6,8 @@ import { useTimePreference } from "./timePreference";
 
 /**
  * The 404 page: the open sea at the visitor's own time (live, or the hour they
- * chose on the home page), without models, and one way back.
+ * chose on the home page), in their own season and weather, somewhere with no land in
+ * sight, and one way back.
  */
 export default function NotFoundView() {
   const timeOverride = useTimePreference();

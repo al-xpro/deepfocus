@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applySeason, conditionAllowed, dayOfYear, fallbackCondition, frozenFor, sceneSeasonName, seasonalFeatures, seasonDate, seasonOf } from "./season";
+import { applySeason, conditionAllowed, dayOfYear, fallbackCondition, frozenFor, sceneSeasonName, SEASON_COLORS, seasonalFeatures, seasonDate, seasonOf, seasonStrength } from "./season";
 import { getSceneDate, sceneParams, setSceneSeason } from "./sceneParams";
 import { getSceneSnapshot } from "./timeUtils";
 import { CLEAR, PRESETS } from "./weather";
@@ -86,6 +86,24 @@ describe("the season at a place", () => {
     const winter = applySeason(getSceneSnapshot(noon, place), seasonOf(noon, place.latitude));
     const blue = (hex: number) => (hex & 255) / Math.max(1, (hex >> 16) & 255);
     expect(blue(winter.lightColorHex)).toBeGreaterThan(blue(base.lightColorHex));
+  });
+});
+
+describe("each season's colors", () => {
+  /** How warm a color is: its red against its blue. */
+  const warmth = ([red, , blue]: readonly number[]) => red / blue;
+
+  it("run from copper in fall to silver in winter, in the sun and its path", () => {
+    const { spring, summer, autumn, winter } = SEASON_COLORS;
+    expect(warmth(autumn.sun)).toBeGreaterThan(warmth(summer.sun));
+    expect(warmth(summer.sun)).toBeGreaterThan(warmth(spring.sun));
+    expect(warmth(spring.sun)).toBeGreaterThan(warmth(winter.sun));
+  });
+
+  it("are all there with the sun low, and mostly gone at noon", () => {
+    expect(seasonStrength(2)).toBe(1);
+    expect(seasonStrength(9)).toBeGreaterThan(0.8);
+    expect(seasonStrength(60)).toBeCloseTo(0.25);
   });
 });
 

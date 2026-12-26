@@ -3,6 +3,7 @@ import { dot, float, Fn, If, log, max, min, mix, pow, saturate, select, sin, smo
 import { atmosphere } from "./atmosphere";
 import { live, type Node } from "./nodes";
 import { pass } from "./sea/waves";
+import { isSoftwareRenderer } from "./softwareGpu";
 
 // The picture: the scene drawn in its full range of light, the sun's glare spread
 // around it (J. Jimenez, SIGGRAPH 2014), then graded and developed like the
@@ -20,6 +21,20 @@ const BELOW = 40;
 const ABOVE = 140;
 
 const layer = () => new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
+
+/** The layer an object is alone on while it's drawn for the first time (drawOnce). */
+const ALONE = 30;
+/** A camera, and what it draws into. */
+export interface View {
+  camera: THREE.Camera;
+  target: THREE.RenderTarget;
+}
+
+/** WebGL on a GPU. With none (softwareGpu.ts), a first draw nobody sees costs more than it saves. */
+function finishesOnDraw(renderer: THREE.WebGPURenderer) {
+  const { gl } = renderer.backend as unknown as { gl?: WebGL2RenderingContext };
+  return Boolean(gl) && !isSoftwareRenderer(gl!);
+}
 
 export class Picture {
   readonly exposure = uniform(0.3);
@@ -136,10 +151,13 @@ export class Picture {
     this.develop.render();
   }
 
-  /** Compiles what's under `roots` for this picture, hidden or not; nothing of it is drawn. */
-  compile(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, roots: THREE.Object3D[]) {
+  /** Compiles what's under `roots` for this picture, hidden or not; nothing of it is seen. `mirror`: the sea's, which draws the land too. */
+  compile(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, roots: THREE.Object3D[], mirror: View) {
     // One at a time: the renderer keeps one compilation's state.
-    return this.inTurn(() => this.compileNow(renderer, scene, camera, roots));
+    return this.inTurn(async () => {
+      const land = await this.compileNow(renderer, scene, camera, roots);
+      if (finishesOnDraw(renderer)) await this.drawOnce(renderer, scene, land, [{ camera, target: this.scene }, mirror]);
+    });
   }
 
   private inTurn<T>(task: () => Promise<T>) {
@@ -159,10 +177,64 @@ export class Picture {
     });
   }
 
+  /**
+   * WebGL finishes a shader only when something is first drawn with it, ready or not: a model behind
+   * the viewer froze the first turn toward it. So each is drawn once, alone on a layer of its own, under
+   * a picture that's drawn over it at once; one a frame.
+   */
+  private async drawOnce(renderer: THREE.WebGPURenderer, scene: THREE.Scene, objects: THREE.Object3D[], views: View[]) {
+    scene.traverse((object) => {
+      if ((object as THREE.Light).isLight) object.layers.enable(ALONE);
+    });
+    for (const object of objects) {
+      await new Promise(requestAnimationFrame);
+      const hidden: THREE.Object3D[] = [];
+      let top = object;
+      for (let at: THREE.Object3D | null = object; at; at = at.parent) {
+        if (!at.visible) hidden.push(at);
+        at.visible = true;
+        top = at;
+      }
+      // The palms: only copies of the ones that are compiled stand in the scene.
+      const visits = top !== scene;
+      if (visits) scene.add(top);
+      const { frustumCulled, layers } = object;
+      const { mask } = layers;
+      object.frustumCulled = false;
+      layers.set(ALONE);
+      const before = renderer.getRenderTarget();
+      for (const { camera, target } of views) {
+        const seen = camera.layers.mask;
+        camera.layers.set(ALONE);
+        renderer.setRenderTarget(target);
+        renderer.render(scene, camera);
+        camera.layers.mask = seen;
+      }
+      renderer.setRenderTarget(before);
+      layers.mask = mask;
+      object.frustumCulled = frustumCulled;
+      if (visits) scene.remove(top);
+      for (const at of hidden) at.visible = false;
+    }
+  }
+
+  /** Returns an object for each material that the view may not have drawn yet. */
   private async compileNow(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, roots: THREE.Object3D[]) {
+    const unseen = new Map<THREE.Material, THREE.Object3D>();
     for (const root of roots) {
       const hidden: THREE.Object3D[] = [];
+      // The renderer leaves out of a compilation what the camera doesn't see: the stacks, the beach
+      // and the volcano, behind the starting view, then compiled on the first turn toward them, which froze.
+      const culled: THREE.Object3D[] = [];
       const show = (object: THREE.Object3D) => {
+        // Whatever is drawn: meshes, and the volcano's plume, which is sprites.
+        const { material } = object as THREE.Mesh;
+        // In the whole scene, the land: what else is hidden there (rain, snow) comes with the weather.
+        if (material && !Array.isArray(material) && (root !== scene || object.frustumCulled)) unseen.set(material, object);
+        if (object.frustumCulled) {
+          culled.push(object);
+          object.frustumCulled = false;
+        }
         if (object.visible) return;
         hidden.push(object);
         object.visible = true;
@@ -175,8 +247,10 @@ export class Picture {
       const ready = renderer.compileAsync(root, camera, scene);
       renderer.setRenderTarget(before);
       for (const object of hidden) object.visible = false;
+      for (const object of culled) object.frustumCulled = true;
       await ready;
     }
+    return [...unseen.values()];
   }
 
   dispose() {

@@ -104,8 +104,9 @@
 
 :root,
 [data-glass="dark"] {
-  --glass-base: rgb(0 0 0 / 0.06);
-  --panel-base: rgb(0 0 0 / 0.36);
+  /* More body by day: a low sun's sky is still bright behind white text. */
+  --glass-base: rgb(0 0 0 / calc(0.06 + 0.07 * var(--sky-light)));
+  --panel-base: rgb(0 0 0 / calc(0.36 + 0.05 * var(--sky-light)));
   --glass-tint-amount: 10%;
   --glass-fg: #ffffff;
   --glass-fg-muted: rgb(255 255 255 / 0.85);
@@ -436,7 +437,7 @@ body {
 .star-glint { animation: glint 7s ease-in-out infinite; }
 @keyframes glint { 0%, 100% { opacity: 0.75 } 50% { opacity: 0.25 } }
 
-/* The field guide's links to its chapters glide there, unless motion is reduced. */
+/* The About page's links to its chapters glide there, unless motion is reduced. */
 @media (prefers-reduced-motion: no-preference) {
   html:has(.field-guide) {
     scroll-behavior: smooth;

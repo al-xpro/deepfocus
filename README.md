@@ -61,16 +61,17 @@ whose sky, light and water follow the visitor's clock.
 - Seasons for that place, each with its own: a few blossoms floating in spring; seaweed
   and lines of foam in summer, the far landscape shimmering in the heat by day and the
   water glowing blue with bioluminescence by night; leaves drifting down in fall; a frozen
-  bay, a few clear floes and the aurora on clear nights in winter; a cooler light in a
-  cold winter; any season to preview, with snow in winter only, hail in summer only and no
+  bay, a few floes and the aurora on clear nights in winter; a color of its own for each in
+  the low sun, its path and the water; any season to preview, with snow in winter only, hail in summer only and no
   fog in summer
 - A rainbow when the rain clears under a low sun
-- About, Contact and Privacy pages, each with a drawing or a picture from the scene
-- A field guide (`/guide`): the setting (a plan of the bay), life on the water (the
-  dolphins and the gulls, drawn), the sky (a table of the weathers by season, the
-  constellations all the way round over the landmarks) and the seasons (heat shimmer
-  drawn), with captioned pictures taken in the scene, and the same guide as Markdown for
-  agents (`/guide/llms.txt`)
+- An About page (`/about`) that says first what's invented, then guides through the ocean: the
+  setting (a plan of the bay), the water (its waves drawn, its color, foam and wind), the life on
+  it, the sky (a table of the weathers whose rows change its picture, the constellations all the
+  way round) and the seasons, with pictures taken in the scene; the same as Markdown for agents
+  (`/about/llms.txt`)
+- A Contact page where the day is a line of water, with the visitor's time and the author's
+  floating on it, and a Privacy page with a drawing of what leaves the browser
 - One haze for the whole scene, in the color of the sky's own horizon: islands fade into
   the sky behind them at every hour, and in fog the sea's horizon disappears
 - "Save this sky": the scene as it is, without the interface and with a small mark, as a
@@ -110,9 +111,8 @@ whose sky, light and water follow the visitor's clock.
 ```text
 app/                    layout, metadata, the page; loaderTone.ts colors the loading panel
                         for the visitor's hour before the first paint
-app/guide/              the field guide, and the same guide as Markdown (llms.txt/)
-app/about/              what this is, how it's made; app/contact/, app/privacy/: their words are
-                        data, drawn as pages and written as Markdown
+app/about/              what this is, and a field guide to the ocean; the same as Markdown (llms.txt/)
+app/contact/, privacy/  their words are data, drawn as pages and written as Markdown
 app/markdown.ts         the site as Markdown for agents (llms.txt, markdown/)
 app/api/sky/            the visitor's place and weather: validated, cached, rate-limited
 components/             the page, dock, glass panels, focus mode, the album, credits

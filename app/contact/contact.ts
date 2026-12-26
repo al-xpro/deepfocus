@@ -1,37 +1,37 @@
-import { AUTHOR, SITE_NAME } from "../site";
-import type { WordsPage } from "../words";
+import { AUTHOR, REPOSITORY, SITE_NAME } from "../site";
+import type { Inline, WordsPage } from "../words";
 
 // The Contact page's content, drawn by page.tsx and written as Markdown by app/markdown.ts.
 
-/** A profile's name, as people know it. */
-const NAMES: Record<string, string> = { "github.com": "GitHub", "www.linkedin.com": "LinkedIn", "x.com": "X" };
-const PROFILES = AUTHOR.profiles.map((href) => ({ href, text: NAMES[new URL(href).hostname] ?? new URL(href).hostname }));
+/** Where to go instead, for whoever doesn't need to write: a place, and what's there. */
+export interface Way {
+  title: string;
+  href: string;
+  line: string;
+}
+
+export const WAYS: Way[] = [
+  { title: "Work with me", href: AUTHOR.contact, line: "For a website, a web app or a place like this one: the contact form on alxpro.com." },
+  { title: "How it was made", href: AUTHOR.caseStudy, line: `The ${SITE_NAME} case study on alxpro.com, from the brief to the bugs.` },
+  { title: "The code", href: REPOSITORY, line: "The repository on GitHub. If something doesn't work, open an issue there: say which browser and device, and what you saw." },
+  { title: "What to find here", href: "/about", line: "A field guide to the ocean: what happens on the water, and when to see it." },
+];
+
+/** Last, what there isn't. */
+export const NOTE: Inline[] = [
+  `${SITE_NAME} is a fictional product, so there's no support to ask for and no account to recover. For anything about your data, see the `,
+  { text: "privacy page", href: "/privacy" },
+  ".",
+];
 
 export const CONTACT = {
   title: "Contact",
-  description: `How to reach ${AUTHOR.owner}, who made ${SITE_NAME}: by email, or through the contact form of ${AUTHOR.name}.`,
-  lead: `Write to ${AUTHOR.owner}, who made ${SITE_NAME}. An email is enough.`,
+  description: `How to reach ${AUTHOR.owner}, who designed and built ${SITE_NAME}: by email, or through the contact form on alxpro.com. And where to find its case study and its code.`,
+  lead: `I'm ${AUTHOR.owner}. I designed and built ${SITE_NAME}. An email is enough.`,
   sections: [
     {
-      title: "What to write about",
-      blocks: [
-        {
-          list: [
-            ["A project: a website, a web app, or a place like this one."],
-            ["Something that doesn't work here. Say which browser and device, and what you saw."],
-            ["A model, a track or a credit of yours that should be changed."],
-            ["Your data. The ", { text: "privacy page", href: "/privacy" }, " says what there is, which isn't much."],
-          ],
-        },
-        [`${SITE_NAME} itself is a concept: there is no product to get support for, and no account to recover.`],
-      ],
-    },
-    {
-      title: "Other ways",
-      blocks: [
-        ["If you'd rather fill in a form, ", { text: `${AUTHOR.name} has one`, href: AUTHOR.contact }, ". Elsewhere: ", ...PROFILES.flatMap((profile, i) => [...(i ? [", "] : []), profile]), "."],
-        [`${AUTHOR.owner} works in Italy as `, { text: AUTHOR.name, href: AUTHOR.url }, `, VAT ${AUTHOR.vat}. More `, { text: "about the project", href: "/about" }, "."],
-      ],
+      title: "Or go straight there",
+      blocks: [{ list: WAYS.map(({ title, href, line }): Inline[] => [{ text: title, href }, `. ${line}`]) }, NOTE],
     },
   ],
 } satisfies WordsPage;

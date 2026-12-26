@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three/webgpu";
 import { vecFromSpherical } from "./timeUtils";
@@ -151,6 +151,25 @@ function Arrival({ children }: { children: ReactNode }) {
   return <Suspense fallback={null}>{children}</Suspense>;
 }
 
+/** After the loading panel has faded, and then between one later model and the next, milliseconds. */
+const PANEL_FADES = 750;
+const NEXT_JOINS = 150;
+
+/**
+ * How many of the later models may be set up. One at a time: their downloads start together,
+ * but all of them set up in one frame froze the scene just as it appeared.
+ */
+function useInTurn(count: number) {
+  const ready = useFirstViewReady();
+  const [joined, setJoined] = useState(0);
+  useEffect(() => {
+    if (!ready || joined >= count) return;
+    const timer = window.setTimeout(() => setJoined(joined + 1), joined === 0 ? PANEL_FADES : NEXT_JOINS);
+    return () => window.clearTimeout(timer);
+  }, [ready, joined, count]);
+  return joined;
+}
+
 export default function SceneEncounters() {
   const [beach, setBeach] = useState<THREE.Object3D | null>(null);
   // Its sand shaped into a shore first: the palms stand on the shaped sand.
@@ -166,7 +185,7 @@ export default function SceneEncounters() {
   }, []);
 
   // The first view's models load with the page; the rest only once they're in (loadStage.ts).
-  const later = useFirstViewReady();
+  const joined = useInTurn(6);
 
   return (
     <>
@@ -179,29 +198,37 @@ export default function SceneEncounters() {
         <Volcano />
       </Arrival>
 
-      {later ? (
-        <>
-          <Arrival>
-            <Landmark placement={PLACEMENTS.beach} region="beach" onModel={onBeach} fadeIn>
-              <BeachPalms beach={beach} fadeIn />
-            </Landmark>
-          </Arrival>
-          <Arrival>
-            <Landmark placement={PLACEMENTS.cliffRock} region="stacks" onModel={rockArrived.cliffRock} fadeIn />
-          </Arrival>
-          <Arrival>
-            <Landmark placement={PLACEMENTS.seaStacks} region="stacks" onModel={rockArrived.seaStacks} fadeIn />
-          </Arrival>
-          <Arrival>
-            <Landmark placement={PLACEMENTS.seaStacksSmall} region="stacks" onModel={rockArrived.seaStacksSmall} fadeIn />
-          </Arrival>
-          <Arrival>
-            <Dolphins />
-          </Arrival>
-          <Arrival>
-            <Gulls rocks={rocks} />
-          </Arrival>
-        </>
+      {joined > 0 ? (
+        <Arrival>
+          <Landmark placement={PLACEMENTS.beach} region="beach" onModel={onBeach} fadeIn>
+            <BeachPalms beach={beach} fadeIn />
+          </Landmark>
+        </Arrival>
+      ) : null}
+      {joined > 1 ? (
+        <Arrival>
+          <Landmark placement={PLACEMENTS.cliffRock} region="stacks" onModel={rockArrived.cliffRock} fadeIn />
+        </Arrival>
+      ) : null}
+      {joined > 2 ? (
+        <Arrival>
+          <Landmark placement={PLACEMENTS.seaStacks} region="stacks" onModel={rockArrived.seaStacks} fadeIn />
+        </Arrival>
+      ) : null}
+      {joined > 3 ? (
+        <Arrival>
+          <Landmark placement={PLACEMENTS.seaStacksSmall} region="stacks" onModel={rockArrived.seaStacksSmall} fadeIn />
+        </Arrival>
+      ) : null}
+      {joined > 4 ? (
+        <Arrival>
+          <Dolphins />
+        </Arrival>
+      ) : null}
+      {joined > 5 ? (
+        <Arrival>
+          <Gulls rocks={rocks} />
+        </Arrival>
       ) : null}
       <WaterFx />
       <SeasonDrift />

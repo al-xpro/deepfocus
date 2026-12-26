@@ -10,10 +10,11 @@ import { castShadows, landShade, updateShadows, type LandRegion } from "./landSh
 import { motionPrefs } from "./motionPrefs";
 import { live, type Node } from "./nodes";
 import { Picture } from "./picture";
-import { frozen, getFrameSnapshot, getSeason, getWeather, lightning, seasonal, summerLights, view } from "./sceneFrame";
+import { frozen, getFrameSnapshot, getSeason, getWeather, lightning, seasonal, seasonColors, summerLights, view } from "./sceneFrame";
 import { sceneParams } from "./sceneParams";
 import { publishSceneTone } from "./sceneTone";
 import { SeaSurface } from "./sea/sea";
+import { land as landNear } from "./sea/shelter";
 import { SWELL_WAY } from "./sea/shore";
 import { surf } from "./sea/shoreNodes";
 import { Waves } from "./sea/waves";
@@ -61,7 +62,8 @@ export class World {
   private readonly moonlight = new THREE.Color();
   private readonly haze: HazeParams = { density: 0, mist: 0, seaFog: 0, skyFog: 0, skyFogTop: 0 };
 
-  constructor() {
+  /** `land`: false on the open sea of the 404 page: no rocks and no beach, so no surf, no calm water around them and no frozen bay. */
+  constructor(private readonly land = true) {
     // Out of the sea's mirror: in it, the sun's disc is a few pixels wide and thousands of times
     // brighter than the rest, and the sun's path flickered as the view turned.
     this.sky.dome.layers.set(SKY_LAYER);
@@ -119,7 +121,7 @@ export class World {
     stepBreeze(dt, now, this.wind, motionPrefs.reduced);
     const { cloud, rain, snow, storm, hail } = weather;
     const grey = THREE.MathUtils.smoothstep(cloud, 0.5, 1);
-    this.sky.update(renderer, scene, this.toSun, this.toMoon, dt, now, cloud, storm, 1 - 0.28 * grey - 0.1 * rain - 0.14 * snow - 0.2 * storm - 0.12 * hail);
+    this.sky.update(renderer, scene, this.toSun, this.toMoon, dt, now, weather, 1 - 0.28 * grey - 0.1 * rain - 0.14 * snow - 0.2 * storm - 0.12 * hail);
     // The sun as the land's lights have it, never quite level (SceneEncounters.tsx).
     this.shadowWay.copy(this.toSun);
     this.shadowWay.y = Math.max(this.shadowWay.y, LOWEST);
@@ -129,7 +131,8 @@ export class World {
     this.wind += (getWind() - this.wind) * (1 - Math.exp(-dt * 1.6));
     surf.clock.value += dt * (motionPrefs.reduced ? 0.5 : 1);
     surf.grey.value = grey;
-    surf.power.value = (0.16 + 0.84 * Math.pow(this.wind, 1.2)) * (1 - 0.9 * frozen.ice);
+    surf.power.value = (0.16 + 0.84 * Math.pow(this.wind, 1.2)) * (1 - 0.9 * frozen.ice) * (this.land ? 1 : 0);
+    landNear.value = this.land ? 1 : 0;
     this.waves.eye.value.set(camera.position.x, camera.position.z);
     // On a device that can't keep up (quality.ts), the waves move every other frame, twice as far.
     this.held += Math.min(delta, 1 / 20);
@@ -151,6 +154,7 @@ export class World {
       sea.light.value.set(r, g, b);
     }
     land.sunLight.value.copy(sky.sunlight.value);
+    sea.season.value.copy(seasonColors.water);
     sea.seaFog.value = haze.seaFog;
     sea.mist.value = haze.mist;
     sea.lens.value = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
@@ -212,7 +216,7 @@ export class World {
     extras.ringing.value = ringing;
     extras.rain.value = Math.min(1, weather.rain + weather.snow * 0.35 + weather.hail * 0.9);
     extras.clock.value = now;
-    extras.frozen.value = frozen.ice;
+    extras.frozen.value = this.land ? frozen.ice : 0;
     extras.foam.value = seasonal.seaweed;
     extras.drift.value.set(seaCurrent.offsetX, seaCurrent.offsetZ);
     const flow = Math.hypot(seaCurrent.x, seaCurrent.z);
@@ -238,7 +242,7 @@ export class World {
 
   /** Compiles what's under `roots` ahead, shown or not, for the picture they'll be drawn into. */
   compile(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, roots: THREE.Object3D[]) {
-    return this.pictureOf(renderer).compile(renderer, scene, camera, roots);
+    return this.pictureOf(renderer).compile(renderer, scene, camera, roots, this.sea.mirrorView(camera));
   }
 
   /** Its shadows, once it stands in its place (landShadows.ts). */

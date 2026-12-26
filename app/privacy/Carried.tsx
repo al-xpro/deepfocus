@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { GullInFlight, Label, Sea } from "../guide/drawing";
+import { GullInFlight, Label, Sea } from "../about/drawing";
 
 // What leaves the browser and how far it goes, drawn over the sea: two gulls carry the
 // rough place from the browser to this site, and from there to the weather service. What
