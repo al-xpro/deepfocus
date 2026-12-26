@@ -49,7 +49,7 @@
 @keyframes waveform { 0%, 100% { transform: scaleY(0.4) } 50% { transform: scaleY(1.2) } }
 
 /* ── The scene's light ───────────────────────────────────────────────────────
-   SceneTone (components/SceneTone.tsx) sets these from the scene's sun, so the
+   The scene (scene/sceneTone.ts) sets these from the scene's sun, so the
    interface stays in sync with the sky:
 
    --sky-light    0 at night to 1 by day: the headline's backdrop and the accent
@@ -61,6 +61,12 @@
                   white text. */
 
 @property --sky-light {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+/* How much of the sun's path runs behind the page's text (scene/sceneTone.ts). */
+@property --glare {
   syntax: "<number>";
   inherits: true;
   initial-value: 0;
@@ -99,10 +105,10 @@
 :root,
 [data-glass="dark"] {
   --glass-base: rgb(0 0 0 / 0.06);
-  --panel-base: rgb(0 0 0 / 0.3);
+  --panel-base: rgb(0 0 0 / 0.36);
   --glass-tint-amount: 10%;
   --glass-fg: #ffffff;
-  --glass-fg-muted: rgb(255 255 255 / 0.82);
+  --glass-fg-muted: rgb(255 255 255 / 0.85);
   --glass-selected-fg: #03070f;
   --glass-rim: rgb(255 255 255 / 0.36);
   --glass-rim-low: rgb(255 255 255 / 0.05);
@@ -119,8 +125,8 @@
 }
 
 [data-glass="light"] {
-  --glass-base: rgb(255 255 255 / 0.18);
-  --panel-base: rgb(255 255 255 / 0.45);
+  --glass-base: rgb(255 255 255 / 0.21);
+  --panel-base: rgb(255 255 255 / 0.56);
   --glass-tint-amount: 6%;
   --glass-fg: #03070f;
   --glass-fg-muted: rgb(3 7 15 / 0.84);
@@ -215,6 +221,11 @@
 }
 
 /* ── Panels (Radix): a popover on desktop, a sheet on phones ──────────────── */
+
+/* The white Join button, blurred through a panel's glass, washed out the words over it:
+   it steps back while a panel is open. */
+.waitlist-join { transition: opacity 260ms var(--ease-glass); }
+:root:has([role="dialog"]:is([data-state="open"], [aria-modal="true"])) .waitlist-join { opacity: 0.12; }
 
 @keyframes popIn { from { transform: translateY(-6px) scale(0.98) } to { transform: none } }
 @keyframes popOut { to { transform: translateY(-4px) scale(0.98) } }
@@ -316,9 +327,11 @@
     --scrim: radial-gradient(ellipse 58% 44% at 50% 40%, rgb(3 7 15 / calc(0.66 * var(--sky-light))) 0%, transparent 72%);
     background:
       var(--scrim),
-      radial-gradient(ellipse 65% 45% at 50% 58%, rgba(0, 0, 0, .45) 0%, transparent 70%),
+      radial-gradient(ellipse 65% 45% at 50% 58%, rgb(0 0 0 / calc(0.45 + 0.17 * var(--glare))) 0%, transparent 70%),
+      /* Deeper at the bottom when the sun's path runs behind the footer. */
+      linear-gradient(to bottom, transparent 66%, rgb(3 7 15 / calc(0.62 * var(--glare))) 90%, rgb(3 7 15 / calc(0.7 * var(--glare))) 100%),
       linear-gradient(to bottom, rgba(3, 7, 15, .58) 0%, transparent 32%, transparent 70%, rgba(3, 7, 15, .45) 100%);
-    transition: opacity var(--duration-slow) var(--ease-glass);
+    transition: opacity var(--duration-slow) var(--ease-glass), --glare 700ms linear;
   }
   @media (max-width: 639px) {
     .ocean-veil {
@@ -416,6 +429,12 @@ body {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* The sun in Contact's drawing breathes, its stars glint (app/contact/ItalyNow.tsx). */
+.sun-glow { opacity: 0.12; animation: breathe 6s ease-in-out infinite; }
+@keyframes breathe { 0%, 100% { transform: scale(1) } 50% { transform: scale(1.22) } }
+.star-glint { animation: glint 7s ease-in-out infinite; }
+@keyframes glint { 0%, 100% { opacity: 0.75 } 50% { opacity: 0.25 } }
 
 /* The field guide's links to its chapters glide there, unless motion is reduced. */
 @media (prefers-reduced-motion: no-preference) {

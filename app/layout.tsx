@@ -79,6 +79,22 @@ const jsonLd = {
       isAccessibleForFree: true,
       hasPart: { "@type": "WebPage", name: "Field guide — the DeepFocus ocean", url: `${SITE_URL}/guide` },
     },
+    {
+      "@type": "AboutPage",
+      "@id": `${SITE_URL}/about`,
+      url: `${SITE_URL}/about`,
+      name: `About ${SITE_NAME}`,
+      isPartOf: { "@id": `${SITE_URL}/#website` },
+      about: { "@id": `${SITE_URL}/#concept` },
+    },
+    {
+      "@type": "ContactPage",
+      "@id": `${SITE_URL}/contact`,
+      url: `${SITE_URL}/contact`,
+      name: `Contact ${AUTHOR.name}`,
+      isPartOf: { "@id": `${SITE_URL}/#website` },
+      mainEntity: { "@id": STUDIO_ID },
+    },
   ],
 };
 

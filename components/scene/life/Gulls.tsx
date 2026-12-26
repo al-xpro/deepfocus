@@ -1,18 +1,20 @@
 "use client";
 
 import { useEffect, useMemo, useRef } from "react";
-import { useFrame, useThree } from "@react-three/fiber";
+import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import { whenFirstViewReady } from "../loadStage";
 import * as THREE from "three";
+import { breeze } from "../breeze";
 import { waterFx } from "../fx/waterPools";
 import { OBSTACLES } from "../landscape";
 import { mayBeIce } from "../ice";
-import { frozen, getFrameSnapshot, getWeather, lifeMode, lifeWelcome, quickLife, view } from "../sceneFrame";
+import { frozen, getFrameSnapshot, lifeMode, lifeWelcome, quickLife, view } from "../sceneFrame";
 import type { Obstacle } from "../dolphins/brain";
 import { gullsOnWater } from "./lifeZones";
-import { poseGull, rigGull, type GullRig, type PreenSpot } from "./gullPose";
-import { precompile } from "../precompile";
+import { poseGull, rigGull, type GullMaterials, type GullRig, type PreenSpot } from "./gullPose";
+import { useWarmed } from "../precompile";
+import { useWorld } from "../world";
 import { perchesOn, rockHeightAt, rockTop, setRocksPresent, type RockName } from "./rockMap";
 
 // Seagulls (Julian Johnson-Mortimer's "seagull v1", CC BY: CREDITS.md; posed in
@@ -535,53 +537,25 @@ export default function Gulls({ rocks }: { rocks: readonly RockName[] }) {
     q: new THREE.Quaternion(),
   });
 
-  // Each gull is its own copy, posed through its rig (gullPose.ts), with its own
-  // materials so it can fade into the distance on its own. The rig is kept on
+  // Each gull is its own copy, posed through its rig (gullPose.ts); the flock shares
+  // one set of materials. The rig is kept on
   // the model: in development React runs this memo twice and keeps the first
   // result, so a ref filled here would hold the other run's.
-  const models = useMemo(
-    () =>
-      Array.from({ length: POOL }, () => {
-        const clone = scene.clone(true);
-        clone.userData.rig = rigGull(clone);
-        return clone;
-      }),
-    [scene]
-  );
+  const { sky, waves } = useWorld();
+  const models = useMemo(() => {
+    const shared: GullMaterials = new Map();
+    return Array.from({ length: POOL }, () => {
+      const clone = scene.clone(true);
+      clone.userData.rig = rigGull(clone, shared, sky);
+      return clone;
+    });
+  }, [scene, sky]);
+  // Where each one floats, the water rises and falls under it.
+  const buoys = useMemo(() => Array.from({ length: POOL }, () => waves.buoy()), [waves]);
 
-  // Their shaders compiled now, both kinds (solid, and blended to fade in the
-  // haze), for the screen and the sea's reflection: compiled on a gull's first
-  // appearance instead, they stalled the frame and the flock stopped dead.
-  const gl = useThree((three) => three.gl);
-  const world = useThree((three) => three.scene);
-  const camera = useThree((three) => three.camera);
-  // (Started once mounting has settled: in development React mounts twice, and
-  // the first unmount disposes the materials; they're disposed only once their
-  // compiling is done, or three would keep polling programs that are gone.)
-  useEffect(() => {
-    const materials = models.flatMap((model) => (model.userData.rig as GullRig).materials);
-    const blended = (on: boolean) => {
-      for (const material of materials) {
-        material.transparent = on;
-        material.needsUpdate = true;
-      }
-    };
-    let ready: Promise<unknown> = Promise.resolve();
-    const start = setTimeout(() => {
-      const solid = precompile(gl, world, camera, models);
-      blended(true);
-      const faded = precompile(gl, world, camera, models);
-      // Back to solid; the frame loop sets each gull's own as it fades.
-      blended(false);
-      ready = Promise.all([solid, faded]);
-    }, 0);
-    return () => {
-      clearTimeout(start);
-      void ready.then(() => {
-        for (const material of materials) material.dispose();
-      });
-    };
-  }, [models, gl, world, camera]);
+  // Their shaders compiled ahead: compiled on a gull's first appearance instead,
+  // they stalled the frame and the flock stopped dead.
+  useWarmed(models);
 
   // The pool, for uncullGulls (a wallpaper shows every gull out).
   useEffect(() => {
@@ -608,7 +582,6 @@ export default function Gulls({ rocks }: { rocks: readonly RockName[] }) {
     const dt = Math.min(delta, 0.05);
     const time = state.clock.elapsedTime;
     const s = scratch.current;
-    const weather = getWeather();
     // Out between sunrise and sunset, in clear or partly cloudy weather; otherwise everyone leaves.
     const welcome = lifeWelcome(getFrameSnapshot());
     eye.set(state.camera.position.x, 0, state.camera.position.z);
@@ -802,9 +775,13 @@ export default function Gulls({ rocks }: { rocks: readonly RockName[] }) {
         targetRest = 1;
         group.position.copy(rest.at);
         if (rest.kind === "float") {
-          group.position.y = rest.at.y + Math.sin(time * 1.4 + gull.phase) * 0.15;
-          rockPitch = 0.05 * Math.sin(time * 1.4 + gull.phase + 1.2);
-          rockRoll = 0.045 * Math.sin(time * 1.1 + gull.phase * 1.9);
+          group.position.y = rest.at.y + buoys[i].at(rest.at.x, rest.at.z) + Math.sin(time * 1.4 + gull.phase) * 0.05;
+          // It leans as the water under it does, nose up on a wave's face.
+          const { slope } = buoys[i];
+          const ahead = slope.x * Math.sin(gull.heading) - slope.z * Math.cos(gull.heading);
+          const aside = slope.x * Math.cos(gull.heading) + slope.z * Math.sin(gull.heading);
+          rockPitch = 0.8 * Math.atan(ahead) + 0.03 * Math.sin(time * 1.4 + gull.phase + 1.2);
+          rockRoll = -0.8 * Math.atan(aside) + 0.03 * Math.sin(time * 1.1 + gull.phase * 1.9);
         }
         // Preening (perched): the head carried round into the feathers for a few
         // seconds, the wing lifted a little from the side for it; the body leans
@@ -885,8 +862,13 @@ export default function Gulls({ rocks }: { rocks: readonly RockName[] }) {
 
       // Gliding, the air is never quite still: gusts rock the body a little.
       const gliding = still * (1 - gull.fold);
-      const gustiness = (0.55 + 0.45 * Math.sin(time * 0.83 + gull.phase)) * (0.7 + 0.6 * weather.wind);
+      const gustiness = (0.55 + 0.45 * Math.sin(time * 0.83 + gull.phase)) * (0.5 + 2.2 * breeze.strength) * (0.7 + 0.6 * breeze.gust);
       const sway = gliding * gustiness;
+      // A strong wind lifts and drops it, and pushes it about.
+      const buffet = Math.max(0, breeze.strength - 0.25) * (1 - gull.fold) * (1 - gull.rest);
+      group.position.y += buffet * (1.5 * Math.sin(time * 1.21 + gull.phase * 2.3) + 0.7 * Math.sin(time * 2.7 + gull.phase));
+      group.position.x += buffet * breeze.z * 1.3 * Math.sin(time * 0.93 + gull.phase);
+      group.position.z -= buffet * breeze.x * 1.3 * Math.sin(time * 0.93 + gull.phase);
       group.rotation.set(
         -gull.pitch + 0.018 * sway * Math.sin(time * 1.9 + gull.phase) - 0.035 * stroke * Math.cos(gull.wingPhase) - rockPitch,
         Math.PI - gull.heading,
@@ -923,16 +905,7 @@ export default function Gulls({ rocks }: { rocks: readonly RockName[] }) {
 
       // Far out, the gull fades into the haze.
       const distance = Math.hypot(group.position.x - eye.x, group.position.z - eye.z);
-      const opacity = 1 - THREE.MathUtils.smoothstep(distance, FADE_FROM, FAR * 0.97);
-      // Drawn solid until it starts to fade: blended, the feathers' soft edges let the body show through.
-      const fading = opacity < 0.995;
-      for (const material of rig.materials) {
-        material.opacity = opacity;
-        if (material.transparent !== fading) {
-          material.transparent = fading;
-          material.needsUpdate = true;
-        }
-      }
+      rig.fade = 1 - THREE.MathUtils.smoothstep(distance, FADE_FROM, FAR * 0.97);
     });
 
     // Out of view and out of the sea's reflection: not drawn (see CULL_RADIUS).

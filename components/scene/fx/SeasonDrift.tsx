@@ -2,12 +2,17 @@
 
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import * as THREE from "three";
-import { getWeather, seasonal } from "../sceneFrame";
+import * as THREE from "three/webgpu";
+import { cameraPosition, Fn, max, mix, normalize, normalWorld, positionLocal, positionWorld, smoothstep, vec3, vertexColor } from "three/tsl";
+import { markDistance, type Node } from "../nodes";
+import { seasonal } from "../sceneFrame";
+import { iceLight, snowfall } from "../sea/extras";
+import { useWorld, type World } from "../world";
 import { OBSTACLES } from "../landscape";
 import { motionPrefs } from "../motionPrefs";
+import { breeze } from "../breeze";
+import { NO_ICE_WITHIN } from "../ice";
 import { seaCurrent } from "./waterPools";
-import { ICE_OPACITY, ICE_TINTS } from "../ice";
 import {
   birchGeometry,
   flowerGeometry,
@@ -58,21 +63,7 @@ interface Kind {
   float: [number, number];
   /** Solid (ice): it reaches under the water by itself, and bobs; flat things lie on it. */
   solid?: boolean;
-  /** Its own material, beside the flat things' matte, double-sided one. */
-  material?: THREE.MeshStandardMaterialParameters;
 }
-
-/**
- * Winter's ice: translucent, the color of the water it floats in (ice.ts, as the
- * frozen bay), glassy, a little paler where it stands out of the water.
- */
-const ICE_MATERIAL: THREE.MeshStandardMaterialParameters = {
-  transparent: true,
-  opacity: ICE_OPACITY,
-  depthWrite: false,
-  roughness: 0.18,
-  envMapIntensity: 1.2,
-};
 
 const KINDS: Kind[] = [
   {
@@ -168,38 +159,35 @@ const KINDS: Kind[] = [
   {
     feature: "floes",
     geometry: pancakeGeometry,
-    count: 12,
-    colors: ICE_TINTS,
-    size: [2, 4],
+    count: 30,
+    colors: ["#ffffff"],
+    size: [1.2, 4],
     air: () => 0,
     fall: [1, 1],
     float: [80, 160],
     solid: true,
-    material: ICE_MATERIAL,
   },
   {
     feature: "floes",
     geometry: floeGeometry,
-    count: 7,
-    colors: ICE_TINTS,
-    size: [3, 6],
+    count: 9,
+    colors: ["#ffffff"],
+    size: [3, 7],
     air: () => 0,
     fall: [1, 1],
     float: [80, 160],
     solid: true,
-    material: ICE_MATERIAL,
   },
   {
     feature: "floes",
     geometry: iceChunkGeometry,
     count: 3,
-    colors: ICE_TINTS,
+    colors: ["#ffffff"],
     size: [2, 3.4],
     air: () => 0,
     fall: [1, 1],
     float: [80, 160],
     solid: true,
-    material: { ...ICE_MATERIAL, flatShading: true },
   },
 ];
 
@@ -228,6 +216,9 @@ export const DRIFT_LAYER = 2;
 /** How far a flat thing rocks, radians: little enough that its edge stays above the water. */
 const TILT = 0.035;
 
+/** Ice keeps this far from the middle of the scene, out of the eye's whole reach (ice.ts). */
+const CLEAR = photoDrift ? 0 : NO_ICE_WITHIN;
+
 const AIR = 0;
 const FLOAT = 1;
 const SINK = 2;
@@ -253,6 +244,8 @@ interface Swarm {
   spin: Float32Array;
   /** The orientation when it landed, to settle flat from. */
   landed: Float32Array;
+  /** Which items have found a place on the water (0 or 1). */
+  placed: Uint8Array;
   /** Placed yet: each swarm is scattered the first time its season shows. */
   ready: boolean;
 }
@@ -282,19 +275,40 @@ function insideRock(x: number, z: number) {
   return false;
 }
 
+/** Whether a piece of ice there would lie on another. */
+function onIce(drift: Drift, mine: Swarm, index: number, x: number, z: number) {
+  for (const other of drift.swarms) {
+    if (!other.kind.solid || !other.placed) continue;
+    for (let j = 0; j < other.kind.count; j++) {
+      if (other === mine && j === index) continue;
+      if (other.placed[j] === 0) continue;
+      const room = (other.scale[j] + mine.scale[index]) * 0.5;
+      if (Math.hypot(other.position[j * 3] - x, other.position[j * 3 + 2] - z) < room) return true;
+    }
+  }
+  return false;
+}
+
 /** A spot on the water near the viewer, in one of the rafts, out of the rocks. */
 function placeAfloat(drift: Drift, swarm: Swarm, i: number) {
   const p = swarm.position;
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const r = Math.floor(Math.random() * RAFTS) * 3;
-    const along = gaussian() * 22;
-    const across = gaussian() * 7;
+  // Ice gathers in fewer, tighter rafts, plate against plate; with no room for it, it waits, unseen.
+  const solid = swarm.kind.solid === true;
+  if (solid) swarm.placed[i] = 0;
+  for (let attempt = 0; attempt < (solid ? 40 : 8); attempt++) {
+    const r = Math.floor(Math.random() * (solid ? 4 : RAFTS)) * 3;
+    const along = gaussian() * (solid ? 19 : 22);
+    const across = gaussian() * (solid ? 9 : 7);
     const heading = drift.rafts[r + 2];
     const x = drift.rafts[r] + Math.cos(heading) * along - Math.sin(heading) * across;
     const z = drift.rafts[r + 1] + Math.sin(heading) * along + Math.cos(heading) * across;
     if (insideRock(x, z) || Math.hypot(x - drift.eye.x, z - drift.eye.z) < NEAR - 15) continue;
+    if (solid && Math.hypot(x, z) < CLEAR) continue;
+    // Ice jostles side by side: it never lies on other ice.
+    if (solid && onIce(drift, swarm, i, x, z)) continue;
     p[i * 3] = x;
     p[i * 3 + 2] = z;
+    swarm.placed[i] = 1;
     break;
   }
   p[i * 3 + 1] = 0;
@@ -306,9 +320,9 @@ function placeAloft(drift: Drift, swarm: Swarm, i: number) {
   const distance = NEAR + 6 + Math.pow(Math.random(), 0.8) * (FAR - NEAR - 40);
   const leaves = swarm.kind.feature === "leaves";
   const p = swarm.position;
-  p[i * 3] = drift.eye.x + Math.sin(angle) * distance - drift.current.x * 10;
+  p[i * 3] = drift.eye.x + Math.sin(angle) * distance - breeze.x * (6 + 40 * breeze.strength);
   p[i * 3 + 1] = leaves ? random(8, 32) : random(5, 22);
-  p[i * 3 + 2] = drift.eye.z - Math.cos(angle) * distance - drift.current.y * 10;
+  p[i * 3 + 2] = drift.eye.z - Math.cos(angle) * distance - breeze.z * (6 + 40 * breeze.strength);
 }
 
 function respawn(drift: Drift, swarm: Swarm, i: number, wind: number) {
@@ -330,22 +344,46 @@ function respawn(drift: Drift, swarm: Swarm, i: number, wind: number) {
   }
 }
 
-function createSwarm(kind: Kind): Swarm {
+/**
+ * Ice adrift, in the light of the frozen bay's (sea/extras.ts): the sky's and the sun's
+ * alone. Lit by the land's lights, it stayed pale at night and in a storm. Its shape's
+ * colors say how much snow lies on it (red) and how high it stands (green).
+ */
+function iceMaterial({ sea, sky }: World) {
+  const material = new THREE.MeshBasicNodeMaterial();
+  const { iceSun, iceSunWay } = sea.extras;
+  material.colorNode = Fn(() => {
+    const own = (vertexColor() as Node).toVar();
+    const view = normalize((cameraPosition as Node).sub(positionWorld));
+    const lit = iceLight({ height: own.g, snowy: max(own.r, (snowfall as Node).mul(smoothstep(0.1, 0.5, own.g)).mul(0.9)), relief: normalWorld, view, ambient: sky.ambient, sun: iceSun, sunWay: iceSunWay });
+    // Wet and dark where the water washes it.
+    return mix(lit.mul(0.42), lit, smoothstep(0.02, 0.2, own.g));
+  })();
+  return material;
+}
+
+function createSwarm(kind: Kind, world: World): Swarm {
+  const { waves } = world;
   const geometry = kind.geometry();
-  const material = new THREE.MeshStandardMaterial({
+  const material = kind.solid ? iceMaterial(world) : new THREE.MeshStandardNodeMaterial({
     vertexColors: true,
-    side: kind.solid ? THREE.FrontSide : THREE.DoubleSide,
+    side: THREE.DoubleSide,
     roughness: 0.8,
     metalness: 0,
     envMapIntensity: 0.9,
-    ...kind.material,
   });
+  // What's on the water lies on its waves; what's still in the air doesn't feel them.
+  markDistance(material);
+  material.positionNode = Fn(() => {
+    const p = (positionLocal as Node).toVar();
+    return p.add(vec3(0, waves.heightAt(p.xz).mul(smoothstep(1.5, 5, p.y).oneMinus()), 0));
+  })();
   const mesh = new THREE.InstancedMesh(geometry, material, kind.count);
   mesh.frustumCulled = false;
   mesh.visible = false;
   mesh.layers.set(DRIFT_LAYER);
   const color = new THREE.Color();
-  for (let i = 0; i < kind.count; i++) {
+  if (!kind.solid) for (let i = 0; i < kind.count; i++) {
     // Each one a little lighter or darker than its kind's color.
     color.set(kind.colors[i % kind.colors.length]).multiplyScalar(random(0.88, 1.05));
     mesh.setColorAt(i, color);
@@ -372,13 +410,14 @@ function createSwarm(kind: Kind): Swarm {
     angle: new Float32Array(n),
     spin: new Float32Array(n),
     landed: new Float32Array(n * 4),
+    placed: new Uint8Array(n),
     ready: false,
   };
 }
 
-function createDrift(): Drift {
+function createDrift(world: World): Drift {
   return {
-    swarms: KINDS.map(createSwarm),
+    swarms: KINDS.map((kind) => createSwarm(kind, world)),
     rafts: new Float32Array(RAFTS * 3),
     eye: new THREE.Vector3(),
     current: new THREE.Vector2(),
@@ -406,9 +445,9 @@ function placeRaft(drift: Drift, r: number, anywhere: boolean) {
   drift.rafts[r * 3 + 2] = Math.random() * Math.PI;
 }
 
-/** One frame: the current, the rafts, and every blossom or leaf of the season showing. */
-function step(drift: Drift, dt: number, time: number) {
-  const weather = getWeather();
+/** One frame: the current, the rafts, and every blossom or leaf of the season showing. `blowing`: the wind, 0 … 1. */
+function step(drift: Drift, dt: number, time: number, blowing: number) {
+  const weather = { wind: blowing };
   const reduced = motionPrefs.reduced;
   const pace = reduced ? 0.35 : 1;
   // The current turns slowly; the wind speeds it.
@@ -443,9 +482,10 @@ function step(drift: Drift, dt: number, time: number) {
       if (state[i] === AIR) {
         // Falling, tumbling, drifting with the wind and swaying.
         const sway = Math.sin(time * 1.7 + swarm.seed[i] * 20) * (1.2 + 2 * weather.wind);
-        p[k] += (drift.current.x * (1.5 + 2 * weather.wind) + sway * 0.4) * dt * pace;
+        const blown = (1.2 + 8.5 * weather.wind) * (0.6 + 0.8 * breeze.gust);
+        p[k] += (breeze.x * blown + sway * 0.4) * dt * pace;
         p[k + 1] -= swarm.speed[i] * dt * pace;
-        p[k + 2] += (drift.current.y * (1.5 + 2 * weather.wind) + sway * 0.3) * dt * pace;
+        p[k + 2] += (breeze.z * blown + sway * 0.3) * dt * pace;
         swarm.angle[i] += swarm.spin[i] * dt * (reduced ? 0.2 : 1);
         // Reaching the water: it starts lying down while still half its size
         // above it, so no edge cuts through the surface as it settles.
@@ -463,8 +503,17 @@ function step(drift: Drift, dt: number, time: number) {
         }
       } else {
         // Afloat (or sinking): drifting with the current.
-        p[k] += drift.current.x * dt;
-        p[k + 2] += drift.current.y * dt;
+        let [dx, dz] = [drift.current.x * dt, drift.current.y * dt];
+        if (swarm.kind.solid && CLEAR > 0) {
+          // The current carries ice around the eye's reach, never into it.
+          const away = Math.max(1, Math.hypot(p[k], p[k + 2]));
+          const inward = (dx * p[k] + dz * p[k + 2]) / away;
+          const turned = inward < 0 ? inward * (1 - THREE.MathUtils.smoothstep(away, CLEAR, CLEAR + 30)) : 0;
+          dx -= (turned * p[k]) / away;
+          dz -= (turned * p[k + 2]) / away;
+        }
+        p[k] += dx;
+        p[k + 2] += dz;
         swarm.yaw[i] += 0.05 * Math.sin(swarm.seed[i] * 40) * dt;
         if (state[i] === FLOAT && (swarm.age[i] > swarm.life[i] || insideRock(p[k], p[k + 2]))) {
           state[i] = SINK;
@@ -501,6 +550,10 @@ function step(drift: Drift, dt: number, time: number) {
         } else {
           s.quaternion.copy(s.flat);
         }
+        if (solid && swarm.placed[i] === 0) {
+          size = 0;
+          if (swarm.age[i] > SETTLE + 4) respawn(drift, swarm, i, weather.wind);
+        }
         // Sinking (or melting): it shrinks where it lies.
         if (state[i] === SINK) size *= 1 - swarm.age[i] / SINKING;
         s.position.set(p[k], y, p[k + 2]);
@@ -517,6 +570,7 @@ function step(drift: Drift, dt: number, time: number) {
 export default function SeasonDrift() {
   const group = useRef<THREE.Group>(null);
   const drift = useRef<Drift | null>(null);
+  const world = useWorld();
   const camera = useThree((state) => state.camera);
 
   useEffect(() => {
@@ -526,7 +580,7 @@ export default function SeasonDrift() {
   useEffect(() => {
     const holder = group.current;
     if (!holder) return;
-    const created = createDrift();
+    const created = createDrift(world);
     for (const swarm of created.swarms) holder.add(swarm.mesh);
     drift.current = created;
     return () => {
@@ -538,14 +592,14 @@ export default function SeasonDrift() {
       }
       drift.current = null;
     };
-  }, []);
+  }, [world]);
 
   useFrame((state, delta) => {
     const current = drift.current;
     if (!current) return;
     if (photoDrift) current.eye.set(photoDrift.x, 0, photoDrift.z);
     else current.eye.set(state.camera.position.x, 0, state.camera.position.z);
-    step(current, Math.min(delta, 0.05), state.clock.elapsedTime);
+    step(current, Math.min(delta, 0.05), state.clock.elapsedTime, world.wind);
   });
 
   return <group ref={group} />;

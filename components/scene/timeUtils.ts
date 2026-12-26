@@ -23,33 +23,13 @@ export interface SunMoonPosition {
 }
 
 export interface SceneSnapshot extends SunMoonPosition {
-  rayleigh: number;
-  turbidity: number;
-  mieCoefficient: number;
-  mieG: number;
-  lightIntensity: number;
-  ambientIntensity: number;
   lightColorHex: number;
-  waterColorHex: number;
   sunColorHex: number;
   nightFactor: number;
   twilightFactor: number;
   starsOpacity: number;
-  moonOpacity: number;
   exposure: number;
-  waterDistortionScale: number;
-  waterSize: number;
-  waterAlpha: number;
-  waterTimeScale: number;
-  sunReflectionIntensity: number;
-  sunCoreScale: number;
-  sunHaloScale: number;
-  sunHaloOpacity: number;
-  sunGlowColorHex: number;
-  cloudScale: number;
-  cloudSpeed: number;
   cloudCoverage: number;
-  cloudDensity: number;
   cloudElevation: number;
   /** 0 … 1: a grey cloud deck over the whole sky (set by the weather). */
   overcast: number;
@@ -345,60 +325,6 @@ export function getSceneSnapshot(
   // than the reference sun (85°), and the whole day read as a sunset.
   const noonFactor = smoothstep(8, 30, sun.elevation);
 
-  const rayleigh = blendScalar(
-    sceneConfig.sky.dayRayleigh,
-    sceneConfig.sky.twilightRayleigh,
-    sceneConfig.sky.nightRayleigh,
-    noonFactor,
-    twilightFactor,
-    nightFactor
-  );
-
-  const turbidity = blendScalar(
-    sceneConfig.sky.dayTurbidity,
-    sceneConfig.sky.twilightTurbidity,
-    sceneConfig.sky.nightTurbidity,
-    noonFactor,
-    twilightFactor,
-    nightFactor
-  );
-
-  const mieCoefficient = blendScalar(
-    sceneConfig.sky.dayMieCoefficient,
-    sceneConfig.sky.twilightMieCoefficient,
-    sceneConfig.sky.nightMieCoefficient,
-    noonFactor,
-    twilightFactor,
-    nightFactor
-  );
-
-  const mieG = blendScalar(
-    sceneConfig.sky.dayMieDirectionalG,
-    sceneConfig.sky.twilightMieDirectionalG,
-    sceneConfig.sky.nightMieDirectionalG,
-    noonFactor,
-    twilightFactor,
-    nightFactor
-  );
-
-  const lightIntensity = blendScalar(
-    sceneConfig.light.dayIntensity,
-    sceneConfig.light.twilightIntensity,
-    sceneConfig.light.nightIntensity,
-    noonFactor,
-    twilightFactor,
-    nightFactor
-  );
-
-  const ambientIntensity = blendScalar(
-    sceneConfig.light.dayAmbient,
-    sceneConfig.light.twilightAmbient,
-    sceneConfig.light.nightAmbient,
-    noonFactor,
-    twilightFactor,
-    nightFactor
-  );
-
   // After sunset the sky's light ebbs through civil twilight and the eye adapts
   // to it: the exposure lifts from just before sunset, is fullest while the sun
   // is 2–5° below the horizon, and eases back by −11°. Without it the scene
@@ -415,71 +341,6 @@ export function getSceneSnapshot(
     ) *
     (1 + 1.6 * dusk);
 
-  const waterDistortionScale = blendScalar(
-    sceneConfig.water.dayDistortionScale,
-    sceneConfig.water.twilightDistortionScale,
-    sceneConfig.water.nightDistortionScale,
-    noonFactor,
-    twilightFactor,
-    nightFactor
-  );
-
-  const waterAlpha = blendScalar(
-    sceneConfig.water.dayAlpha,
-    sceneConfig.water.twilightAlpha,
-    sceneConfig.water.nightAlpha,
-    noonFactor,
-    twilightFactor,
-    nightFactor
-  );
-
-  const sunReflectionIntensity = blendScalar(
-    sceneConfig.sun.dayReflectionIntensity,
-    sceneConfig.sun.twilightReflectionIntensity,
-    sceneConfig.sun.nightReflectionIntensity,
-    noonFactor,
-    twilightFactor,
-    nightFactor
-  );
-
-  const sunCoreScale = blendScalar(
-    sceneConfig.sun.dayCoreScale,
-    sceneConfig.sun.twilightCoreScale,
-    sceneConfig.sun.nightCoreScale,
-    noonFactor,
-    twilightFactor,
-    nightFactor
-  );
-
-  const sunHaloScale = blendScalar(
-    sceneConfig.sun.dayHaloScale,
-    sceneConfig.sun.twilightHaloScale,
-    sceneConfig.sun.nightHaloScale,
-    noonFactor,
-    twilightFactor,
-    nightFactor
-  );
-
-  const sunHaloOpacity = blendScalar(
-    sceneConfig.sun.dayHaloOpacity,
-    sceneConfig.sun.twilightHaloOpacity,
-    sceneConfig.sun.nightHaloOpacity,
-    noonFactor,
-    twilightFactor,
-    nightFactor
-  );
-
-
-
-  const cloudSpeed = blendScalar(
-    sceneConfig.clouds.daySpeed,
-    sceneConfig.clouds.twilightSpeed,
-    sceneConfig.clouds.nightSpeed,
-    noonFactor,
-    twilightFactor,
-    nightFactor
-  );
-
   const cloudCoverage = blendScalar(
     sceneConfig.clouds.dayCoverage,
     sceneConfig.clouds.twilightCoverage,
@@ -489,23 +350,9 @@ export function getSceneSnapshot(
     nightFactor
   );
 
-  const cloudDensity = blendScalar(
-    sceneConfig.clouds.dayDensity,
-    sceneConfig.clouds.twilightDensity,
-    sceneConfig.clouds.nightDensity,
-    noonFactor,
-    twilightFactor,
-    nightFactor
-  );
-
   // The reference sky keeps its fixed star schedule; a real place's stars follow its own sun.
   const scheduledStarsVisibility = location ? 1 : getStarScheduleVisibility(hours);
   const starsOpacity = clamp(nightFactor * 1.55 * scheduledStarsVisibility, 0, 1);
-  const moonOpacity = clamp(
-    (0.08 + nightFactor * 1.15 + twilightFactor * 0.1) * Math.max(0.2, scheduledStarsVisibility),
-    0,
-    1
-  );
 
   return {
     sunElev: sun.elevation,
@@ -514,24 +361,10 @@ export function getSceneSnapshot(
     moonAz: moon.azimuth,
     moonFraction: illumination.fraction,
     moonPhase: illumination.phase,
-    rayleigh,
-    turbidity,
-    mieCoefficient,
-    mieG,
-    lightIntensity,
-    ambientIntensity,
     lightColorHex: blendHex(
       sceneConfig.colors.lightDay,
       sceneConfig.colors.lightTwilight,
       sceneConfig.colors.lightNight,
-      noonFactor,
-      twilightFactor,
-      nightFactor
-    ),
-    waterColorHex: blendHex(
-      sceneConfig.colors.waterDay,
-      sceneConfig.colors.waterTwilight,
-      sceneConfig.colors.waterNight,
       noonFactor,
       twilightFactor,
       nightFactor
@@ -547,28 +380,8 @@ export function getSceneSnapshot(
     nightFactor,
     twilightFactor,
     starsOpacity,
-    moonOpacity,
     exposure,
-    waterDistortionScale,
-    waterSize: sceneConfig.water.size,
-    waterAlpha,
-    waterTimeScale: sceneConfig.water.timeScale,
-    sunReflectionIntensity,
-    sunCoreScale,
-    sunHaloScale,
-    sunHaloOpacity,
-    sunGlowColorHex: blendHex(
-      sceneConfig.colors.sunGlowDay,
-      sceneConfig.colors.sunGlowTwilight,
-      sceneConfig.colors.sunGlowNight,
-      noonFactor,
-      twilightFactor,
-      nightFactor
-    ),
-    cloudScale: sceneConfig.clouds.scale,
-    cloudSpeed,
     cloudCoverage,
-    cloudDensity,
     cloudElevation: sceneConfig.clouds.elevation,
     overcast: 0,
   };

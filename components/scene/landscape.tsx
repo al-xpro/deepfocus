@@ -1,16 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
-import { useReducedMotion } from "framer-motion";
-import * as THREE from "three";
-import { addSnow, createSoftTexture, extendShader, preloadModel, useClonedModel, useFadeIn, type MaterialTuning } from "./models";
+import * as THREE from "three/webgpu";
+import { createSoftTexture, preloadModel, useClonedModel, useFadeIn, type MaterialTuning } from "./models";
 import { frontArcPosition, createSeededRandom } from "./random";
 import { daylightOf, getFrameSnapshot, getWeather } from "./sceneFrame";
 import { hazeToward, watchSkyBehind } from "./atmosphere";
+import { breeze } from "./breeze";
+import { dressLand } from "./landMaterial";
+import type { LandRegion } from "./landShadows";
 import { whenFirstViewReady } from "./loadStage";
-import { useWarmed } from "./precompile";
+import { useRenderer, useWarmed } from "./precompile";
+import { useWorld } from "./world";
 import type { Obstacle } from "./dolphins/brain";
 import { SPOTS, type Placement } from "./placements";
 
@@ -18,20 +21,20 @@ import { SPOTS, type Placement } from "./placements";
 // dolphins avoid, the distant active volcano with its plume, and palms on the
 // beach. Nature only.
 
-const PROMONTORY_TUNING: MaterialTuning = { envMapIntensity: 1.1, roughness: 0.92, metalness: 0, colorBoost: 1.1, snow: true };
+const PROMONTORY_TUNING: MaterialTuning = { envMapIntensity: 1.1, roughness: 0.92, metalness: 0, colorBoost: 1.1, snow: true, shore: "headland", translucent: 0.07 };
 /** The beach: a scan with its light baked in; its pale sand warmed a little, so by day it reads as sand, not snow. */
-const BEACH_TUNING: MaterialTuning = { envMapIntensity: 1, roughness: 1, metalness: 0, colorBoost: 0.85, tint: "#eadbbf", snow: true };
+const BEACH_TUNING: MaterialTuning = { envMapIntensity: 1, roughness: 1, metalness: 0, colorBoost: 0.85, tint: "#eadbbf", snow: true, shore: "sand" };
 // The rocks near the viewer: a natural light grey by day. Seen from the camera,
 // their faces turn from the sun, so they get almost only sky light: the color is
 // lifted (each texture by its own darkness), the baked occlusion softened, and
 // they're made matte (their roughness maps left them shiny, mirroring the white
 // sky like ice). The light from the viewer's side (SceneEncounters) does the rest.
 /** The tall stack (`cliff_rock.glb`): the lightest texture. */
-const CLIFF_TUNING: MaterialTuning = { envMapIntensity: 1.15, roughness: 0.92, metalness: 0, colorBoost: 1.5, aoIntensity: 0.3, matte: true, snow: true };
+const CLIFF_TUNING: MaterialTuning = { envMapIntensity: 1.15, roughness: 0.92, metalness: 0, colorBoost: 1.5, aoIntensity: 0.3, matte: true, snow: true, shore: "rock" };
 /** The small stack beside it (`group_of_cliff_1.glb`): a dark texture. */
-const SMALL_STACK_TUNING: MaterialTuning = { envMapIntensity: 1.15, roughness: 0.92, metalness: 0, colorBoost: 3.2, matte: true, snow: true };
+const SMALL_STACK_TUNING: MaterialTuning = { envMapIntensity: 1.15, roughness: 0.92, metalness: 0, colorBoost: 3.2, matte: true, snow: true, shore: "rock" };
 /** The group of basalt columns (`group_of_cliff_2.glb`): the darkest texture. */
-const COLUMNS_TUNING: MaterialTuning = { envMapIntensity: 1.15, roughness: 0.92, metalness: 0, colorBoost: 6.5, aoIntensity: 0.2, matte: true, snow: true };
+const COLUMNS_TUNING: MaterialTuning = { envMapIntensity: 1.15, roughness: 0.92, metalness: 0, colorBoost: 6.5, aoIntensity: 0.2, matte: true, snow: true, shore: "rock" };
 /** Dark basalt with a little green: 18,500 units out, the haze gives it its color. */
 const VOLCANO_TUNING: MaterialTuning = { envMapIntensity: 0.6, roughness: 0.95, metalness: 0, colorBoost: 0.42, tint: "#8f9a8c", snow: true };
 
@@ -73,166 +76,6 @@ export function placementPosition(placement: Placement) {
 }
 
 /**
- * The land at night (set each frame by the light rig): `gain` raises its own lit
- * color as the eye adapts (1 by day, no effect); `haze`, how much of the haze it
- * takes then (the night horizon is near black: the full haze made it black again).
- */
-export const landNight = { gain: { value: 1 }, haze: { value: 0.6 } };
-
-const NO_CAP = { value: 1 };
-const NO_CEILING = { value: 100 };
-const NO_SILHOUETTE = { value: 0 };
-const FULL_NIGHT = { value: 1 };
-const NO_FLOOR = { value: 0 };
-const NIGHT_CAP = { value: 0.012 };
-const ANY_CHROMA = { value: 1 };
-
-/**
- * A landmark takes the haze of the sky behind it (the haze ring), not the
- * average all around: the horizon is far brighter toward the sun, and an
- * island away from it would fade into a sky brighter than its own. `cap` is
- * the most haze it takes; `ceiling`, the brightest it may look, as a fraction of
- * that sky's brightness on screen (a distant mountain is never brighter than the
- * sky behind it, whatever lights it). `silhouette`, 0 … 1: how much it's drawn in
- * the sky's own color, only shaded by its light (the volcano: lit by a low sun
- * it read as a brown or pale solid against a blue-grey sky).
- *
- * At night the land keeps a dark version of its own color (`landNight`): the
- * night's exposure put every landmark under the toe of the tone curve, which
- * maps the darkest values to exactly zero, and the caps above pinned the palms
- * and the volcano to a black sky; they read as cut-outs while their reflections
- * (drawn on the water's brighter base) kept their color. The night look is the
- * model's own lit color, raised as the eye adapts, hazed, and tone mapped; the
- * landmark shows whichever is brighter. It acts only on screen (the sea's
- * mirror has no tone mapping), so the reflections stay as they are.
- */
-export interface LocalHazeOptions {
-  cap?: { value: number };
-  ceiling?: { value: number };
-  silhouette?: { value: number };
-  /** Scales the night look (landNight) for this model. */
-  night?: { value: number };
-  /** The brightest its night look may be (linear luminance on screen): 0.012 is about 30/255. */
-  nightCap?: { value: number };
-  /**
-   * The darkest it may look by day, as a fraction of its sky's brightness on
-   * screen (perceived, like the ceiling): far away, air lies between it and the
-   * eye. The palms, backlit on the beach, read as black cut-outs without it.
-   */
-  floor?: { value: number };
-  /**
-   * The most saturated its own lit color may be, before the haze (linear light:
-   * (max − min) / max of its channels). 1 leaves it as it is.
-   */
-  chroma?: { value: number };
-}
-
-export function addLocalHaze(model: THREE.Object3D, haze: { value: THREE.Color }, options: LocalHazeOptions = {}) {
-  const { cap = NO_CAP, ceiling = NO_CEILING, silhouette = NO_SILHOUETTE, night = FULL_NIGHT, floor = NO_FLOOR, nightCap = NIGHT_CAP, chroma = ANY_CHROMA } = options;
-  model.traverse((child) => {
-    const mesh = child as THREE.Mesh;
-    if (!mesh.isMesh) return;
-    extendShader(mesh.material as THREE.Material, "localHaze", (shader) => {
-      shader.uniforms.uLocalHaze = haze;
-      shader.uniforms.uHazeCap = cap;
-      shader.uniforms.uHazeCeiling = ceiling;
-      shader.uniforms.uHazeFloor = floor;
-      shader.uniforms.uSilhouette = silhouette;
-      shader.uniforms.uNightGain = landNight.gain;
-      shader.uniforms.uNightHaze = landNight.haze;
-      shader.uniforms.uNightScale = night;
-      shader.uniforms.uNightCap = nightCap;
-      shader.uniforms.uChroma = chroma;
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          "#include <common>",
-          "#include <common>\nuniform vec3 uLocalHaze;\nuniform float uHazeCap;\nuniform float uHazeCeiling;\nuniform float uHazeFloor;\nuniform float uSilhouette;\nuniform float uNightGain;\nuniform float uNightHaze;\nuniform float uNightScale;\nuniform float uNightCap;\nuniform float uChroma;"
-        )
-        .replace(
-          "#include <tonemapping_fragment>",
-          `if ( uChroma < 1.0 ) {
-            // Toward its own luminance, just enough to bring its saturation down to uChroma.
-            vec3 own = gl_FragColor.rgb;
-            float luma = dot( own, vec3( 0.2126, 0.7152, 0.0722 ) );
-            float most = max( own.r, max( own.g, own.b ) );
-            float least = min( own.r, min( own.g, own.b ) );
-            if ( most > 1e-6 && ( most - least ) > uChroma * most ) {
-              float keep = uChroma * luma / max( ( most - least ) - uChroma * ( most - luma ), 1e-6 );
-              gl_FragColor.rgb = mix( vec3( luma ), own, clamp( keep, 0.0, 1.0 ) );
-            }
-          }
-          vec3 litHere = gl_FragColor.rgb;
-          float hazeHere = 0.0;
-          #ifdef USE_FOG
-            hazeHere = min( hazeAt( vFogDepth, fogNear, fogFar ), uHazeCap );
-            vec3 hazed = mix( gl_FragColor.rgb, uLocalHaze, hazeHere );
-            if ( uSilhouette > 0.0 ) {
-              // The air's color, 38–60% of its sky's brightness as its own light shades
-              // it (a brightly lit face can't climb past that), paling into the sky as the
-              // haze thickens.
-              float skyLuma = max( dot( uLocalHaze, vec3( 0.2126, 0.7152, 0.0722 ) ), 1e-5 );
-              float lit = dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) / skyLuma;
-              float shade = 0.22 * ( 1.0 - exp( - lit / 0.22 ) );
-              hazed = mix( hazed, uLocalHaze * mix( 0.38 + shade, 1.0, hazeHere * hazeHere ), uSilhouette );
-            }
-            gl_FragColor.rgb = hazed;
-          #endif
-          #if defined( TONE_MAPPING )
-            gl_FragColor.rgb = toneMapping( gl_FragColor.rgb );
-          #endif
-          #ifdef USE_FOG
-            // The ceiling, in what the eye sees: after tone mapping (whose shoulder
-            // squeezed 62% of a bright day's sky up to nearly the sky's own brightness),
-            // and as perceived (a ceiling of 0.6 looks 0.6 as bright: linear 0.6^2.2).
-            #if defined( TONE_MAPPING )
-              vec3 skySeen = toneMapping( uLocalHaze );
-            #else
-              vec3 skySeen = uLocalHaze;
-            #endif
-            float skyLumaSeen = dot( skySeen, vec3( 0.2126, 0.7152, 0.0722 ) );
-            // Only where a ceiling is set, and never below about 6/255: under a dark deck
-            // at sunset the sky behind the stacks tone-maps to exactly 0 (the curve's toe),
-            // and even "100 times the sky" multiplied them to black for an hour.
-            if ( uHazeCeiling < 50.0 ) {
-              float skyBrightness = max( skyLumaSeen * pow( uHazeCeiling, 2.2 ), 0.002 );
-              float ownBrightness = dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
-              if ( ownBrightness > skyBrightness ) gl_FragColor.rgb *= skyBrightness / ownBrightness;
-            }
-            if ( uHazeFloor > 0.0 ) {
-              // The floor: its own color raised (up to 2.5×), then the sky's air for the rest.
-              float lowest = skyLumaSeen * pow( uHazeFloor, 2.2 );
-              float own = dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
-              if ( own < lowest ) {
-                gl_FragColor.rgb *= min( 2.5, lowest / max( own, 1e-5 ) );
-                own = dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
-                if ( own < lowest ) gl_FragColor.rgb = mix( gl_FragColor.rgb, skySeen, ( lowest - own ) / max( skyLumaSeen - own, 1e-5 ) );
-              }
-            }
-          #endif
-          #if defined( TONE_MAPPING )
-            if ( uNightGain > 1.0 ) {
-              // Night: the land's own color, dark, with its shading (the moon, the sky).
-              float nightGain = 1.0 + ( uNightGain - 1.0 ) * uNightScale;
-              vec3 nightSeen = toneMapping( mix( litHere * nightGain, uLocalHaze, hazeHere * uNightHaze ) );
-              // Always dark (about 30/255 at most): in twilight the light is still strong. A
-              // soft knee, not a clamp: a clamp made every lit face the same brightness, and
-              // the rock lost its relief. Half its color, as eyes see at night: the twilight's
-              // orange turned the stacks a flat, glowing brown.
-              float nightLuma = dot( nightSeen, vec3( 0.2126, 0.7152, 0.0722 ) );
-              float kneeLuma = uNightCap * ( 1.0 - exp( - nightLuma / uNightCap ) );
-              nightSeen *= kneeLuma / max( nightLuma, 1e-6 );
-              nightSeen = mix( vec3( kneeLuma ), nightSeen, 0.5 );
-              // A silhouette (the volcano) goes grey-blue: its texture's red streaks read as lava.
-              nightSeen = mix( nightSeen, vec3( 0.8, 0.88, 1.0 ) * kneeLuma, uSilhouette );
-              gl_FragColor.rgb = max( gl_FragColor.rgb, nightSeen );
-            }
-          #endif`
-        );
-    });
-  });
-}
-
-/**
  * A model in its place. `children` render in world space beside it (palms, the
  * plume). `sky`: the sky measured right behind it (watchSkyBehind), for its
  * haze, instead of the haze ring.
@@ -245,6 +88,7 @@ export function Landmark({
   silhouette,
   nightCap,
   sky,
+  region,
   fadeIn = false,
   children,
 }: {
@@ -255,21 +99,28 @@ export function Landmark({
   silhouette?: { value: number };
   nightCap?: { value: number };
   sky?: THREE.Color;
+  /** The shadows it casts and takes (landShadows.ts). */
+  region?: LandRegion;
   /** It arrives after the first view: fade it in (useFadeIn). */
   fadeIn?: boolean;
   children?: ReactNode;
 }) {
   const { model } = useClonedModel(placement.url, placement.tuning);
+  const world = useWorld();
+  const renderer = useRenderer();
   const position = useMemo(() => placementPosition(placement), [placement]);
   const haze = useMemo(() => ({ value: new THREE.Color() }), []);
   const night = useMemo(() => ({ value: placement.night ?? 1 }), [placement.night]);
   const chroma = useMemo(() => ({ value: placement.chroma ?? 1 }), [placement.chroma]);
 
-  useEffect(() => {
+  // Before anything takes hold of its materials: useFadeIn's effect, below, fades in the ones
+  // it finds. Run after it, this gave the model new ones, left fully transparent.
+  useLayoutEffect(() => {
     // The model first (the promontory gains its core), then its haze, on every mesh.
     onModel?.(model);
-    addLocalHaze(model, haze, { cap: hazeCap, ceiling: hazeCeiling, silhouette, night, nightCap, chroma });
-  }, [model, onModel, haze, hazeCap, hazeCeiling, silhouette, night, nightCap, chroma]);
+    dressLand(model, haze, { cap: hazeCap, ceiling: hazeCeiling, silhouette, night, nightCap, chroma }, region);
+    if (region) return world.castShadows(renderer, region, model);
+  }, [model, onModel, haze, hazeCap, hazeCeiling, silhouette, night, nightCap, chroma, region, world, renderer]);
   // Arriving after the first view: hidden until its shaders are compiled, then
   // faded in. The first view's models are compiled with the scene (SceneStart).
   const warm = useWarmed([model], fadeIn);
@@ -290,132 +141,6 @@ export function Landmark({
       {children}
     </>
   );
-}
-
-// ── The beach's shore ───────────────────────────────────────────────────────
-
-/** Where the sea meets the beach, in the model's units above its lowest point (placement y = −this × scale). */
-const BEACH_WATERLINE = 0.011;
-/** The lowest the sand lies inside: just above the sea (0.3 units at its scale), never level with it. */
-const BEACH_FLATS = 0.0012;
-/** How far inward from its edge the sand runs down into the sea, and how deep it goes there. */
-const BEACH_SHORE = 0.03;
-const BEACH_SINK = 0.003;
-
-const smoothstep = (edge0: number, edge1: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
-};
-
-/**
- * The beach's sand meets the sea as a shore. The scan is a bare sheet of sand
- * with no sides, its rim as high as its middle: sunk until the rim met the sea,
- * half its surface went under and the sea showed in every hollow; raised, its
- * edge would hang in the air. So, once, on the model's own vertices: hollows
- * below the sea are lifted just above it into flat wet sand (a smooth maximum,
- * no crease), and within BEACH_SHORE of the edge the sand runs down under the
- * sea. Normals are worked out again where the shape changed. The file is
- * untouched; the geometry is shared by every copy, so it's shaped only once.
- */
-export function shapeBeach(model: THREE.Object3D) {
-  model.updateWorldMatrix(true, true);
-  const toModel = new THREE.Matrix4().copy(model.matrixWorld).invert();
-  model.traverse((child) => {
-    const mesh = child as THREE.Mesh;
-    if (!mesh.isMesh || mesh.geometry.userData.shore) return;
-    const geometry = mesh.geometry;
-    geometry.userData.shore = true;
-    const matrix = new THREE.Matrix4().multiplyMatrices(toModel, mesh.matrixWorld);
-    const back = matrix.clone().invert();
-    const position = geometry.getAttribute("position") as THREE.BufferAttribute;
-    const normal = geometry.getAttribute("normal") as THREE.BufferAttribute | undefined;
-    const index = geometry.getIndex();
-    if (!index) return;
-    const count = position.count;
-
-    // Positions in the model's space, and one id per place (texture seams split vertices).
-    const points: THREE.Vector3[] = [];
-    const ids = new Int32Array(count);
-    const byPlace = new Map<string, number>();
-    for (let i = 0; i < count; i++) {
-      const p = new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(matrix);
-      points.push(p);
-      const key = `${Math.round(p.x * 1e5)},${Math.round(p.y * 1e5)},${Math.round(p.z * 1e5)}`;
-      let id = byPlace.get(key);
-      if (id === undefined) byPlace.set(key, (id = byPlace.size));
-      ids[i] = id;
-    }
-
-    // The edge: sides of exactly one triangle, counted between places.
-    const sides = new Map<string, number>();
-    const side = (a: number, b: number) => (a < b ? `${a},${b}` : `${b},${a}`);
-    for (let t = 0; t < index.count; t += 3) {
-      const a = ids[index.getX(t)], b = ids[index.getX(t + 1)], c = ids[index.getX(t + 2)];
-      for (const key of [side(a, b), side(b, c), side(c, a)]) sides.set(key, (sides.get(key) ?? 0) + 1);
-    }
-    const onEdge = new Set<number>();
-    for (const [key, n] of sides) {
-      if (n !== 1) continue;
-      const [a, b] = key.split(",").map(Number);
-      onEdge.add(a).add(b);
-    }
-    const edgeAt = new Map<number, THREE.Vector3>();
-    for (let i = 0; i < count; i++) if (onEdge.has(ids[i])) edgeAt.set(ids[i], points[i]);
-    const edge = [...edgeAt.values()];
-    if (edge.length === 0) return;
-
-    // The model's origin is its lowest point (scripts/optimize-models.mjs), as the placement assumes.
-    const sea = BEACH_WATERLINE;
-    const flats = sea + BEACH_FLATS;
-    const k = 0.002; // how gently the hollows round into the flats
-
-    const moved = new Float32Array(count);
-    for (let i = 0; i < count; i++) {
-      const p = points[i];
-      let near = Infinity;
-      for (const e of edge) near = Math.min(near, (e.x - p.x) ** 2 + (e.z - p.z) ** 2);
-      const lifted = (p.y + flats + Math.sqrt((p.y - flats) ** 2 + k * k)) / 2;
-      const shore = 1 - smoothstep(0, BEACH_SHORE, Math.sqrt(near));
-      const y = lifted + (sea - BEACH_SINK - lifted) * shore;
-      moved[i] = Math.abs(y - p.y);
-      p.y = y;
-    }
-
-    for (let i = 0; i < count; i++) {
-      const local = points[i].clone().applyMatrix4(back);
-      position.setXYZ(i, local.x, local.y, local.z);
-    }
-    position.needsUpdate = true;
-
-    // Normals where the sand moved: from the new faces, shared across seams.
-    if (normal) {
-      const sums = Array.from({ length: byPlace.size }, () => new THREE.Vector3());
-      const ab = new THREE.Vector3(), ac = new THREE.Vector3(), face = new THREE.Vector3();
-      for (let t = 0; t < index.count; t += 3) {
-        const a = index.getX(t), b = index.getX(t + 1), c = index.getX(t + 2);
-        ab.subVectors(points[b], points[a]);
-        ac.subVectors(points[c], points[a]);
-        face.crossVectors(ab, ac);
-        sums[ids[a]].add(face);
-        sums[ids[b]].add(face);
-        sums[ids[c]].add(face);
-      }
-      const toLocal = new THREE.Matrix3().getNormalMatrix(back);
-      const current = new THREE.Vector3();
-      for (let i = 0; i < count; i++) {
-        const blend = smoothstep(0, 0.0005, moved[i]);
-        if (blend === 0) continue;
-        const fresh = sums[ids[i]].clone().normalize();
-        if (fresh.y < 0) fresh.negate();
-        fresh.applyMatrix3(toLocal).normalize();
-        current.fromBufferAttribute(normal, i).lerp(fresh, blend).normalize();
-        normal.setXYZ(i, current.x, current.y, current.z);
-      }
-      normal.needsUpdate = true;
-    }
-    geometry.computeBoundingBox();
-    geometry.computeBoundingSphere();
-  });
 }
 
 // ── The promontory's core ───────────────────────────────────────────────────
@@ -526,7 +251,7 @@ export function addSolidCore(model: THREE.Object3D, bounds?: THREE.Box3) {
 
 // ── The volcano ─────────────────────────────────────────────────────────────
 
-const CRATER_GLOW = new THREE.Color("#ff7a3a");
+const CRATER_GLOW = new THREE.Color("#ff7a3a").multiplyScalar(2.5);
 
 /** The most haze the volcano takes: it stays a silhouette, faint above sea fog. */
 const VOLCANO_HAZE_CAP = { value: 1 };
@@ -538,7 +263,7 @@ const VOLCANO_HAZE_CAP = { value: 1 };
  */
 const VOLCANO_CEILING = { value: 0.55 };
 /**
- * How much the volcano is drawn as a silhouette in its sky's color (addLocalHaze):
+ * How much the volcano is drawn as a silhouette in its sky's color (dressLand):
  * most of it, so the low sun's light on its flank (from sunrise into the morning,
  * and through the afternoon to sunset) only shades it, never paints it brown or pale.
  */
@@ -568,9 +293,11 @@ export function Volcano() {
     // Always a silhouette, barely there in fog: the cone stands above low sea mist.
     const weather = getWeather();
     const fog = weather.fog;
-    VOLCANO_HAZE_CAP.value = 0.74 + 0.23 * fog;
+    // Rain between it and the eye hides it as fog does.
+    const veiled = Math.min(1, fog + 0.7 * weather.rain + weather.storm + 0.7 * weather.snow);
+    VOLCANO_HAZE_CAP.value = 0.74 + 0.23 * fog + 0.24 * Math.max(0, veiled - fog);
     VOLCANO_NIGHT_CAP.value = 0.0022 * (1 - 0.75 * Math.min(1, fog + 0.6 * weather.rain + 0.6 * weather.snow + 0.4 * weather.storm));
-    VOLCANO_CEILING.value = 0.55 + 0.45 * THREE.MathUtils.smoothstep(fog, 0.1, 0.8);
+    VOLCANO_CEILING.value = 0.55 + 0.45 * THREE.MathUtils.smoothstep(veiled, 0.1, 0.8);
     const sprite = glow.current;
     if (!sprite) return;
     // Only in the dark: from the end of civil twilight (it showed, orange on the
@@ -620,7 +347,6 @@ export function Volcano() {
 
 const PUFFS = 14;
 const PUFF_LIFE = 40; // seconds from the crater to gone
-const WIND = new THREE.Vector3(1, 0, 0.35).normalize();
 
 /**
  * The plume: a thin column of puffs that leave the crater, rise and slow, widen
@@ -632,23 +358,26 @@ function Plume({ origin, sky }: { origin: THREE.Vector3; sky: THREE.Color }) {
   const texture = useMemo(() => createSoftTexture(true), []);
   const sprites = useRef<Array<THREE.Sprite | null>>([]);
   const smoke = useRef(new THREE.Color());
+  // The wind up there, slow to change: the whole plume leans over, it never jumps.
+  const blowing = useRef(breeze.strength);
 
   useEffect(() => () => texture.dispose(), [texture]);
 
-  useFrame((state) => {
+  useFrame((state, delta) => {
     const snapshot = getFrameSnapshot();
     const daylight = daylightOf(snapshot);
     // Never brighter than the sky behind it: a faint veil, not a white column.
     smoke.current.copy(sky).multiplyScalar(0.94 + 0.06 * daylight);
 
     const time = state.clock.elapsedTime;
+    blowing.current += (breeze.strength - blowing.current) * (1 - Math.exp(-Math.min(delta, 0.1) / 9));
     sprites.current.forEach((sprite, i) => {
       if (!sprite) return;
       const age = (time + (i * PUFF_LIFE) / PUFFS) % PUFF_LIFE;
       const t = age / PUFF_LIFE;
       const rise = 620 * (1 - Math.exp(-age / 14));
-      const drift = age * 9 * t;
-      sprite.position.set(origin.x + WIND.x * drift, origin.y + rise, origin.z + WIND.z * drift);
+      const drift = age * (4 + 26 * blowing.current) * t;
+      sprite.position.set(origin.x + breeze.x * drift, origin.y + rise * (1 - 0.45 * blowing.current), origin.z + breeze.z * drift);
       const size = 70 + 260 * Math.sqrt(t);
       sprite.scale.set(size, size * 0.85, 1);
       sprite.material.opacity =
@@ -681,8 +410,6 @@ const PALMS = 4;
 /** The model is in centimetres, about 24.5 m tall. */
 const PALM_SCALE = 0.0105;
 
-const wind = { uTime: { value: 0 }, uStrength: { value: 1 } };
-
 /**
  * The palms' textures are far darker than leaves and bark (their mean albedo is
  * 1–6%, measured over each texture's opaque pixels; foliage is about 10%), so the
@@ -698,60 +425,12 @@ const PALM_ALBEDO: Record<string, { measured: number; target: number }> = {
   "M_palm_bark_02.1": { measured: 0.0135, target: 0.11 },
 };
 
-/**
- * Light through the leaves: a frond between the viewer and the sun glows a
- * little with the sun's color, as thin leaves do (seen against the light, the
- * palms were flat black shapes). The sun is the scene's first directional light.
- */
-function addTranslucency(material: THREE.Material) {
-  extendShader(material, "translucency", (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <lights_fragment_end>",
-      `#include <lights_fragment_end>
-      #if NUM_DIR_LIGHTS > 0
-        float through = saturate( dot( - geometryViewDir, directionalLights[ 0 ].direction ) );
-        reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[ 0 ].color * ( 0.25 * through * through );
-      #endif`
-    );
-  });
-}
-
 /** The color lift for a palm material (three may add a suffix to a repeated name). */
 function palmLift(name: string) {
   const key = Object.keys(PALM_ALBEDO).find((known) => name === known || name.startsWith(`${known}_`));
   if (!key) return 1;
   const { measured, target } = PALM_ALBEDO[key];
   return target / measured;
-}
-
-/**
- * Wind in the palms, in the vertex shader. The model's trees stand along their
- * local z, in centimetres, with the trunk at x = y = 0. The whole tree bends from
- * its base, more toward the top; each frond lifts and falls as one piece, a little
- * out of step with its neighbours (the motion depends on the frond's direction
- * around the crown, never on fine detail, so nothing ripples or folds). Each palm
- * gets its own phase from where it stands.
- */
-function addWind(material: THREE.Material) {
-  extendShader(material, "wind", (shader) => {
-    shader.uniforms.uTime = wind.uTime;
-    shader.uniforms.uStrength = wind.uStrength;
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float uTime;\nuniform float uStrength;")
-      .replace(
-        "#include <begin_vertex>",
-        `#include <begin_vertex>
-        float h = clamp(position.z / 2450.0, 0.0, 1.0);
-        float phase = modelMatrix[3][0] * 0.031 + modelMatrix[3][2] * 0.017;
-        float gust = (0.6 + 0.4 * sin(uTime * 0.31 + phase)) * uStrength;
-        float bend = h * h * gust;
-        transformed.x += sin(uTime * 0.8 + phase) * 28.0 * bend;
-        transformed.y += sin(uTime * 0.63 + phase * 1.7) * 12.0 * bend;
-        float reach = clamp(length(position.xy) / 320.0, 0.0, 1.0);
-        float around = atan(position.y, position.x);
-        transformed.z += sin(uTime * 1.9 + around * 2.0 + phase) * 16.0 * reach * reach * h * gust;`
-      );
-  });
 }
 
 /**
@@ -776,8 +455,9 @@ const PALM_FLOOR = { value: 0.45 };
 
 export function BeachPalms({ beach, fadeIn = false }: { beach: THREE.Object3D | null; fadeIn?: boolean }) {
   const { scene } = useGLTF(PALM_URL, false);
+  const world = useWorld();
+  const renderer = useRenderer();
   const group = useRef<THREE.Group>(null);
-  const reduceMotion = useReducedMotion();
   const haze = useMemo(() => ({ value: new THREE.Color() }), []);
 
   // The file holds two trees: use each on its own, centered on its base.
@@ -804,13 +484,13 @@ export function BeachPalms({ beach, fadeIn = false }: { beach: THREE.Object3D | 
         if (material.alphaTest > 0) {
           material.alphaTest = 0.15;
           material.alphaToCoverage = true;
-          addTranslucency(material);
+          material.userData.translucent = 0.12;
         }
-        addWind(material);
-        // Wet in the rain; white where snow settles on the fronds, only while it snows.
-        addSnow(material);
+        // They bend in the visitor's wind; wet in the rain, white where snow settles (landMaterial.ts).
+        material.userData.wind = true;
+        material.userData.snow = true;
       });
-      addLocalHaze(tree, haze, { ceiling: PALM_CEILING, floor: PALM_FLOOR });
+      dressLand(tree, haze, { ceiling: PALM_CEILING, floor: PALM_FLOOR }, "beach");
       return tree;
     });
   }, [scene, haze]);
@@ -849,10 +529,12 @@ export function BeachPalms({ beach, fadeIn = false }: { beach: THREE.Object3D | 
       holder.add(palm);
       return palm;
     });
+    const clear = placed.map((palm) => world.castShadows(renderer, "beach", palm));
     return () => {
+      clear.forEach((take) => take());
       placed.forEach((palm) => holder.remove(palm));
     };
-  }, [beach, trees]);
+  }, [beach, trees, world, renderer]);
 
   // The palms' own materials go with them.
   useEffect(
@@ -868,9 +550,7 @@ export function BeachPalms({ beach, fadeIn = false }: { beach: THREE.Object3D | 
   );
 
   const beachAt = useMemo(() => placementPosition(PLACEMENTS.beach), []);
-  useFrame((state) => {
-    wind.uTime.value = state.clock.elapsedTime;
-    wind.uStrength.value = reduceMotion ? 0.25 : 1;
+  useFrame(() => {
     hazeToward(beachAt.x, beachAt.z, haze.value);
   });
 

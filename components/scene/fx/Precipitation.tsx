@@ -1,10 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
+import { atan, attribute, cameraViewMatrix, clamp, cos, dot, float, Fn, fract, instancedBufferAttribute, length, max, mix, normalize, select, sin, smoothstep, step, uniform, uv, varyingProperty, vec2, vec3, vec4 } from "three/tsl";
+import { atmosphere } from "../atmosphere";
+import { breeze } from "../breeze";
 import { motionPrefs } from "../motionPrefs";
-import { getFrameSnapshot, getWeather, hazeColor, lightning } from "../sceneFrame";
+import { points, type Node } from "../nodes";
+import { getWeather, lightning } from "../sceneFrame";
+import type { Waves } from "../sea/waves";
+import { useWorld } from "../world";
+import { Lightning } from "./lightning";
 
 // Rain, snow, hail and lightning around the viewer, from the weather on
 // screen. They move entirely in the vertex shader (no work per frame on the
@@ -26,156 +33,124 @@ const HAIL = 3500;
 const BOX = 150; // half the width of the box around the camera
 const HEIGHT = 95;
 
-const rainVertex = /* glsl */ `
-  attribute vec3 aSeed;
-  attribute float aEnd;
-  uniform float uTime;
-  uniform float uSpeed;
-  uniform vec3 uCenter;
-  uniform vec2 uWind;
-  uniform float uLength;
-  uniform float uCurtains;
-  varying float vFade;
-  void main() {
-    float speed = uSpeed * (0.85 + 0.3 * fract(aSeed.x * 7.13 + aSeed.z * 3.7));
-    float y = mod(aSeed.y - uTime * speed, ${HEIGHT}.0);
-    vec3 p = vec3(uCenter.x + aSeed.x, y, uCenter.z + aSeed.z);
-    vec3 dir = normalize(vec3(uWind.x, -1.0, uWind.y));
-    p -= dir * aEnd * uLength;
-    float d = length(p.xz - uCenter.xz);
-    // Curtains: bands of heavier and lighter rain sweeping past with the wind.
-    float band = 0.5 + 0.5 * sin((p.x * 0.9 + p.z * 0.45) * 0.045 - uTime * 1.6) * sin((p.z - p.x * 0.3) * 0.021 + uTime * 0.7);
-    float curtain = mix(1.0, 0.25 + 1.1 * band, uCurtains);
-    vFade = (1.0 - smoothstep(${BOX * 0.55}, ${BOX}.0, d)) * smoothstep(0.0, 3.0, y) * mix(1.0, 0.15, aEnd) * curtain;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-  }
-`;
+/** What the frame sets for one of them. */
+const controls = () => ({
+  time: uniform(0),
+  /** How far they've fallen so far, meters: added up, so nothing jumps as the wind or the rain changes. */
+  fallen: uniform(0),
+  speed: uniform(70),
+  center: uniform(new THREE.Vector3()),
+  wind: uniform(new THREE.Vector2()),
+  color: uniform(new THREE.Vector3()),
+  opacity: uniform(0),
+});
+type Controls = ReturnType<typeof controls>;
 
-const snowVertex = /* glsl */ `
-  attribute vec3 aSeed;
-  uniform float uTime;
-  uniform float uSpeed;
-  uniform vec3 uCenter;
-  uniform vec2 uWind;
-  uniform float uScale;
-  uniform float uDrift;
-  varying float vFade;
-  varying float vSpin;
-  varying float vSize;
-  void main() {
-    float phase = fract(aSeed.x * 3.17 + aSeed.z * 1.31) * 6.2831;
-    // Each flake turns slowly as it falls, one way or the other.
-    vSpin = phase + uTime * (fract(phase * 5.3) - 0.5) * 1.4;
-    float y = mod(aSeed.y - uTime * uSpeed * (0.8 + 0.4 * fract(phase)), ${HEIGHT}.0);
-    // Driven sideways by the wind, wrapping around the box.
-    vec2 xz = mod(aSeed.xz + ${BOX}.0 + uWind * uDrift, ${BOX * 2}.0) - ${BOX}.0;
-    vec3 p = vec3(uCenter.x + xz.x, y, uCenter.z + xz.y);
-    p.x += sin(uTime * 0.7 + phase) * 1.6 + uWind.x * (${HEIGHT}.0 - y) * 0.15;
-    p.z += cos(uTime * 0.53 + phase) * 1.6 + uWind.y * (${HEIGHT}.0 - y) * 0.15;
-    float d = length(p.xz - uCenter.xz);
-    vec4 mv = modelViewMatrix * vec4(p, 1.0);
-    // Flakes right at the camera would fill the screen: they fade, and no flake grows past a few pixels.
-    vFade = (1.0 - smoothstep(${BOX * 0.55}, ${BOX}.0, d)) * smoothstep(0.0, 3.0, y) * smoothstep(6.0, 16.0, -mv.z);
-    gl_PointSize = clamp(0.5 * uScale / max(-mv.z, 1.0), 1.0, 16.0);
-    vSize = gl_PointSize;
-    gl_Position = projectionMatrix * mv;
-  }
-`;
+const seedsOf = (count: number): Node => instancedBufferAttribute(new THREE.InstancedBufferAttribute(seeds(count, 1), 3));
+
+function rainMaterial(u: Controls, length_: Node, curtains: Node) {
+  const material = new THREE.LineBasicNodeMaterial({ transparent: true, depthWrite: false });
+  material.fog = false;
+  const vFade: Node = varyingProperty("float", "vRain");
+  material.positionNode = Fn(() => {
+    const seed = attribute("aSeed", "vec3") as Node;
+    const end = attribute("aEnd", "float") as Node;
+    const pace = fract(seed.x.mul(7.13).add(seed.z.mul(3.7))).mul(0.3).add(0.85);
+    const y = seed.y.sub((u.fallen as Node).mul(pace)).mod(HEIGHT).toVar();
+    const p = vec3((u.center as Node).x.add(seed.x), y, (u.center as Node).z.add(seed.z)).toVar();
+    // It falls the way it slants.
+    p.xz.addAssign((u.wind as Node).mul(float(HEIGHT * 0.35).sub(y)));
+    p.subAssign(normalize(vec3((u.wind as Node).x, -1, (u.wind as Node).y)).mul(end).mul(length_));
+    const d = length(p.xz.sub((u.center as Node).xz)).toVar();
+    // Curtains: bands of heavier and lighter rain sweeping past with the wind.
+    const band = sin(p.x.mul(0.9).add(p.z.mul(0.45)).mul(0.045).sub((u.time as Node).mul(1.6))).mul(sin(p.z.sub(p.x.mul(0.3)).mul(0.021).add((u.time as Node).mul(0.7)))).mul(0.5).add(0.5);
+    vFade.assign(
+      smoothstep(BOX * 0.55, BOX, d).oneMinus().mul(smoothstep(0, 3, y)).mul(mix(float(1), float(0.15), end)).mul(mix(float(1), band.mul(1.1).add(0.25), curtains))
+    );
+    return p;
+  })();
+  material.colorNode = u.color as Node;
+  material.opacityNode = (u.opacity as Node).mul(vFade);
+  return material;
+}
 
 /** A snowflake: six arms, each with two pairs of side branches and a small hexagon at the heart. */
-const snowFragment = /* glsl */ `
-  uniform vec3 uColor;
-  uniform float uOpacity;
-  varying float vFade;
-  varying float vSpin;
-  varying float vSize;
-  float segment(vec2 p, vec2 from, vec2 dir, float len, float width) {
-    float t = clamp(dot(p - from, dir), 0.0, len);
-    return smoothstep(width, width * 0.35, length(p - from - dir * t));
-  }
-  void main() {
-    vec2 p = (gl_PointCoord - 0.5) * 2.0;
-    float r = length(p);
-    float disc = smoothstep(1.0, 0.3, r);
+function snowField(u: Controls, drift: Node, scale: Node) {
+  const seed = seedsOf(SNOW);
+  const vFade: Node = varyingProperty("float", "vSnow");
+  const vSpin: Node = varyingProperty("float", "vSnowSpin");
+  const vSize: Node = varyingProperty("float", "vSnowSize");
+  const time = u.time as Node;
+  const at = Fn(() => {
+    const phase = fract(seed.x.mul(3.17).add(seed.z.mul(1.31))).mul(6.2831).toVar();
+    // Each flake turns slowly as it falls, one way or the other.
+    vSpin.assign(phase.add(time.mul(fract(phase.mul(5.3)).sub(0.5)).mul(1.4)));
+    const y = seed.y.sub((u.fallen as Node).mul(fract(phase).mul(0.4).add(0.8))).mod(HEIGHT).toVar();
+    // Driven sideways by the wind, wrapping around the box.
+    const xz = seed.xz.add(BOX).add(drift).mod(BOX * 2).sub(BOX);
+    const p = vec3((u.center as Node).x.add(xz.x), y, (u.center as Node).z.add(xz.y)).toVar();
+    p.x.addAssign(sin(time.mul(0.7).add(phase)).mul(1.6).add((u.wind as Node).x.mul(float(HEIGHT).sub(y)).mul(0.15)));
+    p.z.addAssign(cos(time.mul(0.53).add(phase)).mul(1.6).add((u.wind as Node).y.mul(float(HEIGHT).sub(y)).mul(0.15)));
+    const away = (cameraViewMatrix as Node).mul(vec4(p, 1)).z.negate().toVar();
+    // Flakes right at the camera would fill the screen: they fade, and no flake grows past a few pixels.
+    vFade.assign(smoothstep(BOX * 0.55, BOX, length(p.xz.sub((u.center as Node).xz))).oneMinus().mul(smoothstep(0, 3, y)).mul(smoothstep(6, 16, away)));
+    vSize.assign(clamp(scale.mul(0.5).div(max(away, 1)), 1, 16));
+    return p;
+  })();
+  const shape = Fn(() => {
+    const p = (uv() as Node).sub(0.5).mul(2).toVar();
+    const r = length(p).toVar();
     // Fold the plane into one arm's sector (60°), mirrored across the arm.
-    float a = atan(p.y, p.x) + vSpin;
-    a = mod(a + 0.5236, 1.0472) - 0.5236;
-    vec2 q = vec2(cos(a), abs(sin(a))) * r;
-    float width = 0.13;
-    float arm = segment(q, vec2(0.0), vec2(1.0, 0.0), 0.86, width);
-    float twig1 = segment(q, vec2(0.42, 0.0), vec2(0.5, 0.866), 0.3, width * 0.85);
-    float twig2 = segment(q, vec2(0.66, 0.0), vec2(0.5, 0.866), 0.17, width * 0.8);
-    float heart = smoothstep(0.24, 0.14, r);
-    // Arms thinner (more see-through) than the heart.
-    float crystal = max(max(arm * 0.8, heart), max(twig1, twig2) * 0.7) * smoothstep(1.0, 0.88, r);
+    const a = atan(p.y, p.x).add(vSpin).add(0.5236).mod(1.0472).sub(0.5236).toVar();
+    const q = vec2(cos(a), sin(a).abs()).mul(r).toVar();
+    const segment = (from: number, x: number, y: number, long: number, width: number): Node => {
+      const rel = q.sub(vec2(from, 0)).toVar();
+      const t = clamp(dot(rel, vec2(x, y)), 0, long);
+      return smoothstep(width * 0.35, width, length(rel.sub(vec2(x, y).mul(t)))).oneMinus();
+    };
+    const twigs = max(segment(0.42, 0.5, 0.866, 0.3, 0.11), segment(0.66, 0.5, 0.866, 0.17, 0.104));
+    const crystal = max(max(segment(0, 1, 0, 0.86, 0.13).mul(0.8), smoothstep(0.14, 0.24, r).oneMinus()), twigs.mul(0.7)).mul(smoothstep(0.88, 1, r).oneMinus());
     // Too small to draw its arms: a soft dot.
-    float shape = mix(disc, crystal, smoothstep(5.0, 10.0, vSize));
-    gl_FragColor = vec4(uColor, uOpacity * vFade * shape);
-  }
-`;
+    return mix(smoothstep(0.3, 1, r).oneMinus(), crystal, smoothstep(5, 10, vSize));
+  })();
+  return points(SNOW, { at, size: vSize, color: u.color as Node, opacity: (u.opacity as Node).mul(vFade).mul(shape) });
+}
 
 /**
  * Hail: stones fall fast (a short streak), hit the sea and hop once, round and
  * fading, before they're gone. Each stone has its own cycle: the fall, then the hop.
  */
-const hailVertex = /* glsl */ `
-  attribute vec3 aSeed;
-  uniform float uTime;
-  uniform float uSpeed;
-  uniform vec3 uCenter;
-  uniform vec2 uWind;
-  uniform float uScale;
-  varying float vFade;
-  varying float vHop;
-  void main() {
-    float jitter = fract(aSeed.x * 5.71 + aSeed.z * 2.29);
-    float speed = uSpeed * (0.85 + 0.3 * jitter);
-    float fall = ${HEIGHT}.0 / speed;
-    float hopTime = 0.38;
-    float t = mod(aSeed.y / ${HEIGHT}.0 * (fall + hopTime) + uTime, fall + hopTime);
-    float y;
-    vHop = 0.0;
-    if (t < fall) {
-      y = ${HEIGHT}.0 - speed * t;
-    } else {
-      // The hop: up a body length or so and down, quick.
-      float h = t - fall;
-      y = 7.0 * h - 18.5 * h * h;
-      vHop = h / hopTime;
-    }
-    vec3 p = vec3(uCenter.x + aSeed.x, max(y, 0.0), uCenter.z + aSeed.z);
-    p.xz += uWind * (${HEIGHT}.0 - p.y) * 0.08;
-    float d = length(p.xz - uCenter.xz);
-    vec4 mv = modelViewMatrix * vec4(p, 1.0);
-    vFade = (1.0 - smoothstep(${(BOX * 0.45).toFixed(1)}, ${(BOX * 0.9).toFixed(1)}, d)) * smoothstep(5.0, 12.0, -mv.z) * (1.0 - vHop);
-    gl_PointSize = clamp(0.42 * uScale / max(-mv.z, 1.0), 1.5, 12.0);
-    gl_Position = projectionMatrix * mv;
-  }
-`;
-
-const hailFragment = /* glsl */ `
-  uniform vec3 uColor;
-  uniform float uOpacity;
-  varying float vFade;
-  varying float vHop;
-  void main() {
-    vec2 p = (gl_PointCoord - 0.5) * 2.0;
+function hailField(u: Controls, scale: Node, waves: Waves) {
+  const seed = seedsOf(HAIL);
+  const vFade: Node = varyingProperty("float", "vHail");
+  const vHop: Node = varyingProperty("float", "vHailHop");
+  const vSize: Node = varyingProperty("float", "vHailSize");
+  const at = Fn(() => {
+    const speed = (u.speed as Node).mul(fract(seed.x.mul(5.71).add(seed.z.mul(2.29))).mul(0.3).add(0.85)).toVar();
+    const fall = float(HEIGHT).div(speed).toVar();
+    const hop = 0.38;
+    const t = seed.y.div(HEIGHT).mul(fall.add(hop)).add(u.time).mod(fall.add(hop)).toVar();
+    const h = max(t.sub(fall), 0).toVar();
+    const falling = t.lessThan(fall);
+    // The hop: up a body length or so and down, quick.
+    const y = select(falling, float(HEIGHT).sub(speed.mul(t)), max(h.mul(7).sub(h.mul(h).mul(18.5)), 0)).toVar();
+    vHop.assign(select(falling, float(0), h.div(hop)));
+    const p = vec3((u.center as Node).x.add(seed.x), y, (u.center as Node).z.add(seed.z)).toVar();
+    p.addAssign(vec3((u.wind as Node).x, 0, (u.wind as Node).y).mul(float(HEIGHT).sub(y)).mul(0.08));
+    p.y.addAssign(waves.heightAt(p.xz).mul(smoothstep(4, 20, y).oneMinus()));
+    const away = (cameraViewMatrix as Node).mul(vec4(p, 1)).z.negate().toVar();
+    vFade.assign(smoothstep(BOX * 0.45, BOX * 0.9, length(p.xz.sub((u.center as Node).xz))).oneMinus().mul(smoothstep(5, 12, away)).mul(vHop.oneMinus()));
+    vSize.assign(clamp(scale.mul(0.42).div(max(away, 1)), 1.5, 12));
+    return p;
+  })();
+  const shape = Fn(() => {
+    const p = (uv() as Node).sub(0.5).mul(2).toVar();
     // Falling, a short vertical streak; hopping off the sea, a round stone.
-    float stretch = mix(3.2, 1.0, step(0.001, vHop));
-    float d = length(vec2(p.x * stretch, p.y));
-    float shape = smoothstep(1.0, 0.45, d) * smoothstep(1.0, 0.7, abs(p.y));
-    gl_FragColor = vec4(uColor, uOpacity * vFade * shape);
-  }
-`;
-
-const rainFragment = /* glsl */ `
-  uniform vec3 uColor;
-  uniform float uOpacity;
-  varying float vFade;
-  void main() {
-    gl_FragColor = vec4(uColor, uOpacity * vFade);
-  }
-`;
+    const d = length(vec2(p.x.mul(mix(float(3.2), float(1), step(0.001, vHop))), p.y));
+    return smoothstep(0.45, 1, d).oneMinus().mul(smoothstep(0.7, 1, p.y.abs()).oneMinus());
+  })();
+  return points(HAIL, { at, size: vSize, color: u.color as Node, opacity: (u.opacity as Node).mul(vFade).mul(shape) });
+}
 
 function seeds(count: number, perItem: number) {
   const seed = new Float32Array(count * perItem * 3);
@@ -188,220 +163,112 @@ function seeds(count: number, perItem: number) {
   return seed;
 }
 
-/** A jagged bolt from the cloud base down to the sea, by midpoint displacement. */
-function boltPoints() {
-  let points = [new THREE.Vector3(0, 620, 0), new THREE.Vector3((Math.random() - 0.5) * 160, 0, (Math.random() - 0.5) * 60)];
-  let spread = 110;
-  for (let level = 0; level < 6; level++) {
-    const next: THREE.Vector3[] = [];
-    for (let i = 0; i < points.length - 1; i++) {
-      const mid = points[i].clone().lerp(points[i + 1], 0.5);
-      mid.x += (Math.random() - 0.5) * spread;
-      mid.z += (Math.random() - 0.5) * spread * 0.4;
-      next.push(points[i], mid);
-    }
-    next.push(points[points.length - 1]);
-    points = next;
-    spread *= 0.55;
-  }
-  return points;
-}
+/** The rain, the snow and the hail, and what moves them each frame. */
+class Falling {
+  readonly rain: THREE.LineSegments;
+  readonly snow: THREE.Sprite;
+  readonly hail: THREE.Sprite;
+  private readonly rainy = controls();
+  private readonly snowy = controls();
+  private readonly icy = controls();
+  private readonly length = uniform(6);
+  private readonly curtains = uniform(0);
+  private readonly drift = uniform(new THREE.Vector2());
+  private readonly scale = uniform(600);
+  /** The slant, following the wind slowly: what's falling leans over, it doesn't swing. */
+  private slant = 0.15;
 
-export default function Precipitation() {
-  const rainRef = useRef<THREE.LineSegments>(null);
-  const snowRef = useRef<THREE.Points>(null);
-  const hailRef = useRef<THREE.Points>(null);
-  const boltRef = useRef<THREE.Line>(null);
-  const storm = useRef({ next: 6, start: -10, drift: 0 });
-  const scratch = useRef({ color: new THREE.Color(), white: new THREE.Color(0xffffff) });
-
-  const rain = useMemo(() => {
+  constructor(waves: Waves) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("aSeed", new THREE.BufferAttribute(seeds(RAIN, 2), 3));
     geometry.setAttribute("aEnd", new THREE.BufferAttribute(new Float32Array(RAIN * 2).map((_, i) => i % 2), 1));
     geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(RAIN * 2 * 3), 3));
-    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
-    const material = new THREE.ShaderMaterial({
-      vertexShader: rainVertex,
-      fragmentShader: rainFragment,
-      uniforms: {
-        uTime: { value: 0 },
-        uSpeed: { value: 70 },
-        uCenter: { value: new THREE.Vector3() },
-        uWind: { value: new THREE.Vector2() },
-        uLength: { value: 6 },
-        uCurtains: { value: 0 },
-        uColor: { value: new THREE.Color() },
-        uOpacity: { value: 0 },
-      },
-      transparent: true,
-      depthWrite: false,
-    });
-    return { geometry, material };
-  }, []);
+    this.rain = new THREE.LineSegments(geometry, rainMaterial(this.rainy, this.length, this.curtains));
+    this.snow = snowField(this.snowy, this.drift, this.scale);
+    this.hail = hailField(this.icy, this.scale, waves);
+    for (const field of [this.rain, this.snow, this.hail]) {
+      field.frustumCulled = false;
+      field.visible = false;
+    }
+  }
 
-  const snow = useMemo(() => {
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("aSeed", new THREE.BufferAttribute(seeds(SNOW, 1), 3));
-    geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(SNOW * 3), 3));
-    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
-    const material = new THREE.ShaderMaterial({
-      vertexShader: snowVertex,
-      fragmentShader: snowFragment,
-      uniforms: {
-        uTime: { value: 0 },
-        uSpeed: { value: 8 },
-        uCenter: { value: new THREE.Vector3() },
-        uWind: { value: new THREE.Vector2() },
-        uScale: { value: 600 },
-        uDrift: { value: 0 },
-        uColor: { value: new THREE.Color() },
-        uOpacity: { value: 0 },
-      },
-      transparent: true,
-      depthWrite: false,
-    });
-    return { geometry, material };
-  }, []);
+  update(camera: THREE.PerspectiveCamera, height: number, { time, dt, reduced }: { time: number; dt: number; reduced: boolean }) {
+    const weather = getWeather();
+    const much = (amount: number) => Math.min(1, reduced ? amount * 0.4 : amount);
+    this.scale.value = height / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    this.drift.value.set(breeze.x * breeze.carried, breeze.z * breeze.carried);
+    // Its slant: the wind's, more in a gust, most of all in a storm's.
+    this.slant += (breeze.strength * (0.6 + (0.25 + 0.55 * weather.storm) * breeze.gust) - this.slant) * (1 - Math.exp(-dt / 2.5));
+    const slant = this.slant;
+    // They take the air's own color, a little lighter: grey by day, dark at night.
+    const { r, g, b } = atmosphere.uHazeColor.value;
+    const flash = lightning.flash;
+    const set = (u: Controls, light: number, opacity: number, speed: number, leans: number) => {
+      u.time.value = time;
+      u.fallen.value = (u.fallen.value + speed * dt) % (HEIGHT * 2000);
+      u.speed.value = speed;
+      u.center.value.copy(camera.position);
+      u.wind.value.set(breeze.x, breeze.z).multiplyScalar(slant * leans);
+      u.color.value.set(r, g, b).multiplyScalar(light).addScalar(flash * 0.8);
+      u.opacity.value = opacity;
+    };
 
-  const hail = useMemo(() => {
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("aSeed", new THREE.BufferAttribute(seeds(HAIL, 1), 3));
-    geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(HAIL * 3), 3));
-    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
-    const material = new THREE.ShaderMaterial({
-      vertexShader: hailVertex,
-      fragmentShader: hailFragment,
-      uniforms: {
-        uTime: { value: 0 },
-        uSpeed: { value: 140 },
-        uCenter: { value: new THREE.Vector3() },
-        uWind: { value: new THREE.Vector2() },
-        uScale: { value: 600 },
-        uColor: { value: new THREE.Color() },
-        uOpacity: { value: 0 },
-      },
-      transparent: true,
-      depthWrite: false,
-    });
-    return { geometry, material };
-  }, []);
+    const rain = much(weather.rain);
+    const heavy = rain * rain;
+    this.rain.visible = rain > 0.02;
+    // Light rain: a few thousand drops; a downpour: all of them.
+    this.rain.geometry.setDrawRange(0, Math.floor(RAIN * Math.pow(rain, 1.35)) * 2);
+    this.length.value = 4 + 10 * heavy;
+    this.curtains.value = reduced ? 0 : weather.storm * 0.9;
+    set(this.rainy, 1.7, 0.24 + 0.3 * rain + flash * 0.3, reduced ? 28 : 55 + 50 * heavy, 1);
 
-  const bolt = useMemo(() => {
-    const geometry = new THREE.BufferGeometry().setFromPoints(boltPoints());
-    const material = new THREE.LineBasicMaterial({ color: "#dfe8ff", transparent: true, opacity: 0, fog: false, toneMapped: false });
-    const line = new THREE.Line(geometry, material);
-    line.frustumCulled = false;
-    return { geometry, material, line };
-  }, []);
+    const snow = much(weather.snow);
+    this.snow.visible = snow > 0.02;
+    this.snow.count = Math.max(1, Math.floor(SNOW * Math.pow(snow, 1.3)));
+    set(this.snowy, 1.6, 0.42 + 0.2 * snow, reduced ? 4 : 8 + 5 * breeze.strength, 0.9);
+
+    const hail = much(weather.hail);
+    this.hail.visible = hail > 0.02;
+    this.hail.count = Math.max(1, Math.floor(HAIL * Math.pow(hail, 1.2)));
+    set(this.icy, 1.7, 0.45 + flash * 0.3, reduced ? 50 : 140, 0.5);
+  }
+
+  dispose() {
+    this.rain.geometry.dispose();
+    for (const field of [this.rain, this.snow, this.hail]) (field.material as THREE.Material).dispose();
+  }
+}
+
+export default function Precipitation() {
+  const world = useWorld();
+  const fields = useMemo(() => new Falling(world.waves), [world]);
+
+  const storm = useMemo(() => new Lightning(), []);
 
   useEffect(
     () => () => {
-      [rain.geometry, rain.material, snow.geometry, snow.material, hail.geometry, hail.material, bolt.geometry, bolt.material].forEach((item) =>
-        item.dispose()
-      );
+      fields.dispose();
+      storm.dispose();
     },
-    [rain, snow, hail, bolt]
+    [fields, storm]
   );
 
   useFrame((state, delta) => {
     const weather = getWeather();
     const time = state.clock.elapsedTime;
     const reduced = motionPrefs.reduced;
-    const s = scratch.current;
-    // The drops take the air's color, a little lighter: grey by day, dark at night.
-    hazeColor(getFrameSnapshot(), s.color).lerp(s.white, 0.3);
-    // Gusts: in a storm the slant swells and eases every few seconds.
-    const gust = reduced ? 0 : weather.storm * (0.5 + 0.5 * Math.sin(time * 0.61) * Math.sin(time * 0.23 + 1.3));
-    const windX = weather.wind * (0.45 + 0.5 * gust);
+    fields.update(state.camera as THREE.PerspectiveCamera, state.size.height, { time, dt: Math.min(delta, 0.1), reduced });
 
-    const rainLines = rainRef.current;
-    if (rainLines) {
-      const amount = Math.min(1, reduced ? weather.rain * 0.4 : weather.rain);
-      const heavy = amount * amount;
-      rainLines.visible = amount > 0.02;
-      // Light rain: a few thousand drops; a downpour: all of them.
-      rainLines.geometry.setDrawRange(0, Math.floor(RAIN * Math.pow(amount, 1.35)) * 2);
-      const u = (rainLines.material as THREE.ShaderMaterial).uniforms;
-      u.uTime.value = time;
-      u.uSpeed.value = reduced ? 28 : 55 + 50 * heavy;
-      u.uLength.value = 4 + 10 * heavy;
-      u.uCurtains.value = reduced ? 0 : weather.storm * 0.9;
-      (u.uCenter.value as THREE.Vector3).copy(state.camera.position);
-      (u.uWind.value as THREE.Vector2).set(windX, 0.15 * weather.wind);
-      (u.uColor.value as THREE.Color).copy(s.color);
-      u.uOpacity.value = 0.24 + 0.3 * amount + lightning.flash * 0.4;
-    }
-
-    const flakes = snowRef.current;
-    if (flakes) {
-      const amount = Math.min(1, reduced ? weather.snow * 0.4 : weather.snow);
-      flakes.visible = amount > 0.02;
-      flakes.geometry.setDrawRange(0, Math.floor(SNOW * Math.pow(amount, 1.3)));
-      const u = (flakes.material as THREE.ShaderMaterial).uniforms;
-      u.uTime.value = time;
-      u.uSpeed.value = reduced ? 4 : 8 + 5 * weather.wind;
-      // The drift accumulates, so a change of wind doesn't jump the flakes.
-      storm.current.drift += Math.min(delta, 0.1) * (reduced ? 2 : 6 + 22 * weather.wind);
-      u.uDrift.value = storm.current.drift;
-      (u.uCenter.value as THREE.Vector3).copy(state.camera.position);
-      (u.uWind.value as THREE.Vector2).set(windX, 0.1 * weather.wind);
-      u.uScale.value = state.size.height / Math.tan(THREE.MathUtils.degToRad(((state.camera as THREE.PerspectiveCamera).fov ?? 55) / 2));
-      // Translucent, in the air's own color: the sea and the sky show through each flake.
-      (u.uColor.value as THREE.Color).copy(s.color).lerp(s.white, 0.15);
-      u.uOpacity.value = 0.36 + 0.18 * Math.min(1, amount);
-    }
-
-    const stones = hailRef.current;
-    if (stones) {
-      const amount = Math.min(1, reduced ? weather.hail * 0.4 : weather.hail);
-      stones.visible = amount > 0.02;
-      stones.geometry.setDrawRange(0, Math.floor(HAIL * Math.pow(amount, 1.2)));
-      const u = (stones.material as THREE.ShaderMaterial).uniforms;
-      u.uTime.value = time;
-      u.uSpeed.value = reduced ? 50 : 140;
-      (u.uCenter.value as THREE.Vector3).copy(state.camera.position);
-      (u.uWind.value as THREE.Vector2).set(windX, 0.1 * weather.wind);
-      u.uScale.value = state.size.height / Math.tan(THREE.MathUtils.degToRad(((state.camera as THREE.PerspectiveCamera).fov ?? 55) / 2));
-      // Clear ice: a little lighter than the rain, the sea showing through it.
-      (u.uColor.value as THREE.Color).copy(s.color).lerp(s.white, 0.2);
-      u.uOpacity.value = 0.42 + lightning.flash * 0.3;
-    }
-
-    // Lightning: now and then a distant bolt and a double flash, while it storms
-    // (rarely in a hailstorm: its thunder is further off).
-    const st = storm.current;
-    let flash = 0;
-    if (weather.storm > 0.25 && !reduced) {
-      if (time >= st.next) {
-        st.start = time;
-        st.next = time + (4 + Math.random() * 10) / Math.max(weather.storm, 0.3);
-        const line = boltRef.current;
-        if (line) {
-          line.geometry.setFromPoints(boltPoints());
-          const bearing = Math.random() * Math.PI * 2;
-          const distance = 1500 + Math.random() * 2500;
-          line.position.set(state.camera.position.x + Math.sin(bearing) * distance, 0, state.camera.position.z - Math.cos(bearing) * distance);
-        }
-      }
-      const t = time - st.start;
-      if (t < 0.08) flash = 1;
-      else if (t < 0.15) flash = 0.15;
-      else if (t < 0.24) flash = 0.8;
-      else if (t < 0.9) flash = 0.8 * Math.exp(-(t - 0.24) * 6);
-      flash *= weather.storm;
-    }
-    lightning.flash = flash;
-    const line = boltRef.current;
-    if (line) (line.material as THREE.LineBasicMaterial).opacity = flash > 0.3 ? flash : 0;
+    if (reduced) storm.quiet();
+    else storm.update(time, weather.storm, state.camera.position);
   });
 
   return (
     <>
-      <lineSegments ref={rainRef} geometry={rain.geometry} material={rain.material} frustumCulled={false} visible={false} />
-      <points ref={snowRef} geometry={snow.geometry} material={snow.material} frustumCulled={false} visible={false} />
-      <points ref={hailRef} geometry={hail.geometry} material={hail.material} frustumCulled={false} visible={false} />
-      <primitive ref={boltRef} object={bolt.line} />
+      <primitive object={fields.rain} />
+      <primitive object={fields.snow} />
+      <primitive object={fields.hail} />
+      <primitive object={storm.bolt} />
     </>
   );
 }

@@ -2,9 +2,11 @@
 
 import { useEffect } from "react";
 import { useThree } from "@react-three/fiber";
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
 import { registerWallpaperCapture } from "../wallpaper";
 import { uncullGulls } from "./life/Gulls";
+import { useRenderer } from "./precompile";
+import { useWorld } from "./world";
 
 /**
  * Lets the interface capture one frame of the scene at any size: the drawing
@@ -14,7 +16,10 @@ import { uncullGulls } from "./life/Gulls";
  * The interface is HTML over the canvas, so it's never in the image.
  */
 export default function WallpaperCapture() {
-  const { gl, scene, camera } = useThree();
+  const gl = useRenderer();
+  const scene = useThree((state) => state.scene) as unknown as THREE.Scene;
+  const camera = useThree((state) => state.camera);
+  const world = useWorld();
 
   useEffect(() => {
     registerWallpaperCapture((width, height) => {
@@ -22,8 +27,8 @@ export default function WallpaperCapture() {
       const size = gl.getSize(new THREE.Vector2());
       const ratio = gl.getPixelRatio();
       const aspect = view.aspect;
-      // Within what this GPU can draw.
-      const limit = Math.min(gl.capabilities.maxTextureSize, 8192);
+      // Within what any GPU can draw in full light.
+      const limit = 4096;
       const scale = Math.min(1, limit / Math.max(width, height));
       const w = Math.round(width * scale);
       const h = Math.round(height * scale);
@@ -39,19 +44,19 @@ export default function WallpaperCapture() {
         view.updateProjectionMatrix();
         // Its own frame sees more or less than the screen: every gull out is drawn.
         uncullGulls();
-        gl.render(scene, view);
+        world.render(gl, scene, view, w, h);
         context.drawImage(gl.domElement, 0, 0, w, h);
       } finally {
         gl.setPixelRatio(ratio);
         gl.setSize(size.x, size.y, false);
         view.aspect = aspect;
         view.updateProjectionMatrix();
-        gl.render(scene, view);
+        world.render(gl, scene, view, gl.domElement.width, gl.domElement.height);
       }
       return frame;
     });
     return () => registerWallpaperCapture(null);
-  }, [gl, scene, camera]);
+  }, [gl, scene, camera, world]);
 
   return null;
 }

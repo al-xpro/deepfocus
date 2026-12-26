@@ -2,16 +2,15 @@ import type { Obstacle } from "./dolphins/brain";
 
 // Where the sea freezes in winter: a frozen bay behind the starting view,
 // around the sea stacks and the beach (pack ice that breaks into floes toward
-// its edge, drawn by the water's shader, Ocean.tsx). Small floes drift near
+// its edge, drawn by the water's shader, sea/extras.ts). Small floes drift near
 // the viewer too (fx/SeasonDrift.tsx).
 
 /**
- * Winter's ice, adrift or frozen into the bay: clear, the color of the water it
- * floats in (opaque white looked like plates laid on the ocean), the sea
- * showing through it.
+ * The eye turns around the scene's middle, up to 91 units from it: no ice within this
+ * distance of the middle, frozen (sea/extras.ts) or adrift (fx/SeasonDrift.tsx). Kept
+ * away only from where the eye was, a block waited right under the view as it turned.
  */
-export const ICE_TINTS = ["#9fd4dc", "#b3dee4", "#8cc6d2"];
-export const ICE_OPACITY = 0.55;
+export const NO_ICE_WITHIN = 145;
 
 /** The frozen areas: centers on the water and radii, before their ragged edge. */
 export const ICE_LOBES: Array<{ x: number; z: number; radius: number }> = [

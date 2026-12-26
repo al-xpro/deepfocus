@@ -79,14 +79,13 @@ describe("the season at a place", () => {
     expect(fallbackCondition("fog", "summer")).toBe("clear");
   });
 
-  it("cools a cold winter's light and sea by day", () => {
+  it("cools a cold winter's light by day", () => {
     const noon = new Date(Date.UTC(2027, 0, 15, 13, 0)); // Reykjavík's midday (UTC)
     const place = { latitude: 64.1, longitude: -21.9 };
     const base = getSceneSnapshot(noon, place);
     const winter = applySeason(getSceneSnapshot(noon, place), seasonOf(noon, place.latitude));
     const blue = (hex: number) => (hex & 255) / Math.max(1, (hex >> 16) & 255);
-    expect(blue(winter.lightColorHex)).toBeGreaterThanOrEqual(blue(base.lightColorHex));
-    expect(winter.waterColorHex).not.toBe(base.waterColorHex);
+    expect(blue(winter.lightColorHex)).toBeGreaterThan(blue(base.lightColorHex));
   });
 });
 

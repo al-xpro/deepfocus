@@ -24,6 +24,8 @@ export interface SkyState {
   place: SkyPlace | null;
   live: Weather | null;
   temperature: number | null;
+  /** The place's wind now, metres per second at 10 m. */
+  windSpeed: number | null;
   choice: WeatherChoice;
   status: "idle" | "loading" | "ready" | "unavailable";
   locating: boolean;
@@ -33,7 +35,7 @@ const CHOICE_KEY = "deepfocus:weather";
 const SHARED_KEY = "deepfocus:precise";
 const REFRESH_MS = 15 * 60_000;
 
-const INITIAL: SkyState = { place: null, live: null, temperature: null, choice: "live", status: "idle", locating: false };
+const INITIAL: SkyState = { place: null, live: null, temperature: null, windSpeed: null, choice: "live", status: "idle", locating: false };
 let state = INITIAL;
 const listeners = new Set<() => void>();
 let precise: { latitude: number; longitude: number } | null = null;
@@ -55,6 +57,11 @@ function subscribe(listener: () => void) {
 
 export function useSky(): SkyState {
   return useSyncExternalStore(subscribe, () => state, () => INITIAL);
+}
+
+/** The sky as it is, outside React (the scene's frame loop). */
+export function getSky(): SkyState {
+  return state;
 }
 
 async function fetchSky() {
@@ -80,6 +87,7 @@ async function fetchSky() {
       place: data.place,
       live: data.weather ? weatherFrom(data.weather) : null,
       temperature: data.weather ? data.weather.temperature : null,
+      windSpeed: data.weather ? data.weather.windSpeed / 3.6 : null,
       status: data.place ? "ready" : "unavailable",
     });
   } catch {

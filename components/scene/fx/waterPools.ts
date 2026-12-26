@@ -1,9 +1,9 @@
 // Water contact: droplets (particles), foam patches and ripples.
 // Anything in the scene emits through `waterFx`; WaterFx.tsx draws the particles
-// and the foam, and the water's own shader draws the ripples (Ocean.tsx).
+// and the foam, and the water's own shader draws the ripples (sea/extras.ts).
 // Fixed-size ring buffers: no allocation per splash, the oldest is reused.
 
-export const MAX_PARTICLES = 1400;
+export const MAX_PARTICLES = 3200;
 export const MAX_FOAM = 64;
 export const MAX_RINGS = 16;
 
@@ -14,6 +14,8 @@ export const particles = {
   maxLife: new Float32Array(MAX_PARTICLES),
   size: new Float32Array(MAX_PARTICLES),
   gravity: new Float32Array(MAX_PARTICLES),
+  /** How fast it grows, meters a second: spray hangs in the air and spreads (0: a drop). */
+  spread: new Float32Array(MAX_PARTICLES),
   next: 0,
 };
 
@@ -42,7 +44,7 @@ export const rings = {
 function spawnParticle(
   x: number, y: number, z: number,
   vx: number, vy: number, vz: number,
-  life: number, size: number, gravity: number
+  life: number, size: number, gravity: number, spread = 0
 ) {
   const i = particles.next;
   particles.next = (i + 1) % MAX_PARTICLES;
@@ -52,6 +54,7 @@ function spawnParticle(
   particles.maxLife[i] = life;
   particles.size[i] = size;
   particles.gravity[i] = gravity;
+  particles.spread[i] = spread;
 }
 
 function spawnFoam(x: number, z: number, size: number, life: number, strength: number) {
@@ -96,7 +99,7 @@ export const waterFx = {
       spawnParticle(
         x + Math.cos(angle) * 1.2, 0.2, z + Math.sin(angle) * 1.2,
         Math.cos(angle) * out + fx * forward, (6 + rand() * 11) * Math.sqrt(strength), Math.sin(angle) * out + fz * forward,
-        0.7 + rand() * 0.7, 0.45 + rand() * 0.9, 34
+        0.7 + rand() * 0.7, 0.25 + rand() * 0.55, 34
       );
     }
     const sheet = Math.round(26 * strength);
@@ -104,12 +107,42 @@ export const waterFx = {
       spawnParticle(
         x + (rand() - 0.5) * 2, 0.4, z + (rand() - 0.5) * 2,
         (rand() - 0.5) * 2.5, (10 + rand() * 9) * Math.sqrt(strength), (rand() - 0.5) * 2.5,
-        0.6 + rand() * 0.5, 0.7 + rand() * 1.1, 30
+        0.6 + rand() * 0.5, 0.9 + rand() * 1.2, 30, 1.6
       );
     }
     spawnFoam(x, z, 7 * strength, 4.5, 1);
     spawnFoam(x + fx * 4 * strength, z + fz * 4 * strength, 5 * strength, 3.6, 0.7);
     spawnRing(x, z, 9 * strength, 6.5, 0.9);
+  },
+
+  /**
+   * A wave striking a rock: water thrown up its face and out, and a veil of fine spray
+   * that hangs, spreads and goes with the wind. `size` 1 for the stacks; the way out to
+   * sea and the wind on x and z.
+   */
+  burst(x: number, z: number, outX: number, outZ: number, strength: number, size: number, windX: number, windZ: number) {
+    const lift = (5 + 16 * strength) * Math.sqrt(size);
+    const across = 3.2 * size;
+    const drops = size > 1 ? 0 : Math.round(24 + 70 * strength);
+    for (let i = 0; i < drops; i++) {
+      const side = (rand() - 0.5) * across;
+      const up = lift * (0.35 + 0.65 * rand());
+      const out = 0.8 + rand() * 3.2;
+      spawnParticle(
+        x + outX * 0.6 - outZ * side, 0.3 + rand(), z + outZ * 0.6 + outX * side,
+        outX * out - outZ * side * 0.8 + windX * 4, up, outZ * out + outX * side * 0.8 + windZ * 4,
+        0.9 + rand() * 0.9, 0.07 + rand() * rand() * 0.22, 15
+      );
+    }
+    const veil = Math.round(5 + 9 * strength);
+    for (let i = 0; i < veil; i++) {
+      const side = (rand() - 0.5) * across * 1.3;
+      spawnParticle(
+        x + outX * 0.8 * size - outZ * side, 0.5 * size, z + outZ * 0.8 * size + outX * side,
+        outX * 1.2 + windX * 7, lift * (0.25 + 0.45 * rand()), outZ * 1.2 + windZ * 7,
+        1.1 + rand() * 1.2, (1.4 + rand() * 1.6) * size, 9, (1.6 + 2.2 * rand()) * size
+      );
+    }
   },
 
   /** A faint wake behind something moving fast near the surface: a streak of foam. */
@@ -145,6 +178,7 @@ export function stepWaterFx(dt: number) {
     p.velocity[k + 1] -= p.gravity[i] * dt;
     p.velocity[k] *= 1 - 0.4 * dt;
     p.velocity[k + 2] *= 1 - 0.4 * dt;
+    p.size[i] += p.spread[i] * dt;
     p.position[k] += p.velocity[k] * dt;
     p.position[k + 1] += p.velocity[k + 1] * dt;
     p.position[k + 2] += p.velocity[k + 2] * dt;

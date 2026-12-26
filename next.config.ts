@@ -41,8 +41,10 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  // This folder is the project (a lockfile higher up in the home folder confused it).
-  turbopack: { root: process.cwd() },
+  turbopack: {
+    // This folder is the project (a lockfile higher up in the home folder confused it).
+    root: process.cwd(),
+  },
   transpilePackages: ["three"],
   images: {
     // The field guide's pictures are served sharper (88) than the default (75), in AVIF where supported.

@@ -9,6 +9,7 @@ import Digits from "./Digits";
 import { clockParts, formatMinutes, sceneMinutes, useMinuteClock } from "./sceneClock";
 import { useSeasonPreference } from "./seasonPreference";
 import { useSky } from "./skyStore";
+import { useWindPreference } from "./windPreference";
 
 function FocusIcon() {
   return (
@@ -41,7 +42,7 @@ export default function Dock({
   const [timeOpen, setTimeOpen] = useState(false);
   const timeTitleId = useId();
   // The dot by the time: something in the sky is chosen, not live (the time, the season or the weather).
-  const live = isAllLive(timeOverride, useSeasonPreference(), useSky().choice);
+  const live = isAllLive(timeOverride, useSeasonPreference(), useSky().choice, useWindPreference());
 
   return (
     // The panels of the dock line up with its right edge (GlassPanel: data-panel-edge).
@@ -56,7 +57,7 @@ export default function Dock({
             type="button"
             className="glass-control flex h-10 cursor-pointer items-center gap-1.5 pl-3 pr-3.5 text-sm font-normal"
           >
-            <span className="sr-only">{`Scene time, ${label}${live ? ", live" : ""}. Change the time, season or weather`}</span>
+            <span className="sr-only">{`Scene time, ${label}${live ? ", live" : ""}. Change the time, season, weather or wind`}</span>
             {/* The custom-sky dot keeps its space when hidden, so the time never moves. */}
             <span
               className={`mark-fill h-1 w-1 rounded-full bg-current transition-opacity duration-(--duration-base) ${

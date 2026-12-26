@@ -2,10 +2,13 @@
 
 import { Suspense, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
 import { vecFromSpherical } from "./timeUtils";
 import { frozen, getFrameSnapshot, getWeather, lightning, view } from "./sceneFrame";
-import { addPromontoryCore, BeachPalms, Landmark, landNight, PLACEMENTS, shapeBeach, Volcano } from "./landscape";
+import { shapeBeach } from "./beachShape";
+import { addPromontoryCore, BeachPalms, Landmark, PLACEMENTS, Volcano } from "./landscape";
+import { landNight } from "./landMaterial";
+import { landShade } from "./landShadows";
 import { useFirstViewReady } from "./loadStage";
 import { landSnow, landWet } from "./models";
 import Dolphins from "./dolphins/Dolphins";
@@ -135,8 +138,8 @@ function EncounterLightRig() {
   return (
     <>
       <object3D ref={targetRef} position={[0, 8, -110]} />
-      <directionalLight ref={sunLightRef} intensity={1} color="#f7fbff" />
-      <directionalLight ref={glareLightRef} intensity={0.7} color="#ffd0a4" />
+      <directionalLight ref={sunLightRef} intensity={1} color="#f7fbff" castShadow shadow-shadowNode={landShade} />
+      <directionalLight ref={glareLightRef} intensity={0.7} color="#ffd0a4" castShadow shadow-shadowNode={landShade} />
       <pointLight ref={fillLightRef} position={[0, 70, 0]} decay={0} intensity={0.4} color="#e6efff" />
       <directionalLight ref={moonLightRef} intensity={0.4} color="#bfd6ff" />
       <hemisphereLight ref={hemiLightRef} intensity={0.45} color="#e1ecff" groundColor="#092236" />
@@ -170,7 +173,7 @@ export default function SceneEncounters() {
       <EncounterLightRig />
 
       <Arrival>
-        <Landmark placement={PLACEMENTS.promontory} onModel={addPromontoryCore} />
+        <Landmark placement={PLACEMENTS.promontory} region="promontory" onModel={addPromontoryCore} />
       </Arrival>
       <Arrival>
         <Volcano />
@@ -179,18 +182,18 @@ export default function SceneEncounters() {
       {later ? (
         <>
           <Arrival>
-            <Landmark placement={PLACEMENTS.beach} onModel={onBeach} fadeIn>
+            <Landmark placement={PLACEMENTS.beach} region="beach" onModel={onBeach} fadeIn>
               <BeachPalms beach={beach} fadeIn />
             </Landmark>
           </Arrival>
           <Arrival>
-            <Landmark placement={PLACEMENTS.cliffRock} onModel={rockArrived.cliffRock} fadeIn />
+            <Landmark placement={PLACEMENTS.cliffRock} region="stacks" onModel={rockArrived.cliffRock} fadeIn />
           </Arrival>
           <Arrival>
-            <Landmark placement={PLACEMENTS.seaStacks} onModel={rockArrived.seaStacks} fadeIn />
+            <Landmark placement={PLACEMENTS.seaStacks} region="stacks" onModel={rockArrived.seaStacks} fadeIn />
           </Arrival>
           <Arrival>
-            <Landmark placement={PLACEMENTS.seaStacksSmall} onModel={rockArrived.seaStacksSmall} fadeIn />
+            <Landmark placement={PLACEMENTS.seaStacksSmall} region="stacks" onModel={rockArrived.seaStacksSmall} fadeIn />
           </Arrival>
           <Arrival>
             <Dolphins />

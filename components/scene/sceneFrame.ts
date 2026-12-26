@@ -19,7 +19,7 @@ export function getWeather(): Weather {
 }
 
 /** A lightning flash, 0 … 1, set by the precipitation effect and read by the light and exposure. */
-export const lightning = { flash: 0 };
+export const lightning = { flash: 0, /** Toward it, up in the clouds. */ way: new THREE.Vector3(0, 0.3, -1).normalize(), /** How close it is, 0 far … 1. */ near: 1 };
 
 /** Latitude for the seasons before the visitor's place is known: a temperate northern coast. */
 const REFERENCE_LATITUDE = 40;

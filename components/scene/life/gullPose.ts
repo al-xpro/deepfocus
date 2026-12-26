@@ -23,7 +23,10 @@
 // Each wing is posed on its own (a preening gull lifts one wing from its side).
 // Checked by rendering the poses from the side, behind, above and three quarters.
 
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
+import { cameraPosition, float, Fn, materialColor, mix, normalize, normalLocal, output, positionLocal, positionWorld, select, smoothstep, varyingProperty, vec3, vec4 } from "three/tsl";
+import { farness, perObject, toNodeMaterial, turnX, turnY, turnZ, type Node } from "../nodes";
+import type { SkyLight } from "../skyLight";
 
 /** Gliding: the arm a little above level (radians). */
 const GLIDE_ARM = 0.06;
@@ -69,152 +72,123 @@ const HEAD_UP = 0.22;
 /** The feet turned on the ankle from trailing (as modelled) to flat, toes forward. */
 const FOOT_FLAT = -2.2;
 
-const WING_DECLARATIONS = /* glsl */ `
-  uniform vec3 uShoulder;
-  uniform vec3 uNodeOffset;
-  uniform float uNodeScale;
-  uniform float uBase;
-  uniform float uElbow;
-  uniform float uWrist;
-  // Each pair: (the right wing, x > 0; the left wing).
-  uniform vec2 uRoll;
-  uniform vec2 uArmTurn;
-  uniform vec2 uForearmTurn;
-  uniform vec2 uHandTurn;
-  uniform vec2 uHandLift;
-  uniform vec2 uChord;
-  uniform vec2 uThick;
-  uniform vec2 uSpan;
-  uniform vec2 uDroop;
-  uniform vec2 uLayer;
-  uniform float uSpanLength;
-  varying float vMantle;
-  varying float vTip;
+const rigOf = (object: THREE.Object3D) => object.userData.rig as GullRig;
 
-  mat3 turnY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c); }
-  mat3 turnX(float a) { float c = cos(a), s = sin(a); return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c); }
-  mat3 turnZ(float a) { float c = cos(a), s = sin(a); return mat3(c, s, 0.0, -s, c, 0.0, 0.0, 0.0, 1.0); }
-
-  // Poses one point of a wing, in the model's own space; \`turn\` gets the blended
-  // rotation, for the normal. Mirrored: the left wing is posed as a right one.
-  vec3 poseWing(vec3 p, out mat3 turn, out float side) {
-    side = p.x >= 0.0 ? 1.0 : -1.0;
-    bool right = side > 0.0;
-    vec3 rel = vec3(abs(p.x) - uShoulder.x, p.y - uShoulder.y, p.z - uShoulder.z);
+/**
+ * Poses one point of a wing and its normal, in the model's own space (the left
+ * wing is posed as a right one, mirrored): levelled, then turned at the shoulder,
+ * the elbow and the wrist, each blending into the next.
+ */
+const wingPose = () => {
+  const wing = (read: (wings: WingUniforms) => THREE.Vector2) => perObject(new THREE.Vector2(), (object) => read(rigOf(object).wings));
+  const measure = (read: (wings: WingUniforms) => number) => perObject(0, (object) => read(rigOf(object).wings));
+  const shoulder = perObject(new THREE.Vector3(), (object) => rigOf(object).wings.uShoulder.value);
+  const base = measure((w) => w.uBase.value);
+  const elbow = measure((w) => w.uElbow.value);
+  const wrist = measure((w) => w.uWrist.value);
+  const length = measure((w) => w.uSpanLength.value);
+  const pairs = {
+    roll: wing((w) => w.uRoll.value), armTurn: wing((w) => w.uArmTurn.value), forearmTurn: wing((w) => w.uForearmTurn.value),
+    handTurn: wing((w) => w.uHandTurn.value), handLift: wing((w) => w.uHandLift.value), chord: wing((w) => w.uChord.value),
+    thick: wing((w) => w.uThick.value), span: wing((w) => w.uSpan.value), droop: wing((w) => w.uDroop.value), layer: wing((w) => w.uLayer.value),
+  };
+  return (p: Node, n: Node) => {
+    const right = p.x.greaterThanEqual(0).toVar();
+    const side = select(right, float(1), float(-1)).toVar();
+    // Each pair: (the right wing, x > 0; the left wing).
+    const own = (pair: Node): Node => select(right, pair.x, pair.y).toVar();
+    const o = Object.fromEntries(Object.entries(pairs).map(([name, pair]) => [name, own(pair)])) as Record<keyof typeof pairs, Node>;
+    const flat = vec3(p.x.abs(), p.y, p.z).toVar();
     // The model's raised wing, levelled: x along the span, y its thickness, z the chord.
-    mat3 level = turnZ(-uBase);
-    vec3 r = level * rel;
-    float s = r.x;
-    float root = smoothstep(-0.04, 0.14, s);
-    r.z *= mix(1.0, right ? uChord.x : uChord.y, root);
-    r.y *= mix(1.0, right ? uThick.x : uThick.y, root);
-    float toForearm = smoothstep(uElbow - 0.07, uElbow + 0.07, s);
-    float toHand = smoothstep(uWrist - 0.07, uWrist + 0.07, s);
-    float wArm = 1.0 - toForearm;
-    float wForearm = toForearm - toHand;
-    float wHand = toHand;
+    const r = turnZ(flat.sub(shoulder), base.negate()).toVar();
+    const s = r.x.toVar();
+    const root = smoothstep(-0.04, 0.14, s).toVar();
+    r.z.mulAssign(mix(float(1), o.chord, root));
+    r.y.mulAssign(mix(float(1), o.thick, root));
+    const toForearm = smoothstep(elbow.sub(0.07), elbow.add(0.07), s).toVar();
+    const toHand = smoothstep(wrist.sub(0.07), wrist.add(0.07), s).toVar();
     // Folding, the wing shortens as its feathers slide over one another.
-    float k = right ? uSpan.x : uSpan.y;
-    r.x *= mix(1.0, k, root);
-    float elbowAt = uElbow * k;
-    float wristAt = uWrist * k;
-    mat3 arm = turnX(right ? uDroop.x : uDroop.y) * turnZ(right ? uRoll.x : uRoll.y) * turnY(right ? uArmTurn.x : uArmTurn.y);
-    mat3 forearm = arm * turnY(right ? uForearmTurn.x : uForearmTurn.y);
-    mat3 hand = forearm * turnY(right ? uHandTurn.x : uHandTurn.y) * turnZ(right ? uHandLift.x : uHandLift.y);
-    vec3 elbow = arm * vec3(elbowAt, 0.0, 0.0);
-    vec3 wrist = elbow + forearm * vec3(wristAt - elbowAt, 0.0, 0.0);
+    r.x.mulAssign(mix(float(1), o.span, root));
+    const elbowAt = elbow.mul(o.span).toVar();
+    const wristAt = wrist.mul(o.span).toVar();
+    const arm = (v: Node): Node => turnX(turnZ(turnY(v, o.armTurn), o.roll), o.droop);
+    const forearm = (v: Node): Node => arm(turnY(v, o.forearmTurn));
+    const hand = (v: Node): Node => forearm(turnY(turnZ(v, o.handLift), o.handTurn));
+    const elbowPoint = arm(vec3(elbowAt, 0, 0)).toVar();
+    const wristPoint = elbowPoint.add(forearm(vec3(wristAt.sub(elbowAt), 0, 0))).toVar();
+    const blend = (a: Node, b: Node, c: Node): Node => a.mul(toForearm.oneMinus()).add(b.mul(toForearm.sub(toHand))).add(c.mul(toHand));
     // Folded, the bones lie over one another: each a little further out.
-    float layer = right ? uLayer.x : uLayer.y;
-    vec3 q = wArm * (arm * r)
-      + wForearm * (elbow + forearm * (r - vec3(elbowAt, 0.0, 0.0) + vec3(0.0, 0.012 * layer, 0.0)))
-      + wHand * (wrist + hand * (r - vec3(wristAt, 0.0, 0.0) + vec3(0.0, 0.03 * layer, 0.0)));
-    turn = (wArm * arm + wForearm * forearm + wHand * hand) * level;
-    turn = mat3(1.0) + (turn - mat3(1.0)) * root;
-    vec3 posed = vec3(uShoulder.x + q.x, uShoulder.y + q.y, uShoulder.z + q.z);
-    vec3 result = mix(vec3(abs(p.x), p.y, p.z), posed, root);
-    result.x *= side;
-    return result;
-  }
+    const posed = blend(
+      arm(r),
+      elbowPoint.add(forearm(r.add(vec3(elbowAt.negate(), o.layer.mul(0.012), 0)))),
+      wristPoint.add(hand(r.add(vec3(wristAt.negate(), o.layer.mul(0.03), 0))))
+    ).add(shoulder);
+    const point = mix(flat, posed, root).toVar();
+    const level = turnZ(vec3(n.x.mul(side), n.y, n.z), base.negate()).toVar();
+    const facing = mix(vec3(n.x.mul(side), n.y, n.z), blend(arm(level), forearm(level), hand(level)), root).toVar();
+    return {
+      point: vec3(point.x.mul(side), point.y, point.z),
+      normal: vec3(facing.x.mul(side), facing.y, facing.z),
+      // Where on the wing (for its color): the wing itself, not the body or the tail, and its tip.
+      mantle: root,
+      tip: smoothstep(0.74, 0.97, s.div(length)),
+    };
+  };
+};
 
-  // The model's quantized positions carry a scale and an offset on their node:
-  // the wing is posed in the model's own space.
-  vec3 toModel(vec3 local) { return local * uNodeScale + uNodeOffset; }
-`;
-
-const WING_NORMAL = /* glsl */ `
-  #include <beginnormal_vertex>
-  {
-    mat3 turn;
-    float side;
-    poseWing(toModel(position), turn, side);
-    vec3 n = objectNormal;
-    n.x *= side;
-    n = turn * n;
-    n.x *= side;
-    objectNormal = n;
-  }
-`;
-
-const WING_POSE = /* glsl */ `
-  #include <begin_vertex>
-  {
-    mat3 turn;
-    float side;
-    vec3 model = toModel(transformed);
-    // Where on the wing (for its colour): the wing itself, not the body or the tail, and its tip.
-    vec3 rel = vec3(abs(model.x) - uShoulder.x, model.y - uShoulder.y, model.z - uShoulder.z);
-    float span = (turnZ(-uBase) * rel).x;
-    vMantle = smoothstep(-0.04, 0.14, span);
-    vTip = smoothstep(0.74, 0.97, span / uSpanLength);
-    vec3 p = poseWing(model, turn, side);
-    transformed = (p - uNodeOffset) / uNodeScale;
-  }
-`;
+/** The model's quantized positions carry a scale and an offset on their node: posed in the model's own space. */
+const nodeScale = () => perObject(1, (object) => object.userData.nodeScale as number);
+const nodeOffset = () => perObject(new THREE.Vector3(), (object) => object.userData.nodeOffset as THREE.Vector3);
 
 /**
  * The model's wings are as white as its body; a gull's are not: a pale grey
  * mantle over the wing and dark tips to the primaries. Folded, that grey is
  * what shows the wing against the white body.
  */
-const WING_COLOR = /* glsl */ `
-  #include <map_fragment>
-  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.66, 0.71, 0.78), vMantle) * mix(1.0, 0.28, vTip);
-`;
+function dressWing(material: THREE.MeshStandardNodeMaterial) {
+  const pose = wingPose();
+  const scale = nodeScale();
+  const offset = nodeOffset();
+  const vMantle: Node = varyingProperty("float", "vMantle");
+  const vTip: Node = varyingProperty("float", "vTip");
+  material.side = THREE.DoubleSide;
+  material.positionNode = Fn(() => {
+    const { point, normal, mantle, tip } = pose((positionLocal as Node).mul(scale).add(offset).toVar(), (normalLocal as Node).toVar());
+    vMantle.assign(mantle);
+    vTip.assign(tip);
+    normalLocal.assign(normal);
+    return point.sub(offset).div(scale);
+  })();
+  material.colorNode = (materialColor as Node).mul(mix(vec3(1), vec3(0.66, 0.71, 0.78), vMantle)).mul(mix(float(1), float(0.28), vTip));
+}
 
-const FOOT_DECLARATIONS = /* glsl */ `
-  uniform vec3 uNodeOffset;
-  uniform float uNodeScale;
-  uniform vec2 uAnkle;
-  uniform float uFoot;
-  vec3 poseFoot(vec3 p, out float w) {
-    // Below the ankle, the foot turns about it (an axis along x).
-    w = 1.0 - smoothstep(uAnkle.x - 0.035, uAnkle.x + 0.015, p.y);
-    float a = uFoot * w;
-    float c = cos(a), s = sin(a);
-    vec2 yz = p.yz - uAnkle;
-    p.yz = uAnkle + vec2(yz.x * c - yz.y * s, yz.x * s + yz.y * c);
-    return p;
-  }
-`;
+/** Below the ankle, the foot turns about it (an axis along x). */
+function dressFoot(material: THREE.MeshStandardNodeMaterial) {
+  const scale = nodeScale();
+  const offset = nodeOffset();
+  const ankle = perObject(new THREE.Vector2(), (object) => rigOf(object).foot.uAnkle.value);
+  const turn = perObject(0, (object) => rigOf(object).foot.uFoot.value);
+  material.positionNode = Fn(() => {
+    const p = (positionLocal as Node).mul(scale).add(offset).toVar();
+    const a = turn.mul(smoothstep(ankle.x.sub(0.035), ankle.x.add(0.015), p.y).oneMinus()).toVar();
+    const pivot = vec3(0, ankle.x, ankle.y).toVar();
+    normalLocal.assign(turnX((normalLocal as Node).toVar(), a));
+    return turnX(p.sub(pivot), a).add(pivot).sub(offset).div(scale);
+  })();
+}
 
-const FOOT_NORMAL = /* glsl */ `
-  #include <beginnormal_vertex>
-  {
-    float w;
-    poseFoot(position * uNodeScale + uNodeOffset, w);
-    float a = uFoot * w;
-    float c = cos(a), s = sin(a);
-    objectNormal.yz = vec2(objectNormal.y * c - objectNormal.z * s, objectNormal.y * s + objectNormal.z * c);
-  }
-`;
+/** Far out, a gull fades into the sky behind it: `fade`, how much of it is left. */
+function addFade(material: THREE.MeshStandardNodeMaterial, sky: SkyLight) {
+  const fade = perObject(1, (object) => rigOf(object).fade);
+  material.outputNode = Fn(() => {
+    const drawn = (output as Node).toVar();
+    const behind = sky.mirrored(normalize((positionWorld as Node).sub(cameraPosition)), float(0.01));
+    return vec4(mix(behind, drawn.rgb, fade), farness);
+  })();
+}
 
-const FOOT_POSE = /* glsl */ `
-  #include <begin_vertex>
-  {
-    float w;
-    transformed = (poseFoot(transformed * uNodeScale + uNodeOffset, w) - uNodeOffset) / uNodeScale;
-  }
-`;
+/** One material per part, for the whole flock: each gull's own pose comes with it (perObject). */
+export type GullMaterials = Map<string, THREE.Material>;
 
 type Pair = { value: THREE.Vector2 };
 
@@ -249,8 +223,8 @@ export interface GullRig {
    */
   feet: number;
   belly: number;
-  /** Every material, for fading into the haze. */
-  materials: THREE.Material[];
+  /** 1 near … 0 gone into the haze. */
+  fade: number;
 }
 
 export interface GullPose {
@@ -291,7 +265,7 @@ export interface GullPose {
  * the file's exact numbers. Call on a fresh clone, all in one place (built in
  * the same memo).
  */
-export function rigGull(model: THREE.Object3D): GullRig {
+export function rigGull(model: THREE.Object3D, shared: GullMaterials, sky: SkyLight): GullRig {
   const meshes: THREE.Mesh[] = [];
   model.traverse((child) => {
     if ((child as THREE.Mesh).isMesh) meshes.push(child as THREE.Mesh);
@@ -374,37 +348,28 @@ export function rigGull(model: THREE.Object3D): GullRig {
   ankleZ = atAnkle ? ankleZ / atAnkle : feet.min.z;
   const foot = { uAnkle: { value: new THREE.Vector2(ankleY, ankleZ) }, uFoot: { value: 0 } };
 
-  const materials: THREE.Material[] = [];
   for (const mesh of meshes) {
     mesh.frustumCulled = false;
-    // Solid until it fades into the haze (Gulls.tsx turns blending on then).
-    // Feathers are matte: the file's glossy finish (roughness 0.3 to 0.45)
-    // mirrored the bright sky and washed the bird out to a pale sheen.
-    const material = (mesh.material as THREE.MeshStandardMaterial).clone();
-    material.transparent = false;
-    if (!/^eye/.test(mesh.name)) material.roughness = Math.max(material.roughness, 0.8);
-    material.envMapIntensity = 0.85;
     // Captured before the feet move under the hips pivot: the shaders work in the model's space.
-    const node = { uNodeScale: { value: mesh.scale.x }, uNodeOffset: { value: mesh.position.clone() } };
-    if (/^(wings_feeathers_0|body1_wing_0)/.test(mesh.name)) {
-      material.side = THREE.DoubleSide;
-      material.onBeforeCompile = (shader) => {
-        Object.assign(shader.uniforms, wings, node);
-        shader.vertexShader = `${WING_DECLARATIONS}\n${shader.vertexShader}`
-          .replace("#include <beginnormal_vertex>", WING_NORMAL)
-          .replace("#include <begin_vertex>", WING_POSE);
-        shader.fragmentShader = `varying float vMantle;\nvarying float vTip;\n${shader.fragmentShader}`.replace("#include <map_fragment>", WING_COLOR);
-      };
-    } else if (/^feet_feet1_0/.test(mesh.name)) {
-      material.onBeforeCompile = (shader) => {
-        Object.assign(shader.uniforms, foot, node);
-        shader.vertexShader = `${FOOT_DECLARATIONS}\n${shader.vertexShader}`
-          .replace("#include <beginnormal_vertex>", FOOT_NORMAL)
-          .replace("#include <begin_vertex>", FOOT_POSE);
-      };
+    mesh.userData.nodeScale = mesh.scale.x;
+    mesh.userData.nodeOffset = mesh.position.clone();
+    const part = /^(wings_feeathers_0|body1_wing_0)/.test(mesh.name) ? "wing" : /^feet_feet1_0/.test(mesh.name) ? "foot" : /^eye/.test(mesh.name) ? "eye" : "body";
+    const source = mesh.material as THREE.MeshStandardMaterial;
+    const key = `${part}|${source.name}|${source.uuid}`;
+    let material = shared.get(key);
+    if (!material) {
+      const made = toNodeMaterial(source);
+      made.transparent = false;
+      // Feathers are matte: the file's glossy finish (roughness 0.3 to 0.45)
+      // mirrored the bright sky and washed the bird out to a pale sheen.
+      if (part !== "eye") made.roughness = Math.max(made.roughness, 0.8);
+      made.envMapIntensity = 0.85;
+      if (part === "wing") dressWing(made);
+      if (part === "foot") dressFoot(made);
+      addFade(made, sky);
+      shared.set(key, (material = made));
     }
     mesh.material = material;
-    materials.push(material);
   }
 
   // The standing gull's soles: the lowest point of the feet once turned flat.
@@ -428,23 +393,32 @@ export function rigGull(model: THREE.Object3D): GullRig {
   // The head is a separate part, open where it meets the body: turned far round
   // (preening) the opening showed. A small ball of feathers at the joint, on the
   // body, fills it, as a neck would.
-  const neckBall = new THREE.Mesh(NECK_BALL.geometry, new THREE.MeshStandardMaterial({ color: NECK_BALL.color, roughness: 0.85, envMapIntensity: 0.85 }));
+  let neckMaterial = shared.get("neck");
+  if (!neckMaterial) {
+    const made = new THREE.MeshStandardNodeMaterial({ color: NECK_BALL.color, roughness: 0.85, envMapIntensity: 0.85 });
+    addFade(made, sky);
+    shared.set("neck", (neckMaterial = made));
+  }
+  const neckBall = new THREE.Mesh(NECK_BALL.geometry, neckMaterial);
   neckBall.position.copy(neck.position);
   neckBall.scale.set(0.42 * (head.max.x - head.min.x), 0.36 * (head.max.y - head.min.y), 0.42 * (head.max.x - head.min.x));
   neckBall.frustumCulled = false;
   model.add(neckBall);
-  materials.push(neckBall.material);
   // And one on the head's own opening, travelling with it.
-  const headBall = new THREE.Mesh(NECK_BALL.geometry, neckBall.material);
+  const headBall = new THREE.Mesh(NECK_BALL.geometry, neckMaterial);
   headBall.position.set(0, (head.min.y + head.max.y) / 2 - neck.position.y, head.min.z + 0.02 - neck.position.z);
   headBall.scale.copy(neckBall.scale);
   headBall.frustumCulled = false;
   neck.add(headBall);
 
-  return { wings, foot, neck, neckRest: neck.position.clone(), hips, feet: Number.isFinite(sole) ? -sole : -feet.min.y, belly: -body.min.y, materials };
+  const rig: GullRig = { wings, foot, neck, neckRest: neck.position.clone(), hips, feet: Number.isFinite(sole) ? -sole : -feet.min.y, belly: -body.min.y, fade: 1 };
+  model.traverse((child) => {
+    if ((child as THREE.Mesh).isMesh) child.userData.rig = rig;
+  });
+  return rig;
 }
 
-const mix = THREE.MathUtils.lerp;
+const lerp = THREE.MathUtils.lerp;
 
 /** The neck's ball: one shape for every gull, in the body's own colour (its texture's mean). */
 const NECK_BALL = {
@@ -462,10 +436,10 @@ export function poseGull(rig: GullRig, pose: GullPose) {
   const beat = pose.beat;
   const strong = pose.strong;
   const up = Math.cos(pose.phase); // > 0 on the upstroke
-  const center = mix(BEAT_CENTER, STRONG_CENTER, strong);
-  const swing = mix(BEAT_SWING, STRONG_SWING, strong);
+  const center = lerp(BEAT_CENTER, STRONG_CENTER, strong);
+  const swing = lerp(BEAT_SWING, STRONG_SWING, strong);
   // The open wing, from the glide (held up if raised) and the wingbeat.
-  const held = mix(GLIDE_ARM, RAISED_ARM, pose.raise);
+  const held = lerp(GLIDE_ARM, RAISED_ARM, pose.raise);
   const arm = held * (1 - beat) + (center + swing * Math.sin(pose.phase)) * beat;
   const handLift = (HAND_SWING * Math.sin(pose.phase - HAND_LAG) * beat + 0.18 * pose.raise) + pose.ripple;
   // The upstroke tucks the hand in a little (elbow forward, hand back); taking
@@ -484,14 +458,14 @@ export function poseGull(rig: GullRig, pose: GullPose) {
     // shivers as the bill works through the feathers.
     const fold = pose.fold * (1 - 0.08 * preened);
     const set = (pair: Pair, value: number) => (side === 0 ? (pair.value.x = value) : (pair.value.y = value));
-    set(w.uRoll, mix(arm, FOLD.roll - (0.3 + pose.shiver) * preened, fold));
-    set(w.uArmTurn, mix(armTurn, FOLD.arm, Math.pow(fold, 0.8)));
-    set(w.uForearmTurn, mix(forearmTurn, FOLD.forearm, fold));
-    set(w.uHandTurn, mix(handTurn, FOLD.hand, Math.pow(fold, 1.2)));
+    set(w.uRoll, lerp(arm, FOLD.roll - (0.3 + pose.shiver) * preened, fold));
+    set(w.uArmTurn, lerp(armTurn, FOLD.arm, Math.pow(fold, 0.8)));
+    set(w.uForearmTurn, lerp(forearmTurn, FOLD.forearm, fold));
+    set(w.uHandTurn, lerp(handTurn, FOLD.hand, Math.pow(fold, 1.2)));
     set(w.uHandLift, handLift * (1 - fold));
-    set(w.uChord, mix(1, FOLD.chord, fold));
-    set(w.uThick, mix(1, FOLD.thick, fold));
-    set(w.uSpan, mix(1, FOLD.span, fold));
+    set(w.uChord, lerp(1, FOLD.chord, fold));
+    set(w.uThick, lerp(1, FOLD.thick, fold));
+    set(w.uSpan, lerp(1, FOLD.span, fold));
     set(w.uDroop, FOLD.droop * fold);
     set(w.uLayer, fold);
   }

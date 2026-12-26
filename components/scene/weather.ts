@@ -16,8 +16,6 @@ export interface Weather {
   snow: number;
   /** 0 … 1 thick fog. */
   fog: number;
-  /** 0 calm … 1 gale. */
-  wind: number;
   /** 0 … 1: lightning. */
   storm: number;
   /** 0 … 1: hail, a summer storm's. */
@@ -39,18 +37,18 @@ export const CONDITION_LABELS: Record<Condition, string> = {
 
 /** A typical sky for each condition: what a preview shows. */
 export const PRESETS: Record<Condition, Weather> = {
-  clear: { cloud: 0, rain: 0, snow: 0, fog: 0, wind: 0.2, storm: 0, hail: 0 },
-  "partly-cloudy": { cloud: 0.45, rain: 0, snow: 0, fog: 0, wind: 0.3, storm: 0, hail: 0 },
-  cloudy: { cloud: 0.92, rain: 0, snow: 0, fog: 0.03, wind: 0.4, storm: 0, hail: 0 },
+  clear: { cloud: 0, rain: 0, snow: 0, fog: 0, storm: 0, hail: 0 },
+  "partly-cloudy": { cloud: 0.45, rain: 0, snow: 0, fog: 0, storm: 0, hail: 0 },
+  cloudy: { cloud: 0.92, rain: 0, snow: 0, fog: 0.03, storm: 0, hail: 0 },
   // Thick and lasting: the sky closes down to the sea (atmosphere.ts).
-  fog: { cloud: 1, rain: 0, snow: 0, fog: 1, wind: 0.06, storm: 0, hail: 0 },
+  fog: { cloud: 1, rain: 0, snow: 0, fog: 1, storm: 0, hail: 0 },
   // Rain: steady and straight; a storm: a downpour in gusts, with lightning.
-  rain: { cloud: 1, rain: 0.42, snow: 0, fog: 0.12, wind: 0.32, storm: 0, hail: 0 },
-  storm: { cloud: 1, rain: 1, snow: 0, fog: 0.35, wind: 1, storm: 1, hail: 0 },
+  rain: { cloud: 1, rain: 0.42, snow: 0, fog: 0.12, storm: 0, hail: 0 },
+  storm: { cloud: 1, rain: 1, snow: 0, fog: 0.35, storm: 1, hail: 0 },
   // Snow is bad weather: a dark, windy sky and thick flakes, with snow settling on the land.
-  snow: { cloud: 1, rain: 0, snow: 0.9, fog: 0.42, wind: 0.62, storm: 0, hail: 0 },
+  snow: { cloud: 1, rain: 0, snow: 0.9, fog: 0.42, storm: 0, hail: 0 },
   // Hail: a summer storm's, a dark sky with a little rain, hailstones pelting the sea, now and then thunder.
-  hail: { cloud: 1, rain: 0.25, snow: 0, fog: 0.15, wind: 0.55, storm: 0.3, hail: 1 },
+  hail: { cloud: 1, rain: 0.25, snow: 0, fog: 0.15, storm: 0.3, hail: 1 },
 };
 
 export const CLEAR = PRESETS.clear;
@@ -92,7 +90,7 @@ export function weatherFrom(observation: Observation): Weather {
   const hail = code === 99 ? 1 : code === 96 ? 0.6 : 0;
   const fog = clamp01((code === 45 || code === 48 ? 1 : 0) + rain * 0.25 + snow * 0.3);
   const cloud = clamp01(Math.max(observation.cloudCover / 100, rain > 0 || snow > 0 ? 0.9 : 0, fog > 0.6 ? 0.6 : 0));
-  return { cloud, rain, snow, fog, wind: clamp01(observation.windSpeed / 55), storm, hail };
+  return { cloud, rain, snow, fog, storm, hail };
 }
 
 /** The condition a weather reads as, for its label. */
@@ -114,14 +112,10 @@ export function blendWeather(current: Weather, target: Weather, step: number) {
   current.rain += (target.rain - current.rain) * k;
   current.snow += (target.snow - current.snow) * k;
   current.fog += (target.fog - current.fog) * k;
-  current.wind += (target.wind - current.wind) * k;
   current.storm += (target.storm - current.storm) * k;
   current.hail += (target.hail - current.hail) * k;
   return current;
 }
-
-const OVERCAST_WATER = new THREE.Color("#4a5a63");
-const scratch = new THREE.Color();
 
 /**
  * Whether a weather is calm enough for the gulls and the dolphins: clear or
@@ -133,30 +127,19 @@ export function isCalm(weather: Weather) {
 
 /**
  * The weather's effect on the scene's state for this frame: clouds in the sky,
- * a greyer and dimmer sky under overcast, stars and moon hidden by cloud and
- * fog (in a partly cloudy sky the stars show between the clouds, OceanScene),
- * a rougher, faster, greyer sea in wind and rain.
+ * a dimmer picture under overcast, stars hidden by cloud and fog (in a partly
+ * cloudy sky they show between the clouds, OceanScene). The sea has its own
+ * part of it (sea/, world.ts).
  */
 export function applyWeather(snapshot: SceneSnapshot, weather: Weather) {
-  const { cloud, rain, snow, wind, storm, hail, fog } = weather;
+  const { cloud, rain, snow, storm, hail, fog } = weather;
   // The sky shader's coverage leaves the sky overhead nearly clear until it's
-  // well past half: a partly cloudy sky (about 0.45) takes about 0.75, so its
-  // clouds cover a good part of the sky, overhead too.
-  snapshot.cloudCoverage = THREE.MathUtils.lerp(snapshot.cloudCoverage, 0.98, 1 - Math.pow(1 - cloud, 2.5));
-  snapshot.cloudDensity = THREE.MathUtils.lerp(snapshot.cloudDensity, 0.9, Math.pow(cloud, 0.7));
-  snapshot.cloudSpeed *= 1 + 3 * wind;
+  // well past half: a partly cloudy sky (about 0.45) takes about 0.55: white clouds
+  // with more blue between them than cloud, never a deck.
+  snapshot.cloudCoverage = THREE.MathUtils.lerp(snapshot.cloudCoverage, 0.98, 1 - Math.pow(1 - cloud, 1.3));
   snapshot.overcast = THREE.MathUtils.smoothstep(cloud, 0.5, 1) * 0.92;
-  snapshot.turbidity += cloud * 6;
-  snapshot.rayleigh *= 1 - 0.55 * cloud;
-  snapshot.mieCoefficient *= 1 + cloud * 2;
   snapshot.exposure *= 1 - 0.28 * cloud - 0.1 * rain - 0.14 * snow - 0.17 * storm - 0.12 * hail;
   // The clouds themselves hide the stars behind them; a deck or fog hides them all.
   snapshot.starsOpacity *= (1 - THREE.MathUtils.smoothstep(cloud, 0.55, 0.85)) * (1 - THREE.MathUtils.smoothstep(fog, 0.1, 0.45));
-  snapshot.moonOpacity *= 1 - 0.9 * cloud;
-  snapshot.sunHaloOpacity *= 1 - cloud;
-  snapshot.sunReflectionIntensity *= 1 - 0.85 * cloud;
-  snapshot.waterDistortionScale *= 1 + 1.5 * wind + rain + 0.6 * hail;
-  snapshot.waterTimeScale *= 1 + 0.8 * wind;
-  snapshot.waterColorHex = scratch.setHex(snapshot.waterColorHex).lerp(OVERCAST_WATER, 0.45 * cloud).getHex();
   return snapshot;
 }

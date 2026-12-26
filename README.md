@@ -7,8 +7,8 @@
 [![three.js r187](https://img.shields.io/badge/three.js-r187-000000?logo=threedotjs)](https://threejs.org)
 [![React Three Fiber 9](https://img.shields.io/badge/React%20Three%20Fiber-9-000000)](https://r3f.docs.pmnd.rs)
 
-> **Work in progress.** `v1.0` is the baseline built by hand in March 2026. What comes
-> next is in the [milestones](https://github.com/al-xpro/deepfocus/milestones).
+> `v1.0` is the baseline built by hand in March 2026. `v2.0` moves the whole scene to
+> WebGPU, with a simulated ocean. What changed is in the [changelog](CHANGELOG.md).
 
 A landing page for **DeepFocus, a fictional focus app**, designed and developed by
 [AlxPro](https://alxpro.com). It's a concept build: the product and its copy are invented
@@ -19,19 +19,25 @@ whose sky, light and water follow the visitor's clock.
 
 ![The landing page at summer dusk: the headline over a 3D ocean, the sun on the horizon and the promontory to the right, the glass dock at the top](.github/assets/hero.jpg)
 
-<sub>Summer dusk, 8:45 PM.</sub>
+<sub>Summer dusk, 8:42 PM.</sub>
 
 ## What it does
 
-- A real-time 3D ocean: three.js water with reflections, a physically based sky, and an
-  environment map that follows it
+- A real-time 3D ocean, simulated: thousands of waves added up on the graphics card
+  many times a second, as tall as the wind makes them, with foam where they break, surf on
+  the rocks and the beach, and spray
+- A wind slider, calm to choppy, whatever the weather; until it's moved, the place's own
+  wind. It moves everything: waves, clouds, rain, leaves, palms, the volcano's plume
+- A sky worked out from how sunlight scatters in the air, clouds with volume that cast
+  their shadows on the sea, and the land's own shadows
+- WebGPU, and by itself WebGL 2 where the browser has none
 - Time of day from the visitor's clock: day, twilight and night blend the sky, light,
   water and exposure, and a time panel sets any hour on a 12-hour clock, its scrubber
   colored by the day's own light (long blue nights in winter), sunrise and sunset marked
 - Glass controls in sync with the scene: white under a bright sky, black at dawn, dusk and
   night and under a dim one, tinted by the scene's light, their text at 4.5:1 or better
-- A night sky drawn from canvas textures, with no image downloads: about 3,700 stars,
-  constellation lines, shooting stars, a moon and a sun glow
+- A nearly black night sky: about 3,700 stars, constellation lines, a rare shooting star,
+  and a moon lit from where the sun really is
 - A living sea: a pod of dolphins that cruise, breathe at the surface and leap together on
   real ballistic arcs (porpoising, the occasional breach), with spray, foam and ripples
   in the water itself; seagulls by day in calm weather, a flock passing high or a few
@@ -47,17 +53,19 @@ whose sky, light and water follow the visitor's clock.
   its own address (`Accept: text/markdown`), 404s included
 - At night the islands and rocks keep a dark version of their own color, never black
 - The visitor's real sky: the sun, the moon and its phase, and the weather where they
-  are (clouds, overcast, fog, rain, storms with lightning, snow, hail), from the
+  are (clouds, overcast, fog, rain, storms with lightning that lights the
+  clouds and the waves, snow, hail), from the
   approximate place of their connection, with no prompt, or a precise position if they
   share it; sunrise, noon and sunset presets for their place, and any condition to
   preview; stars hide behind the clouds
 - Seasons for that place, each with its own: a few blossoms floating in spring; seaweed
   and lines of foam in summer, the far landscape shimmering in the heat by day and the
   water glowing blue with bioluminescence by night; leaves drifting down in fall; a frozen
-  bay, a few clear floes and the aurora on clear nights in winter; a cooler light and a steel-grey sea in a
-  cold winter, a turquoise sea where the water is warm; any season to preview, with snow
-  in winter only, hail in summer only and no fog in summer
+  bay, a few clear floes and the aurora on clear nights in winter; a cooler light in a
+  cold winter; any season to preview, with snow in winter only, hail in summer only and no
+  fog in summer
 - A rainbow when the rain clears under a low sun
+- About, Contact and Privacy pages, each with a drawing or a picture from the scene
 - A field guide (`/guide`): the setting (a plan of the bay), life on the water (the
   dolphins and the gulls, drawn), the sky (a table of the weathers by season, the
   constellations all the way round over the landmarks) and the seasons (heat shimmer
@@ -80,8 +88,8 @@ whose sky, light and water follow the visitor's clock.
   promontory and the volcano) and loads the rest behind it, fading it in; every shader is
   compiled ahead, side by side, so nothing stalls the first time it shows; models
   simplified to a budget (about 2.7 MB; the promontory's base under the sea is cut off);
-  a device that can't keep up gets a lighter resolution, decided once; gulls out of view
-  aren't drawn
+  touch devices start with lighter settings, and any device that can't hold 60 frames a
+  second steps down once, to a softer picture; gulls out of view aren't drawn
 - Findable and hardened: canonical links, Open Graph images, a sitemap, a web manifest,
   structured data, and a Content Security Policy with no inline scripts allowed except
   by hash
@@ -91,8 +99,9 @@ whose sky, light and water follow the visitor's clock.
 - [Next.js 16](https://nextjs.org) (App Router, statically prerendered) and React 19
 - TypeScript and Tailwind CSS 4
 - [React Three Fiber](https://r3f.docs.pmnd.rs), [drei](https://drei.docs.pmnd.rs) and
-  [three.js](https://threejs.org): the `Sky` and `Water` objects, glTF models simplified
-  and compressed with meshopt (`scripts/optimize-models.mjs`)
+  [three.js](https://threejs.org)'s WebGPU renderer; every shader is written once, in
+  three's node language (TSL), for WebGPU and WebGL 2; glTF models simplified and compressed
+  with meshopt (`scripts/optimize-models.mjs`)
 - Radix primitives for the panels, Framer Motion for the interface
 - DM Sans, self-hosted through `next/font`
 
@@ -102,51 +111,44 @@ whose sky, light and water follow the visitor's clock.
 app/                    layout, metadata, the page; loaderTone.ts colors the loading panel
                         for the visitor's hour before the first paint
 app/guide/              the field guide, and the same guide as Markdown (llms.txt/)
-app/privacy/            the privacy page, its content in privacy.ts
+app/about/              what this is, how it's made; app/contact/, app/privacy/: their words are
+                        data, drawn as pages and written as Markdown
 app/markdown.ts         the site as Markdown for agents (llms.txt, markdown/)
 app/api/sky/            the visitor's place and weather: validated, cached, rate-limited
 components/             the page, dock, glass panels, focus mode, the album, credits
-  Scene.tsx             the scene, or a still backdrop where the browser has no WebGL 2
-  skyStore.ts           the live sky: place, weather, a condition chosen to preview
+  Scene.tsx             the scene, or a still backdrop with neither WebGPU nor WebGL 2
+  skyStore.ts           the live sky: place, weather, wind, a condition chosen to preview
 components/scene/       the 3D scene
-  OceanScene.tsx        sky, environment map, stars, constellations, comets, moon, sun
-  envBuilder.ts         the environment map, rebuilt a draw per frame, the light easing in
-  softwareGpu.ts        without a GPU, frames paced to the software renderer
-  atmosphere.ts         the haze: measured from the sky's horizon, mixed in before tone mapping
-  Ocean.tsx             the water
-  waterShader.ts        our changes to the water: light, ripples, rain rings, sea ice, foam,
-                        bioluminescence, heat shimmer, haze
-  SceneEncounters.tsx   lights; mounts the landscape, the dolphins, the gulls, the water effects
-  sceneConfig.ts        day, twilight and night values for every scene parameter
-  timeUtils.ts          sun and moon (position, phase), sun times, the scene snapshot
-  sceneParams.ts        the time override, the place, the weather target
-  weather.ts            the weather model and its effect on the scene (tested)
-  season.ts             the seasons by date and latitude: light, sea, ice, snow, which
-                        weathers each allows (tested)
-  ice.ts                where the sea freezes in winter
-  skyLights.ts          when the rainbow, the aurora, the heat shimmer and the bioluminescence
-                        show (tested); Rainbow.tsx, Aurora.tsx
-  sceneTone.ts          publishes the scene's light to the page (the glass follows it)
-  sceneFrame.ts         the scene's state, computed once per frame and read everywhere
-  loadStage.ts          the first view's models first, the rest after (they fade in)
-  precompile.ts         every shader compiled ahead, side by side, before it's drawn
-  placements.ts         where each model sits
+  world.ts              the sky, the sea and the picture, moved on once a frame
+  sea/                  the waves a wind raises (spectrum.ts, tested), moved on the GPU
+                        (waves.ts), the water's surface (sea.ts), the surf (shore.ts, tested)
+  air.ts, skyLight.ts   sunlight in a real atmosphere, and the sky as one function
+  clouds.ts             the clouds, marched into a map of the sky a strip a frame
+  breeze.ts             the wind for everything airborne
+  picture.ts            the finished picture: full-range light, glare, the grade
+  landShadows.ts        the land's shadows, drawn from the sun when it has moved
+  quality.ts            what's drawn on each device, and what gives way (tested)
+  OceanScene.tsx        stars, constellations, comets, the camera
+  SceneEncounters.tsx   lights; mounts the landscape, the dolphins, the gulls, the effects
   landscape.tsx         the models in their places, the volcano and its plume, the palms
+  timeUtils.ts          sun and moon (position, phase), sun times, the scene snapshot
+  weather.ts, season.ts the weather and the seasons, and what each changes (tested)
   dolphins/             the dolphins: a pure, tested behavior module and its renderer
-  life/Gulls.tsx        seagulls: fly-bys, feeding on the water, perching on the rocks
-  life/rockMap.ts       the rocks' heights and perches, measured ahead from the models (tested)
-  life/lifeZones.ts     where gulls float, for the dolphins to keep away
-  skyClouds.ts          the sky's clouds, read by the stars to hide behind them
-  fx/                   water contact (spray, foam, ripples); rain, snow, hail, lightning;
-                        what drifts on the water each season
+  life/                 seagulls: fly-bys, feeding on the water, perching on the rocks
+  fx/                   spray, foam and ripples; rain, snow, hail, lightning; what drifts on
+                        the water each season
 public/models/          glTF models (see CREDITS.md)
 ```
 
 **One clock drives the scene.** Every frame, the scene date (the real time, or the hour
 picked in the time panel) becomes a snapshot: the sun's elevation, and three factors for
-noon, twilight and night. Every value in `sceneConfig.ts` has a day, a twilight and a
-night version, and the snapshot blends them, so the sky, lights, water, stars and
-exposure always agree.
+noon, twilight and night. The sky is worked out from it, and everything else takes its
+light from the sky: the sea mirrors it, the land is lit by it, the haze is its horizon.
+
+**The sea is added up, not drawn.** A wind speed gives a spectrum: how much energy waves of
+each length carry (JONSWAP, as oceanographers measured it). A Fourier transform in ordinary
+render passes turns it into moving water, three sizes of waves at once, so it runs on WebGL
+2 as well. What floats asks the same water how high it stands and how it leans.
 
 **The dolphins think on their own.** Their behavior is a pure module
 (`components/scene/dolphins/brain.ts`) with tests: they cruise under the surface, steer
@@ -211,6 +213,8 @@ shows the work in progress.
 - [`v1.4 — Fast and findable`](https://github.com/al-xpro/deepfocus/milestone/4):
   measured speed (staged loading, lighter models), security headers, search and social
   metadata, cookieless analytics, end-to-end tests
+- `v2.0 — A real ocean`: the scene on WebGPU, a simulated sea with its own wind, clouds with
+  volume, surf, storms, shadows, and About and Contact pages
 
 ## Contributing
 

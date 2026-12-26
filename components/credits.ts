@@ -13,6 +13,18 @@ const CC_BY = "https://creativecommons.org/licenses/by/4.0/";
 
 export const CREDITS: Array<{ group: string; items: Credit[] }> = [
   {
+    group: "Sea and sky",
+    items: [
+      {
+        title: "vgpu: realistic ocean",
+        author: "Vercel",
+        source: "https://vgpu.sh/examples/realistic-ocean",
+        license: "MIT",
+        licenseUrl: "https://github.com/vercel-labs/vgpu/blob/canary/LICENSE",
+      },
+    ],
+  },
+  {
     group: "3D models",
     items: [
       {
@@ -108,7 +120,7 @@ export const CREDITS: Array<{ group: string; items: Credit[] }> = [
     group: "Water, sky, code and type",
     items: [
       {
-        title: "Water normals, Sky and Water",
+        title: "Sky and its clouds",
         author: "three.js authors",
         source: "https://github.com/mrdoob/three.js",
         license: "MIT",

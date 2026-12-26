@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 // The shapes that drift on the water, built in code (no download), about a
 // unit across, with vertex colors that the instances tint (white where the
@@ -217,101 +217,130 @@ function mulberry(seed: number) {
   };
 }
 
-/** Colors a solid by height: `low` at its waterline, `high` on top. */
-function shadeByHeight(geometry: THREE.BufferGeometry, low: THREE.Color, high: THREE.Color) {
-  const position = geometry.getAttribute("position") as THREE.BufferAttribute;
-  geometry.computeBoundingBox();
-  const box = geometry.boundingBox as THREE.Box3;
-  const colors = new Float32Array(position.count * 3);
-  const color = new THREE.Color();
-  for (let i = 0; i < position.count; i++) {
-    const h = (position.getY(i) - box.min.y) / Math.max(1e-6, box.max.y - box.min.y);
-    color.copy(low).lerp(high, Math.min(1, Math.max(0, h * 1.3 - 0.15)));
-    colors.set([color.r, color.g, color.b], i * 3);
-  }
-  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+/** Smooth noise around a circle: `waves` bumps, 0 … 1, the same each time for a seed. */
+function around(random: () => number, waves: number) {
+  const values = Array.from({ length: waves }, random);
+  return (theta: number) => {
+    const at = ((theta / (Math.PI * 2) + 1) % 1) * waves;
+    const i = Math.floor(at);
+    const t = at - i;
+    return THREE.MathUtils.lerp(values[i % waves], values[(i + 1) % waves], t * t * (3 - 2 * t));
+  };
 }
+
+/** Smooth noise on a plane, 0 … 1. */
+function patches(random: () => number) {
+  const values = Array.from({ length: 256 }, random);
+  const at = (x: number, y: number) => values[(((x * 57 + y * 131) % 256) + 256) % 256];
+  return (x: number, y: number) => {
+    const [i, j] = [Math.floor(x), Math.floor(y)];
+    const [u, v] = [x - i, y - j].map((t) => t * t * (3 - 2 * t));
+    return THREE.MathUtils.lerp(THREE.MathUtils.lerp(at(i, j), at(i + 1, j), u), THREE.MathUtils.lerp(at(i, j + 1), at(i + 1, j + 1), u), v);
+  };
+}
+
 
 /**
- * Pancake ice: a round, slightly ragged plate with a raised rim of slush, a
- * unit across and thin, floating awash: its top just above the water, the rest
- * under it, so it meets the sea at its edge instead of hovering on it.
+ * A plate of ice about a unit across, floating awash: rings of points out to
+ * its edge, then down its side and under the water. `reach`, its outline;
+ * `rim`, how high the slush pushed up along its edge stands; `rough`, its hummocks.
  */
-export function pancakeGeometry() {
-  const random = mulberry(11);
-  const geometry = new THREE.CylinderGeometry(0.5, 0.47, 0.07, 22, 1, false);
-  const position = geometry.getAttribute("position") as THREE.BufferAttribute;
-  const ragged = Array.from({ length: 23 }, () => 0.86 + random() * 0.14);
-  for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i);
-    const z = position.getZ(i);
-    const r = Math.hypot(x, z);
-    if (r < 1e-4) {
-      // The middle sits a little lower than the rim.
-      if (position.getY(i) > 0) position.setY(i, 0.024);
-      continue;
+function icePlate(seed: number, reach: (theta: number, random: () => number) => number, { rim, rough, snow }: { rim: number; rough: number; snow: number }) {
+  const random = mulberry(seed);
+  const segments = 44;
+  const noise = patches(random);
+  const outline = Array.from({ length: segments }, (_, i) => reach((i / segments) * Math.PI * 2, random));
+  const lip = around(random, 9);
+  // How far out, and how high there: a low middle, a raised rim, its outer slope into the water.
+  const profile: Array<[number, number]> = [[0.25, 0], [0.5, 0], [0.68, 0.05], [0.8, 0.5], [0.88, 1], [0.94, 0.86], [0.985, 0.1], [1, -0.8], [0.97, -2.4]];
+  const vertices: number[] = [0, 0.01 + rough * noise(0, 0), 0];
+  const colors: number[] = [];
+  const paint = (x: number, z: number, height: number, out: number) => {
+    const powder = THREE.MathUtils.smoothstep(noise(x * 5 + 9, z * 5) * 0.6 + noise(x * 13, z * 13 + 4) * 0.4 + snow + 0.25 * height, 0.35, 0.75);
+    // Its snow, and how far out of the water it stands: its side is wet up to the lip.
+    const wet = out > 0.9 ? THREE.MathUtils.smoothstep(-height, -0.95, 0.1) : 0;
+    colors.push(powder * (1 - wet), (0.35 + 0.3 * height + 0.2 * noise(x * 9, z * 9)) * (1 - wet), 0);
+  };
+  paint(0, 0, 0, 0);
+  for (const [out, height] of profile) {
+    for (let i = 0; i < segments; i++) {
+      const theta = (i / segments) * Math.PI * 2;
+      const r = outline[i] * out;
+      const [x, z] = [Math.cos(theta) * r, Math.sin(theta) * r];
+      const bumps = rough * (noise(x * 6, z * 6) + 0.5 * noise(x * 15 + 3, z * 15)) * (out < 0.96 ? 1 : 0.2);
+      vertices.push(x, 0.008 + height * rim * (height > 0 ? 0.55 + 0.75 * lip(theta) : 1) + bumps, z);
+      paint(x, z, height, out);
     }
-    const a = Math.atan2(z, x);
-    const k = ((a / (Math.PI * 2) + 1) % 1) * 22;
-    const j = Math.floor(k);
-    const scale = THREE.MathUtils.lerp(ragged[j], ragged[(j + 1) % 22], k - j);
-    position.setXYZ(i, x * scale, position.getY(i), z * scale);
   }
-  geometry.translate(0, 0.008, 0);
-  const flat = geometry.toNonIndexed();
-  geometry.dispose();
-  flat.computeVertexNormals();
-  // Clear in the water, paler at the rim that stands out of it.
-  shadeByHeight(flat, new THREE.Color(0.62, 0.78, 0.82), new THREE.Color(1, 1, 1));
-  return flat;
+  const index: number[] = [];
+  for (let i = 0; i < segments; i++) {
+    const next = (i + 1) % segments;
+    index.push(0, 1 + next, 1 + i);
+    for (let ring = 0; ring < profile.length - 1; ring++) {
+      const a = 1 + ring * segments;
+      const b = a + segments;
+      index.push(a + i, a + next, b + i, a + next, b + next, b + i);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
-/** A broken floe: an angular plate, thin, its top a little above the water. */
+/** Pancake ice: worn round by knocking against its neighbors, which pushed up its rim of slush. */
+export function pancakeGeometry() {
+  const wide = around(mulberry(11), 5);
+  const fine = around(mulberry(12), 17);
+  return icePlate(13, (theta) => 0.4 + 0.075 * wide(theta) + 0.03 * fine(theta), { rim: 0.026, rough: 0.013, snow: -0.13 });
+}
+
+/** A broken floe: straight, broken sides with worn corners, snow on its uneven top. */
 export function floeGeometry() {
   const random = mulberry(23);
-  const corners = 8;
-  const points: THREE.Vector2[] = [];
-  for (let i = 0; i < corners; i++) {
-    const a = (i / corners) * Math.PI * 2 + (random() - 0.5) * 0.5;
-    const r = 0.32 + random() * 0.2;
-    points.push(new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r));
-  }
-  const geometry = new THREE.ExtrudeGeometry(new THREE.Shape(points), { depth: 0.07, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.015, bevelSegments: 1 });
-  // Extruded along +z: lay it flat, its top 0.035 above the water.
-  geometry.rotateX(-Math.PI / 2);
-  geometry.translate(0, -0.045, 0);
-  geometry.deleteAttribute("uv");
-  const flat = geometry.index ? geometry.toNonIndexed() : geometry;
-  if (flat !== geometry) geometry.dispose();
-  flat.computeVertexNormals();
-  shadeByHeight(flat, new THREE.Color(0.55, 0.7, 0.8), new THREE.Color(0.98, 0.99, 1));
-  return flat;
+  const sides = Array.from({ length: 6 }, (_, i) => ({ facing: (i / 6) * Math.PI * 2 + (random() - 0.5) * 0.7, away: 0.3 + random() * 0.16 }));
+  const chips = around(mulberry(24), 26);
+  return icePlate(
+    25,
+    (theta) => {
+      let nearest = 0.5;
+      for (const { facing, away } of sides) {
+        const toward = Math.cos(theta - facing);
+        if (toward > 0.2) nearest = Math.min(nearest, away / toward);
+      }
+      return nearest * (0.94 + 0.08 * chips(theta));
+    },
+    { rim: 0.02, rough: 0.026, snow: 0.05 }
+  );
 }
 
-/**
- * A growler: a small lump of ice, faceted, about a third of it above the
- * water, blue at the waterline and white on top.
- */
+/** A growler: a worn lump, about a third of it above the water, snow on its back, dark and wet at the waterline. */
 export function iceChunkGeometry() {
   const random = mulberry(41);
-  const geometry = new THREE.IcosahedronGeometry(0.5, 1);
+  const noise = patches(random);
+  const indexed = new THREE.IcosahedronGeometry(0.5, 5);
+  indexed.deleteAttribute("uv");
+  indexed.deleteAttribute("normal");
+  const geometry = mergeVertices(indexed);
+  indexed.dispose();
   const position = geometry.getAttribute("position") as THREE.BufferAttribute;
-  // Displace each distinct corner once, so the faces stay closed.
-  const moved = new Map<string, number>();
+  const colors = new Float32Array(position.count * 3);
+  const p = new THREE.Vector3();
   for (let i = 0; i < position.count; i++) {
-    const key = `${position.getX(i).toFixed(4)},${position.getY(i).toFixed(4)},${position.getZ(i).toFixed(4)}`;
-    let k = moved.get(key);
-    if (k === undefined) {
-      k = 0.75 + random() * 0.4;
-      moved.set(key, k);
-    }
-    position.setXYZ(i, position.getX(i) * k, position.getY(i) * k * 0.62, position.getZ(i) * k);
+    p.fromBufferAttribute(position, i);
+    // Broad facets melted round, and the ribs the water cut into it.
+    const wide = noise(p.x * 3.1 + p.y * 2, p.z * 3.1 - p.y * 1.3 + 7);
+    const ribs = Math.abs(noise(p.x * 8 + 3, p.z * 8 + p.y * 7) * 2 - 1);
+    p.multiplyScalar(0.66 + 0.5 * wide + 0.09 * ribs);
+    p.y = p.y * 0.72 - 0.1;
+    position.setXYZ(i, p.x, p.y, p.z);
+    const powder = THREE.MathUtils.smoothstep(p.y + 0.1 * noise(p.x * 9, p.z * 9 + 2), 0.06, 0.2);
+    const dry = THREE.MathUtils.smoothstep(p.y, -0.04, 0.045);
+    colors.set([powder * dry, (0.35 + 0.8 * Math.max(0, p.y)) * dry, 0], i * 3);
   }
-  geometry.translate(0, -0.12, 0);
-  const flat = geometry.index ? geometry.toNonIndexed() : geometry;
-  if (flat !== geometry) geometry.dispose();
-  flat.deleteAttribute("uv");
-  flat.computeVertexNormals();
-  shadeByHeight(flat, new THREE.Color(0.38, 0.6, 0.74), new THREE.Color(0.97, 0.99, 1));
-  return flat;
+  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  geometry.computeVertexNormals();
+  return geometry;
 }

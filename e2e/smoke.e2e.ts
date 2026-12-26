@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import sharp from "sharp";
 
 /**
  * Errors in the console, minus three's own deprecation notice and the analytics
@@ -37,6 +38,31 @@ test("the ocean page loads with its scene and copy", async ({ page }) => {
   await expect(page.locator("canvas")).toBeVisible();
   await expect(page.getByText("A concept. Nothing is sent.")).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("the sea stacks stand behind the viewer, on the first visit and after coming back", async ({ page, isMobile }) => {
+  test.skip(isMobile, "the same scene");
+  await page.setViewportSize({ width: 900, height: 560 });
+  await page.addInitScript(() => {
+    for (const [key, value] of Object.entries({ time: "15", weather: "clear", season: "summer", wind: "0.1" })) localStorage.setItem(`deepfocus:${key}`, value);
+  });
+  test.setTimeout(120_000);
+  // Right in front of the tall stack (photo mode): its grey rock, or the blue sky behind it.
+  const blue = async () => {
+    const picture = await page.screenshot({ clip: { x: 228, y: 150, width: 40, height: 120 } });
+    const [red, , blueness] = (await sharp(picture).stats()).channels;
+    return Math.round(blueness.mean - red.mean);
+  };
+  const drawn = async () => {
+    await expect(page.locator("[data-scene-loader]")).toHaveCSS("opacity", "0", { timeout: 45_000 });
+    await expect.poll(blue, { timeout: 30_000 }).toBeLessThan(18);
+  };
+  await page.goto("/?camera=-45,9,120,-74,6,172,46");
+  await drawn();
+  await page.getByRole("navigation", { name: "Footer" }).getByRole("link", { name: "Contact", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Contact" })).toBeVisible();
+  await page.goBack();
+  await drawn();
 });
 
 test("the loading panel shows until the scene has drawn, then fades away", async ({ page }) => {
@@ -82,6 +108,24 @@ test("the time panel opens and closes by keyboard, and gives focus back", async 
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
   await expect(trigger).toBeFocused();
+});
+
+test("the wind is live until its slider is moved, then kept between visits whatever the weather", async ({ page, isMobile }) => {
+  test.skip(isMobile, "the phone's sheet is checked by hand");
+  await page.goto("/");
+  await page.getByRole("button", { name: /Scene time/ }).click();
+  const wind = page.getByRole("slider", { name: "Wind" });
+  await expect(wind).toHaveAttribute("aria-valuetext", /, live$/);
+  await wind.press("End");
+  await expect(wind).toHaveAttribute("aria-valuetext", /^Gale, \d+ kilometers an hour$/);
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(wind).toHaveValue("100");
+  await page.reload();
+  await page.getByRole("button", { name: /Scene time/ }).click();
+  await expect(wind).toHaveValue("100");
+  // "Live" gives the wind back to the place's own weather, with everything else.
+  await page.getByRole("dialog", { name: "Scene time" }).getByRole("button", { name: /^Live/ }).click();
+  await expect(wind).toHaveAttribute("aria-valuetext", /, live$/);
 });
 
 test("a panel and its arrow are one outline, pointing at the trigger", async ({ page, isMobile }) => {
@@ -136,9 +180,38 @@ test("the field guide loads, with its contents and credits", async ({ page }) =>
   expect(errors).toEqual([]);
 });
 
+test("about says what this is, and contact how to write, and what time it is there", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto("/about");
+  await expect(page.getByRole("heading", { level: 1, name: "About" })).toBeVisible();
+  // Agents verify these pages by what they say: 500 characters at least.
+  expect((await page.locator("main").innerText()).length).toBeGreaterThan(500);
+  await expect(page.getByRole("img", { name: /A beach with palms/ })).toBeVisible();
+  await expect(page.getByRole("img", { name: /A long swell/ })).toBeVisible();
+  await page.getByRole("link", { name: "say hello" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Contact" })).toBeVisible();
+  expect((await page.locator("main").innerText()).length).toBeGreaterThan(500);
+  await expect(page.locator("main a[href^='mailto:']").first()).toBeVisible();
+  // The browser's own clock is Italy's in these tests.
+  await expect(page.getByText(/where your email arrives, in Italy: the same time as yours/)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("the ocean's footer leads to every page, on one row on a phone", async ({ page }) => {
+  await page.goto("/");
+  const footer = page.getByRole("navigation", { name: "Footer" });
+  const boxes = [];
+  for (const name of ["Field guide", "About", "Contact", "Privacy"]) {
+    const link = footer.getByRole("link", { name, exact: true });
+    await expect(link).toBeVisible();
+    boxes.push((await link.boundingBox())!.y);
+  }
+  expect(new Set(boxes.map(Math.round)).size).toBe(1);
+});
+
 test("the privacy page loads, and every footer has the studio's VAT number", async ({ page }) => {
   const errors = watchErrors(page);
-  for (const path of ["/", "/guide", "/privacy"]) {
+  for (const path of ["/", "/guide", "/about", "/contact", "/privacy"]) {
     await page.goto(path);
     await expect(page.getByRole("contentinfo")).toContainText("VAT IT03164000303");
   }
@@ -151,6 +224,8 @@ test("a page asked for as Markdown answers in Markdown, a missing one too", asyn
   for (const [path, text] of [
     ["/", "## When to use"],
     ["/guide", "# The DeepFocus ocean"],
+    ["/about", "# About"],
+    ["/contact", "mailto:"],
     ["/privacy", "# Privacy"],
   ]) {
     const response = await request.get(path, { headers });
@@ -187,7 +262,7 @@ test("search engines and agents find what they read", async ({ request }) => {
   expect(await (await request.get("/llms.txt")).text()).toContain("# DeepFocus");
   expect(await (await request.get("/robots.txt")).text()).toContain("Sitemap: https://deepfocus.alxpro.com/sitemap.xml");
   const sitemap = await (await request.get("/sitemap.xml")).text();
-  for (const path of ["/guide", "/privacy"]) expect(sitemap).toContain(`https://deepfocus.alxpro.com${path}<`);
+  for (const path of ["/guide", "/about", "/contact", "/privacy"]) expect(sitemap).toContain(`https://deepfocus.alxpro.com${path}<`);
   const manifest = await (await request.get("/manifest.webmanifest")).json();
   expect(manifest.name).toBe("DeepFocus");
 });

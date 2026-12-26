@@ -3,11 +3,23 @@
 All notable changes to this project, newest first. Versions follow
 [semver](https://semver.org).
 
-## Unreleased
+## v2.0 · unreleased
 
-Ready for agents, and for everyone.
+A real ocean. The whole scene moved to WebGPU (and by itself to WebGL 2 where there's
+none), and everything in it takes its light and its motion from one sky and one wind.
 
 ### Added
+
+- A simulated sea: thousands of waves added up on the graphics card, with foam where they
+  break. What floats rides it and leans with it.
+- A wind slider, calm to choppy, whatever the weather; until it's moved, the place's own wind.
+  It moves the waves, the clouds, the rain, the leaves, the palms, the plume and the gulls.
+- Surf where the sea meets the land: breakers and wet sand at the beach, water climbing the
+  rocks, spray in a strong wind.
+- Clouds with volume, their soft shadows on the sea, and the land's own shadows.
+- Storms with lightning that lights the clouds from inside and glints on the waves, bolts that
+  branch, curtains of rain far off. Never more than three flashes a second.
+- About and Contact pages, and a drawing of what leaves the browser on the Privacy page.
 
 - A Privacy page: what the site knows about a visit (a rough place for the sky, a
   cookieless page count), and who to write to.
@@ -22,6 +34,14 @@ Ready for agents, and for everyone.
 
 ### Changed
 
+- The sky, worked out from how sunlight scatters in the air; a small, realistic moon; a nearly
+  black night with clearer constellations; a shooting star only every few minutes.
+- The frozen bay and the ice adrift: floes, snow and wet edges. None where the view can go.
+- Bioluminescence lives in wide shoals that light up as waves pass, thickest at the rocks.
+- Touch devices start with lighter settings, and any device that can't hold 60 frames a second
+  steps down once, to a softer picture.
+- Without a GPU (as on PageSpeed's servers) the sea is drawn softer and with fewer points, and
+  the page gets a rest between frames: about 230 ms a frame instead of 740.
 - The glass turns dark with white text under a dim sky by day too (overcast, fog, rain,
   snow), not only at dusk and night; panels have a little more body, and their quieter
   text is stronger. The dock, the panels and the email field now keep a contrast of 4.5:1
