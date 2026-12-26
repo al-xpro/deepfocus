@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import * as THREE from "three/webgpu";
 import { float, fog, positionView, uniform } from "three/tsl";
+import { markLoad } from "../loadMarks";
 import { getWind } from "../windPreference";
 import { atmosphere, hazeFor, type HazeParams } from "./atmosphere";
 import { breeze, stepBreeze } from "./breeze";
@@ -9,6 +10,7 @@ import { hazeAt, land } from "./landMaterial";
 import { castShadows, landShade, updateShadows, type LandRegion } from "./landShadows";
 import { motionPrefs } from "./motionPrefs";
 import { live, type Node } from "./nodes";
+import { compilePasses } from "./pass";
 import { Picture } from "./picture";
 import { frozen, getFrameSnapshot, getSeason, getWeather, lightning, seasonal, seasonColors, summerLights, view } from "./sceneFrame";
 import { sceneParams } from "./sceneParams";
@@ -51,6 +53,10 @@ export class World {
   /** The wind on the water now, 0 … 1: it follows the live wind or the visitor's slider, easing. */
   wind = getWind();
 
+  private waits = 0;
+  /** Its own passes (pass.ts) are compiled: nothing moves before. */
+  private prepared = false;
+  private preparing = false;
   private halfWaves = false;
   private held = 0;
   private even = false;
@@ -93,7 +99,33 @@ export class World {
     this.halfWaves = everyOther;
   }
 
+  private prepare(renderer: THREE.WebGPURenderer) {
+    if (this.preparing) return;
+    this.preparing = true;
+    markLoad("passes");
+    const passes = [...this.sky.passes(), ...this.waves.passes(), ...this.pictureOf(renderer).passes()];
+    void compilePasses(renderer, passes)
+      .catch((error) => console.warn("The scene's passes couldn't be compiled ahead", error))
+      .then(() => {
+        this.prepared = true;
+        markLoad("prepared");
+      });
+  }
+
+  /** Draws nothing for this many frames (softwareGpu.ts). */
+  wait(frames: number) {
+    this.waits = frames;
+  }
+
   update(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, delta: number, now: number) {
+    if (this.waits > 0) {
+      this.waits--;
+      return;
+    }
+    if (!this.prepared) {
+      this.prepare(renderer);
+      return;
+    }
     const scene = getFrameSnapshot();
     const weather = getWeather();
     const dt = Math.min(delta, 0.1);
@@ -231,18 +263,24 @@ export class World {
     return (this.picture ??= new Picture(renderer));
   }
 
-  /** Draws the frame: the scene, the sun's glare, the grade. */
-  render(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, width: number, height: number) {
+  /** Draws the frame: the scene, the sun's glare, the grade. `present`: false to leave it off the canvas until `present` (softwareGpu.ts). */
+  render(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, width: number, height: number, present = true) {
     // The camera as it is now: the controls moved it after `update`.
     this.waves.eye.value.set(camera.position.x, camera.position.z);
     const picture = this.pictureOf(renderer);
     picture.exposure.value = getFrameSnapshot().exposure * (1 + lightning.flash * 0.5);
-    picture.render(renderer, scene, camera, width, height);
+    if (present) picture.render(renderer, scene, camera, width, height);
+    else picture.draw(renderer, scene, camera, width, height);
+  }
+
+  /** Puts the last picture drawn on the canvas. */
+  present(renderer: THREE.WebGPURenderer) {
+    this.pictureOf(renderer).present(renderer);
   }
 
   /** Compiles what's under `roots` ahead, shown or not, for the picture they'll be drawn into. */
-  compile(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, roots: THREE.Object3D[]) {
-    return this.pictureOf(renderer).compile(renderer, scene, camera, roots, this.sea.mirrorView(camera));
+  compile(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, roots: THREE.Object3D[], onProgress?: (share: number) => void) {
+    return this.pictureOf(renderer).compile(renderer, scene, camera, roots, this.sea.mirrorView(camera), onProgress);
   }
 
   /** Its shadows, once it stands in its place (landShadows.ts). */

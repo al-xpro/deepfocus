@@ -67,11 +67,23 @@ test("the sea stacks stand behind the viewer, on the first visit and after comin
 
 test("the loading panel shows until the scene has drawn, then fades away", async ({ page }) => {
   const errors = watchErrors(page);
+  // What its bar says all the while.
+  await page.addInitScript(() => {
+    const said: number[] = ((window as unknown as { said: number[] }).said = []);
+    setInterval(() => {
+      const bar = document.querySelector("[role=progressbar]");
+      if (bar && document.documentElement.dataset.scene !== "live") said.push(Number(bar.getAttribute("aria-valuenow")));
+    }, 50);
+  });
   await page.goto("/");
   await expect(page.getByText("Loading the ocean")).toBeVisible();
   // Compiling every shader in software rendering takes a while.
   await expect(page.locator("html")).toHaveAttribute("data-scene", "live", { timeout: 45_000 });
   await expect(page.locator("[data-scene-loader]")).toHaveCSS("opacity", "0");
+  // It never went back, and moved in many small steps (its pace: loadPlan.test.ts).
+  const said = await page.evaluate(() => (window as unknown as { said: number[] }).said);
+  expect([...said].sort((a, b) => a - b)).toEqual(said);
+  expect(new Set(said).size).toBeGreaterThan(8);
   expect(errors).toEqual([]);
 });
 
@@ -190,8 +202,9 @@ test("a row of the weather table changes the picture above it, by keyboard too",
   await expect(storm).toHaveAttribute("aria-pressed", "true");
   const picture = page.getByRole("img", { name: /^The sea stacks in a storm/ });
   await expect(picture).toBeVisible();
-  // Its photo is the one that shows, once it has loaded.
-  await expect(picture.locator("img[src*='storm']")).toHaveCSS("opacity", "1");
+  // Its photo is the one that shows, once it has loaded: a new server converts all eight first,
+  // seconds of work on CI.
+  await expect(picture.locator("img[src*='storm']")).toHaveCSS("opacity", "1", { timeout: 25_000 });
   await expect(picture.locator("img[src*='clear']")).toHaveCSS("opacity", "0");
   await page.getByRole("button", { name: "Snow", exact: true }).focus();
   await page.keyboard.press("Enter");

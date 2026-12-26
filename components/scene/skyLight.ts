@@ -9,7 +9,7 @@ import { breeze } from "./breeze";
 import { Clouds, cloudsAt, fineCloudsAt } from "./clouds";
 import { motionPrefs } from "./motionPrefs";
 import { luma, noise as smooth, type Node } from "./nodes";
-import { pass } from "./sea/waves";
+import { pass, type Pass } from "./pass";
 
 // The sky, written once as a function of a direction: the dome draws it, the sea
 // reflects it, the land is lit by it, and the haze takes its color from it. By day,
@@ -434,6 +434,11 @@ export class SkyLight {
     const bright = Math.min(0.05 * u.gain.value, MOON_BRIGHTEST / Math.max(0.05, scene.exposure));
     Air.sunlight(moon.y, u.moonLight.value).multiplyScalar(bright * up * 1.25);
     u.moonlit.value = up * scene.moonFraction * u.night.value;
+  }
+
+  /** Its passes, the air's and the clouds', to compile ahead. */
+  passes(): Pass[] {
+    return [...this.air.passes(), ...this.clouds.passes(), [this.drawReflected, this.reflected], [this.drawEnvironment, this.environment], [this.drawProbe, this.probe]];
   }
 
   private measure(renderer: THREE.WebGPURenderer) {

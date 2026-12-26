@@ -432,6 +432,9 @@ body {
 }
 
 /* The sun in Contact's drawing breathes, its stars glint (app/contact/ItalyNow.tsx). */
+/* The loading panel's line, on its own until the page runs and takes it over (SceneLoader.tsx). */
+.loader-line { transform: scaleX(0); animation: loader-start 5s cubic-bezier(0.16, 0.84, 0.44, 1) forwards; }
+@keyframes loader-start { to { transform: scaleX(0.2) } }
 .sun-glow { opacity: 0.12; animation: breathe 6s ease-in-out infinite; }
 @keyframes breathe { 0%, 100% { transform: scale(1) } 50% { transform: scale(1.22) } }
 .star-glint { animation: glint 7s ease-in-out infinite; }

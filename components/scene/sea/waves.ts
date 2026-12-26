@@ -1,6 +1,7 @@
 import * as THREE from "three/webgpu";
 import { exp, float, Fn, fract, length, max, mix, pow, round, saturate, select, smoothstep, sqrt, step, texture, textureLoad, uniform, uv, vec2, vec3, vec4, ivec2, dot, cos, sin } from "three/tsl";
 import type { Node } from "../nodes";
+import { pass, type Pass } from "../pass";
 import { createSeededRandom } from "../random";
 import { sheltered } from "./shelter";
 import { BANDS, GRAVITY, PATCHES, seaFor, type Sea } from "./spectrum";
@@ -54,17 +55,6 @@ function tiled(size: number, mips: boolean) {
   });
   made.texture.anisotropy = mips ? 8 : 1;
   return made;
-}
-
-/** One full-target pass writing `node` (four raw values). */
-export function pass(node: Node) {
-  const material = new THREE.NodeMaterial();
-  material.fragmentNode = node;
-  material.fog = false;
-  material.depthTest = false;
-  material.depthWrite = false;
-  material.blending = THREE.NoBlending;
-  return new THREE.QuadMesh(material);
 }
 
 /** Random numbers for each wave and for the one running against it (their Gaussian pairs), the same on every visit. */
@@ -169,6 +159,11 @@ export class Waves {
     });
     this.foam = texture(this.foams[0].texture);
     this.foamSteps = this.foams.map((_, i) => pass(this.foamFrom(this.foams[1 - i])));
+  }
+
+  /** Its passes, to compile ahead. */
+  passes(): Pass[] {
+    return [[this.start, this.initial], ...this.steps.map(({ quad, to }): Pass => [quad, to]), ...this.foamSteps.map((quad, i): Pass => [quad, this.foams[i]]), [this.ask, this.answers]];
   }
 
   /** How much of a field moves the water at this distance from the eye: only where the sea's rings are fine enough to follow it. */
