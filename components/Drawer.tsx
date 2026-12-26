@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, animate, motion, useMotionValue } from "framer-motion";
+import GlassShade from "./GlassShade";
 import { useScrollFade } from "./useScrollFade";
 
 // A bottom sheet for phones, following the field drawer on alxpro.com:
@@ -176,6 +177,7 @@ export default function Drawer({
             }}
             className="glass glass-panel absolute inset-x-0 bottom-0 flex max-h-[85dvh] touch-none flex-col rounded-t-panel outline-none"
           >
+            <GlassShade />
             {/* The grabber: out of the tab order (Escape and the backdrop close the sheet). */}
             <button
               type="button"

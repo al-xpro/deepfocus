@@ -116,6 +116,7 @@
   --glass-hover: rgb(255 255 255 / 0.1);
   --glass-well: rgb(255 255 255 / 0.05);
   --glass-line: rgb(255 255 255 / 0.12);
+  --glass-shade: rgb(3 7 15 / 0.28);
 }
 
 /* A surface that sets its own tone (a panel over the dark sea): the theme's text
@@ -137,6 +138,7 @@
   --glass-hover: rgb(3 7 15 / 0.06);
   --glass-well: rgb(3 7 15 / 0.04);
   --glass-line: rgb(3 7 15 / 0.1);
+  --glass-shade: transparent;
 }
 
 /* ── Glass ───────────────────────────────────────────────────────────────────
@@ -223,27 +225,30 @@
 
 /* ── Panels (Radix): a popover on desktop, a sheet on phones ──────────────── */
 
-/* The white Join button, blurred through a panel's glass, washed out the words over it:
-   it steps back while a panel is open. */
-.waitlist-join { transition: opacity 260ms var(--ease-glass); }
-:root:has([role="dialog"]:is([data-state="open"], [aria-modal="true"])) .waitlist-join { opacity: 0.12; }
-
-@keyframes popIn { from { transform: translateY(-6px) scale(0.98) } to { transform: none } }
-@keyframes popOut { to { transform: translateY(-4px) scale(0.98) } }
 @keyframes popFadeIn { from { opacity: 0 } }
 @keyframes popFadeOut { to { opacity: 0 } }
+@keyframes popStay { to { visibility: visible } }
+@keyframes popWordsIn { from { opacity: 0; transform: translateY(-6px) } }
+@keyframes popWordsOut { to { opacity: 0; transform: translateY(-4px) } }
 @keyframes sheetIn { from { transform: translateY(100%) } to { transform: none } }
 @keyframes sheetOut { from { opacity: 1 } to { opacity: 0; transform: translateY(24px) } }
 @keyframes overlayIn { from { opacity: 0 } to { opacity: 1 } }
 @keyframes overlayOut { from { opacity: 1 } to { opacity: 0 } }
 
 @layer components {
-  /* The panel moves as one; its glass layers fade each on its own (a parent
-     fading through opacity would stop their blur reaching the scene). */
-  .popover[data-state="open"] { animation: popIn 220ms var(--ease-glass); transform-origin: var(--radix-popover-content-transform-origin); }
-  .popover[data-state="closed"] { animation: popOut 160ms var(--ease-glass); }
+  /* The glass fades in where it stands and only the words move. Moving and scaling it
+     put the browser's cut of the glass off its outline by up to a pixel, so for a moment
+     the top edge looked double and the bottom one was gone. Each layer fades on its own:
+     a parent fading through opacity would stop the blur reaching the scene. */
   .popover[data-state="open"] .pop-fade { animation: popFadeIn 220ms var(--ease-glass); }
+  .popover[data-state="open"] .pop-words { animation-name: popWordsIn; }
   .popover[data-state="closed"] .pop-fade { animation: popFadeOut 160ms var(--ease-glass) forwards; }
+  .popover[data-state="closed"] .pop-words { animation-name: popWordsOut; }
+  /* Changes nothing: Radix keeps a closing panel for as long as its own animation runs. */
+  .popover[data-state="closed"] { animation: popStay 160ms; }
+  /* One panel of the dock for another: the glass is there already, its words come in. */
+  .popover[data-swap],
+  .popover[data-swap] :is(.panel-surface, .panel-rim) { animation: none; }
   .sheet[data-state="open"] { animation: sheetIn 420ms cubic-bezier(0.22, 1, 0.36, 1); }
   .sheet[data-state="closed"] { animation: sheetOut 200ms var(--ease-glass); }
   .sheet-overlay[data-state="open"] { animation: overlayIn 300ms var(--ease-glass); }
@@ -253,7 +258,7 @@
 /* A popover's glass (PanelSurface in GlassPanel.tsx): the panel and its arrow in one
    piece. It reaches past the panel by the arrow's height, above and below, and is cut
    to their one outline (`clip-path`, set in px as the panel's size and the arrow's place
-   are known). The rim is the same outline, 2px wide: the cut leaves its inner half. */
+   are known). The rim is the same outline, a 1px line just inside it, over the glass. */
 .panel-surface {
   position: absolute;
   inset: -10px 0;
@@ -266,11 +271,22 @@
 }
 .panel-rim {
   position: absolute;
-  inset: 0;
+  top: -9.5px;
+  left: 0.5px;
+  z-index: -1;
   width: 100%;
-  height: 100%;
+  height: calc(100% + 20px);
+  overflow: visible;
   fill: none;
-  stroke-width: 2px;
+  stroke-width: 1px;
+  pointer-events: none;
+}
+/* Where dark glass lies over the white Join button (GlassShade.tsx). */
+.glass-shade {
+  position: absolute;
+  border-radius: 9999px;
+  background: var(--glass-shade);
+  box-shadow: 0 0 10px 8px var(--glass-shade);
 }
 /* The drop shadow, on the panel's own box: the surface's cut would take it off. */
 .popover:has(> .panel-surface) {
@@ -373,6 +389,11 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  /* Radix places a popover through this: a transition, however short, and its place reads
+     as where it was (GlassShade.tsx). */
+  [data-radix-popper-content-wrapper] {
+    transition: none !important;
   }
 }
 

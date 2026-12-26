@@ -56,7 +56,8 @@ components/             interface: page, panels, the album (album.ts), the focus
   WindControl.tsx       the wind slider, calm to choppy, whatever the weather (windPreference.ts)
   skyStore.ts           the live sky: place, weather, the condition chosen to preview
   GlassPanel.tsx        the panels: a popover on desktop, a sheet on phones; the popover's glass
-                        and its arrow are one outline (panelShape.ts, tested)
+                        and its arrow are one outline (panelShape.ts, tested); GlassShade.tsx darkens
+                        dark glass where it lies over the white Join button
   SiteFooter.tsx        every page's footer, with the studio's VAT number
 components/scene/       the 3D scene (React Three Fiber, on three's WebGPURenderer: WebGPU, or by
                         itself WebGL 2 where there's none; `?webgl` in the URL forces that)

@@ -3,6 +3,7 @@
 import {
   cloneElement,
   useCallback,
+  useEffect,
   useId,
   useRef,
   useState,
@@ -12,6 +13,7 @@ import {
 } from "react";
 import { Popover } from "radix-ui";
 import Drawer from "./Drawer";
+import GlassShade from "./GlassShade";
 import { ARROW, panelPath } from "./panelShape";
 import { useScrollFade } from "./useScrollFade";
 
@@ -33,6 +35,12 @@ function useIsPhone() {
     () => false
   );
 }
+
+/** What opens another panel of the dock. */
+const DOCK_TRIGGER = '[data-panel-edge] [aria-haspopup="dialog"]';
+
+/** Closes the dock's open panel to make room for another (desktop). */
+let giveWay: (() => void) | null = null;
 
 interface GlassPanelProps {
   /** The button that opens the panel. */
@@ -61,9 +69,14 @@ interface GlassPanelProps {
  * slightly different glasses, edges that didn't meet, and in Safari no gap at
  * all, so the panel's edge crossed the arrow's foot. The outline follows the
  * panel's size and the place Radix gives the arrow (`arrow`, on its wrapper).
+ *
+ * The rim is a line of its own over the glass, 1px wide, just inside the outline. It was
+ * a 2px line inside the glass, whose cut hid its outer half: whenever the browser laid
+ * the cut a pixel off, one edge showed twice as thick and the opposite one not at all.
  */
 function PanelSurface({ arrow }: { arrow: HTMLSpanElement | null }) {
   const id = useId();
+  const lineRef = useRef<SVGSVGElement>(null);
   const rimRef = useRef<SVGLinearGradientElement>(null);
   const edgeRef = useRef<SVGLinearGradientElement>(null);
 
@@ -78,16 +91,19 @@ function PanelSurface({ arrow }: { arrow: HTMLSpanElement | null }) {
         const height = content.offsetHeight;
         const radius = parseFloat(getComputedStyle(content).borderTopLeftRadius) || 0;
         const placed = wrapper && wrapper.style.left !== "" && wrapper.style.visibility !== "hidden";
-        const path = panelPath({
-          width,
-          height,
-          radius,
-          arrowX: placed ? parseFloat(wrapper.style.left) + ARROW.width / 2 : null,
-          // A panel above its trigger points down at it.
-          edge: content.dataset.side === "top" ? "bottom" : "top",
+        const arrowX = placed ? parseFloat(wrapper.style.left) + ARROW.width / 2 : null;
+        // A panel above its trigger points down at it.
+        const edge = content.dataset.side === "top" ? "bottom" : "top";
+        surface.style.clipPath = `path("${panelPath({ width, height, radius, arrowX, edge })}")`;
+        // Half a pixel in on every side (the svg is moved by as much, in the CSS): the line's middle.
+        const line = panelPath({
+          width: width - 1,
+          height: height - 1,
+          radius: radius - 0.5,
+          arrowX: arrowX === null ? null : arrowX - 0.5,
+          edge,
         });
-        surface.style.clipPath = `path("${path}")`;
-        surface.querySelectorAll("path").forEach((line) => line.setAttribute("d", path));
+        lineRef.current?.querySelectorAll("path").forEach((path) => path.setAttribute("d", line));
 
         // The rim catches the light at the top left: a 135° gradient, as on the other glass (`glass::before`).
         const reach = (width + height) / 4;
@@ -116,8 +132,11 @@ function PanelSurface({ arrow }: { arrow: HTMLSpanElement | null }) {
   );
 
   return (
-    <div ref={surfaceRef} aria-hidden="true" className="panel-surface pop-fade">
-      <svg className="panel-rim">
+    <>
+      <div ref={surfaceRef} aria-hidden="true" className="panel-surface pop-fade">
+        <GlassShade />
+      </div>
+      <svg ref={lineRef} aria-hidden="true" className="panel-rim pop-fade">
         <defs>
           <linearGradient ref={rimRef} id={`${id}rim`} gradientUnits="userSpaceOnUse">
             <stop offset="0" stopColor="var(--glass-rim)" />
@@ -136,7 +155,7 @@ function PanelSurface({ arrow }: { arrow: HTMLSpanElement | null }) {
         <path stroke={`url(#${id}rim)`} />
         <path stroke={`url(#${id}edge)`} />
       </svg>
-    </div>
+    </>
   );
 }
 
@@ -153,7 +172,9 @@ function PanelSurface({ arrow }: { arrow: HTMLSpanElement | null }) {
  * navigation. Inside a `data-panel-edge` container (the dock) the panel lines
  * up with the container's edge instead of the trigger's, so every panel of the
  * dock hangs from the same place and only the arrow moves. The panel and its
- * arrow are one piece of glass, cut to one outline (PanelSurface).
+ * arrow are one piece of glass, cut to one outline (PanelSurface). Going from one
+ * panel of the dock to another swaps them in one step (`data-swap`): the glass
+ * stays, and what's in it fades in. Fading one out under the other showed both edges.
  */
 export default function GlassPanel({
   trigger,
@@ -172,9 +193,34 @@ export default function GlassPanel({
   const [arrow, setArrow] = useState<HTMLSpanElement | null>(null);
   const [alignOffset, setAlignOffset] = useState(0);
 
+  /** This panel takes another's place in the dock, or gives its own to one. */
+  const [swap, setSwap] = useState(false);
+  const pressedAnother = useRef(false);
+  const ownGiveWay = useRef<(() => void) | null>(null);
+
+  // Closed, by whatever way: nothing is left to make room.
+  useEffect(() => {
+    if (!open) return;
+    return () => {
+      if (giveWay === ownGiveWay.current) giveWay = null;
+    };
+  }, [open]);
+
   // Opening inside the dock: line up with its edge (a negative offset reaches past the trigger).
   const handleOpenChange = (next: boolean) => {
     const edge = triggerRef.current?.closest("[data-panel-edge]");
+    if (edge) {
+      const other = giveWay === ownGiveWay.current ? null : giveWay;
+      setSwap(next && other !== null);
+      if (next) {
+        other?.();
+        pressedAnother.current = false;
+        giveWay = ownGiveWay.current = () => {
+          setSwap(true);
+          onOpenChange(false);
+        };
+      }
+    }
     if (next && edge && triggerRef.current && align !== "center") {
       const box = edge.getBoundingClientRect();
       const own = triggerRef.current.getBoundingClientRect();
@@ -219,6 +265,19 @@ export default function GlassPanel({
           collisionPadding={16}
           aria-label={title}
           data-glass={tone}
+          data-swap={swap || undefined}
+          // Another panel's button is pressed: this one waits for it to open, and goes in the same step.
+          onPointerDownOutside={(event) => {
+            pressedAnother.current = (event.target as Element).closest(DOCK_TRIGGER) !== null;
+            if (pressedAnother.current && triggerRef.current?.closest("[data-panel-edge]")) event.preventDefault();
+          }}
+          onFocusOutside={(event) => {
+            if (pressedAnother.current) event.preventDefault();
+          }}
+          // The focus belongs to the panel that took this one's place.
+          onCloseAutoFocus={(event) => {
+            if (swap) event.preventDefault();
+          }}
           className="popover relative isolate z-50 flex max-h-[min(var(--radix-popover-content-available-height),calc(100dvh-6.5rem))] w-[21rem] flex-col rounded-panel p-5 text-(--glass-fg) outline-none"
         >
           <PanelSurface arrow={arrow} />
@@ -226,7 +285,7 @@ export default function GlassPanel({
           <Popover.Arrow asChild>
             <span ref={setArrow} aria-hidden="true" className="block" style={ARROW} />
           </Popover.Arrow>
-          <div className="pop-fade flex min-h-0 flex-col">
+          <div className="pop-fade pop-words flex min-h-0 flex-col">
             {heading}
             {/* Nearly edge to edge, so focus rings and the fades aren't cut by the panel's
                 padding, but short of the rounded corners: the scrollbar stays inside the glass. */}
