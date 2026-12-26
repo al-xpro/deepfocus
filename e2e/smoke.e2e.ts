@@ -202,8 +202,9 @@ test("a row of the weather table changes the picture above it, by keyboard too",
   await expect(storm).toHaveAttribute("aria-pressed", "true");
   const picture = page.getByRole("img", { name: /^The sea stacks in a storm/ });
   await expect(picture).toBeVisible();
-  // Its photo is the one that shows, once it has loaded.
-  await expect(picture.locator("img[src*='storm']")).toHaveCSS("opacity", "1");
+  // Its photo is the one that shows, once it has loaded: a new server converts all eight first,
+  // seconds of work on CI.
+  await expect(picture.locator("img[src*='storm']")).toHaveCSS("opacity", "1", { timeout: 25_000 });
   await expect(picture.locator("img[src*='clear']")).toHaveCSS("opacity", "0");
   await page.getByRole("button", { name: "Snow", exact: true }).focus();
   await page.keyboard.press("Enter");
