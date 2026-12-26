@@ -67,20 +67,23 @@ test("the sea stacks stand behind the viewer, on the first visit and after comin
 
 test("the loading panel shows until the scene has drawn, then fades away", async ({ page }) => {
   const errors = watchErrors(page);
+  // What its bar says all the while.
+  await page.addInitScript(() => {
+    const said: number[] = ((window as unknown as { said: number[] }).said = []);
+    setInterval(() => {
+      const bar = document.querySelector("[role=progressbar]");
+      if (bar && document.documentElement.dataset.scene !== "live") said.push(Number(bar.getAttribute("aria-valuenow")));
+    }, 50);
+  });
   await page.goto("/");
   await expect(page.getByText("Loading the ocean")).toBeVisible();
-  // Its bar moves on all the while, never back and never waiting full (loadPlan.test.ts has its pace).
-  const bar = page.getByRole("progressbar", { name: "Loading the ocean" });
-  const seen: number[] = [];
-  for (let i = 0; i < 6; i++) {
-    seen.push(Number(await bar.getAttribute("aria-valuenow", { timeout: 5_000 }).catch(() => 100)));
-    await page.waitForTimeout(250);
-  }
-  expect([...seen].sort((a, b) => a - b)).toEqual(seen);
-  expect(seen.at(-1)).toBeGreaterThan(seen[0]);
   // Compiling every shader in software rendering takes a while.
   await expect(page.locator("html")).toHaveAttribute("data-scene", "live", { timeout: 45_000 });
   await expect(page.locator("[data-scene-loader]")).toHaveCSS("opacity", "0");
+  // It never went back, and moved in many small steps (its pace: loadPlan.test.ts).
+  const said = await page.evaluate(() => (window as unknown as { said: number[] }).said);
+  expect([...said].sort((a, b) => a - b)).toEqual(said);
+  expect(new Set(said).size).toBeGreaterThan(8);
   expect(errors).toEqual([]);
 });
 

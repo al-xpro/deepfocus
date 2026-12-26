@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { ALMOST, Bar, timeLeft, type Seen } from "./loadPlan";
 
-/** Six starts, measured (milliseconds): the panel painted, then the stages, then the ocean. */
-const STARTS: Record<string, { panel: number; ready: number; touch: boolean } & Required<Omit<Seen, "shadersDone">>> = {
+/** Eight starts, measured (milliseconds): the panel painted, then the stages, then the ocean. */
+const STARTS: Record<string, { panel: number; ready: number; touch: boolean } & Required<Omit<Seen, "shadersDone" | "noGpu">> & Pick<Seen, "noGpu">> = {
   "a desktop on a fast line": { panel: 63, page: 164, code: 242, network: 191, passes: 892, prepared: 1014, models: 1050, shaders: 1078, compiled: 1268, ready: 1462, touch: false },
   "a desktop at 20 Mbps": { panel: 130, page: 368, code: 680, network: 621, passes: 1089, prepared: 1225, models: 1250, shaders: 1287, compiled: 1464, ready: 1654, touch: false },
   "a phone at 9 Mbps": { panel: 207, page: 661, code: 1412, network: 1221, passes: 1635, prepared: 2003, models: 2560, shaders: 2595, compiled: 3408, ready: 3607, touch: true },
   "a phone at 3 Mbps": { panel: 358, page: 1540, code: 3260, network: 3080, passes: 3538, prepared: 3878, models: 6550, shaders: 6592, compiled: 7386, ready: 7578, touch: true },
   "a phone on slow 4G": { panel: 562, page: 2734, code: 5696, network: 5511, passes: 6046, prepared: 6392, models: 11750, shaders: 11790, compiled: 12532, ready: 12735, touch: true },
   "a phone, a second visit": { panel: 115, page: 361, code: 558, network: 0, passes: 871, prepared: 1189, models: 1240, shaders: 1285, compiled: 2037, ready: 2238, touch: true },
+  "a desktop with no GPU": { panel: 110, page: 210, code: 464, network: 400, noGpu: 215, passes: 1735, prepared: 1876, models: 900, shaders: 4003, compiled: 4320, ready: 10105, touch: false },
+  "a phone's screen with no GPU": { panel: 110, page: 200, code: 399, network: 340, noGpu: 205, passes: 1629, prepared: 1764, models: 850, shaders: 3912, compiled: 4278, ready: 9622, touch: true },
 };
 /** Before the page runs, the bar moves by itself (globals.css, loader-start). */
 const alone = (ms: number) => 0.2 * (1 - Math.exp(-ms / 1300));

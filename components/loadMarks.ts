@@ -19,8 +19,9 @@ export function beginLoad() {
   seen = { page: loadNow() };
 }
 
-/** A stage is reached (or, for a share, how much of it is done). */
+/** A stage is reached (or, for a share, how much of it is done). It shows in the browser's own timeline too. */
 export function markLoad(stage: keyof Seen, value = loadNow()) {
+  if (stage !== "shadersDone") performance.mark(`ocean: ${stage}`);
   seen = { ...seen, [stage]: value };
   for (const listener of listeners) listener();
 }

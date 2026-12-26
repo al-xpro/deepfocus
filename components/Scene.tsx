@@ -2,7 +2,9 @@
 
 import dynamic from "next/dynamic";
 import { Component, useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { markLoad } from "./loadMarks";
 import type { OceanCanvasProps } from "./OceanCanvas";
+import { isSoftwareRenderer } from "./scene/softwareGpu";
 
 const OceanCanvas = dynamic(() => import("./OceanCanvas"), {
   ssr: false,
@@ -26,6 +28,8 @@ function settle(value: boolean) {
 function hasWebGL2() {
   try {
     const context = document.createElement("canvas").getContext("webgl2");
+    // Told to the loading panel now: the scene itself finds out much later.
+    if (context && isSoftwareRenderer(context)) markLoad("noGpu");
     context?.getExtension("WEBGL_lose_context")?.loseContext();
     return context !== null;
   } catch {

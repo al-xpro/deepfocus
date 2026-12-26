@@ -64,7 +64,7 @@ function SceneStart({
   const assetsInRef = useRef(false);
   useEffect(() => {
     assetsInRef.current = assetsIn;
-    if (assetsIn) markLoad("models");
+    if (assetsIn && !shown.current) markLoad("models");
   }, [assetsIn]);
 
   useEffect(() => {
@@ -292,6 +292,7 @@ export default function OceanCanvas({ timeOverrideHour = null, showModels = true
         if (context && isSoftwareRenderer(context)) {
           world.sea.coarser();
           world.wait(CANVAS_SETTLES);
+          markLoad("noGpu");
           setSoftware(true);
         }
       }}
