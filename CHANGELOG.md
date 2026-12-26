@@ -21,8 +21,12 @@ none), and everything in it takes its light and its motion from one sky and one 
   branch, curtains of rain far off. Never more than three flashes a second.
 - A color for each season, in the sun's light, its path on the water and the sea: rose gold in
   spring, amber over turquoise in summer, copper in fall, pale silver over steel grey in winter.
-- About and Contact pages, and a drawing of what leaves the browser on the Privacy page.
-
+- An About page that says first what's invented and who made it, then guides through the ocean. It
+  takes the place of the field guide (`/guide` leads there), with a new chapter on the water, the
+  color of each season, a table of the weathers whose rows change the picture above it, and every
+  picture taken again in the new scene.
+- A Contact page: the address, and the day as a line of water, with your time and mine on it.
+- A drawing of what leaves the browser on the Privacy page.
 - A Privacy page: what the site knows about a visit (a rough place for the sky, a
   cookieless page count), and who to write to.
 - Markdown for agents: every page answers in Markdown at its own address when it's asked
@@ -53,7 +57,7 @@ none), and everything in it takes its light and its motion from one sky and one 
   or more in the 16 skies they were measured in (at worst, the typed email had 1.7:1, on a
   cloudy winter noon).
 - The email field is dark glass at every hour: it sits on the shade behind the headline.
-- The field guide gives bearings as on a clock face ("at five o'clock"), not by left and
+- The guide gives bearings as on a clock face ("at five o'clock"), not by left and
   right alone.
 
 ### Fixed

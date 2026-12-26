@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sunElevationAt } from "../../components/scene/timeUtils";
-import { dayFraction, offsetMinutes, sunHeight } from "./hours";
+import { apart, datesAhead, dayFraction, offsetMinutes } from "./hours";
 
 describe("the Contact page's clocks", () => {
   it("knows how far apart two places are, in winter and in summer", () => {
@@ -12,11 +11,19 @@ describe("the Contact page's clocks", () => {
     expect(dayFraction(winter, "Europe/Rome")).toBeCloseTo(13 / 24);
   });
 
-  it("puts the sun where the ocean's own sky does", () => {
-    const place = { latitude: 42.5, longitude: 12.5 };
-    for (const at of ["2026-06-21T11:10:00Z", "2026-12-21T07:00:00Z", "2026-03-20T17:30:00Z", "2026-09-01T00:00:00Z"]) {
-      const now = new Date(at);
-      expect(Math.abs(sunHeight(now, place) - sunElevationAt(now, place))).toBeLessThan(1.2);
-    }
+  it("knows when it's another day there", () => {
+    const evening = new Date("2026-01-16T03:30:00Z"); // 7:30 PM in Los Angeles, 4:30 AM in Rome
+    expect(datesAhead(evening, "Europe/Rome", "America/Los_Angeles")).toBe(1);
+    expect(datesAhead(evening, "Europe/Rome", "Asia/Tokyo")).toBe(0);
+    expect(datesAhead(new Date("2026-01-15T16:00:00Z"), "Europe/Rome", "Asia/Tokyo")).toBe(-1);
+  });
+
+  it("says it in words", () => {
+    expect(apart(360, 0)).toBe("6 hours ahead of you");
+    expect(apart(540, 1)).toBe("9 hours ahead of you, already tomorrow");
+    expect(apart(-270, 0)).toBe("4 hours and 30 minutes behind you");
+    expect(apart(-480, -1)).toBe("8 hours behind you, still yesterday");
+    expect(apart(60, 0)).toBe("1 hour ahead of you");
+    expect(apart(0, 0)).toBeNull();
   });
 });

@@ -5,7 +5,6 @@ import ExternalLink from "./ExternalLink";
 
 const PAGES = [
   { href: "/", label: "The ocean" },
-  { href: "/guide", label: "Field guide" },
   { href: "/about", label: "About" },
   { href: "/contact", label: "Contact" },
   { href: "/privacy", label: "Privacy" },

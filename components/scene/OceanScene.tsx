@@ -432,7 +432,7 @@ function LookControls() {
 /**
  * `?camera=x,y,z,tx,ty,tz[,fov]` in the URL fixes the camera at a position,
  * looking at a target, with a lens (vertical degrees), and turns looking around
- * off: how the field guide's pictures (/guide) are taken, from other places than
+ * off: how the About page's pictures are taken, from other places than
  * the visitor's spot. Anything malformed is ignored.
  */
 const photoCamera = (() => {

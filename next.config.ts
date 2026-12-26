@@ -47,13 +47,20 @@ const nextConfig: NextConfig = {
   },
   transpilePackages: ["three"],
   images: {
-    // The field guide's pictures are served sharper (88) than the default (75), in AVIF where supported.
+    // The About page's pictures are served sharper (88) than the default (75), in AVIF where supported.
     qualities: [75, 88],
     formats: ["image/avif", "image/webp"],
   },
   async headers() {
     if (process.env.NODE_ENV !== "production") return [];
     return [{ source: "/:path*", headers: securityHeaders }];
+  },
+  /** The field guide was at /guide until it became the About page. */
+  async redirects() {
+    return [
+      { source: "/guide", destination: "/about", permanent: true },
+      { source: "/guide/llms.txt", destination: "/about/llms.txt", permanent: true },
+    ];
   },
   /**
    * Markdown for whoever asks for it: a request with `Accept: text/markdown` (an

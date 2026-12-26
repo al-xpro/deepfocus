@@ -1,4 +1,4 @@
-// The words of the pages that are mostly words (about, contact, privacy): plain data, drawn
+// The words of the pages that are mostly words (contact, privacy): plain data, drawn
 // for people by components/Words.tsx and written as Markdown for agents by app/markdown.ts,
 // so the two never disagree.
 

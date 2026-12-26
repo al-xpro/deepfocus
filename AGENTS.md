@@ -31,16 +31,18 @@ app/                    layout, metadata (site.ts: the address and author; JSON-
                         layout), robots, sitemap, manifest, the Open Graph image, the page;
                         loaderTone.ts colors the loading panel (components/SceneLoader.tsx)
                         for the visitor's hour before the first paint
-app/guide/              the field guide: its content in guide.ts (also served as Markdown by
-                        llms.txt/route.ts), the plan of the bay, the dolphins, the gulls, the
-                        night sky and the heat shimmer drawn (the weather table from the
-                        scene's own rules); pictures (photos/) taken in photo mode (?camera=,
-                        ?drift=); the Open Graph image is the hero (opengraph-image.jpg)
-app/about/              the About page: a picture from the scene (four-hours.webp, taken in photo
-                        mode) and the sea's making, drawn; app/contact/ the Contact page and
-                        the time in Italy (hours.ts, tested); app/privacy/ the Privacy page. Their
-                        words are data (about.ts, contact.ts, privacy.ts; words.ts the types),
-                        drawn by components/Words.tsx and written as Markdown by app/markdown.ts
+app/about/              the About page: first what DeepFocus is (fictional) and who made it, then a
+                        field guide to the ocean. Its content is in guide.ts (also served as Markdown
+                        by llms.txt/route.ts); the plan of the bay, the waves, the dolphins, the gulls,
+                        the night sky and the heat shimmer are drawn; Weathers.tsx, the table whose
+                        rows change its picture (still ones), from the scene's own rules; pictures
+                        (photos/) taken in photo mode (?camera=, ?drift=); the Open Graph image is the
+                        hero (opengraph-image.jpg). It was at /guide: next.config.ts redirects
+app/contact/            the Contact page: the address, one day drawn as a line of water with the
+                        visitor's time and Alex's on it (OneDay.tsx; hours.ts, tested), and where else
+                        to go. app/privacy/ the Privacy page. Their words are data (contact.ts,
+                        privacy.ts; words.ts the types), drawn by components/Words.tsx and written as
+                        Markdown by app/markdown.ts
 app/markdown.ts         the site as Markdown for agents: /llms.txt, and every page at its own
                         address for `Accept: text/markdown` (rewrites in next.config.ts, to
                         app/markdown/)
@@ -81,7 +83,7 @@ components/scene/       the 3D scene (React Three Fiber, on three's WebGPURender
                         hold 60 frames a second: tried behind the loading panel, then watched (tested)
   softwareGpu.ts        no GPU (software WebGL): a lighter picture, each frame asked for once the last one
                         is done and the page has had a rest
-  constellations.ts     the constellations the night sky draws (the field guide draws them too)
+  constellations.ts     the constellations the night sky draws (the About page draws them too)
   skyLights.ts          when the rainbow, the aurora, the heat shimmer and the bioluminescence
                         show (tested)
   atmosphere.ts         the haze's thickness for a weather (tested), and its colors

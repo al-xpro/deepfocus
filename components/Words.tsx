@@ -6,7 +6,7 @@ import ExternalLink from "./ExternalLink";
 import { Logo } from "./Logo";
 import SiteFooter from "./SiteFooter";
 
-// What the pages of words share (about, contact, privacy): the field guide's type on its
+// What the pages of words share (contact, privacy): the About page's type on its
 // ink, without the scene, so they open at once and read the same everywhere.
 
 export const GUTTER = "px-5 sm:px-10";

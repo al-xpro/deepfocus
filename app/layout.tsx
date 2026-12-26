@@ -38,7 +38,7 @@ export const metadata: Metadata = {
 
 /**
  * For search engines and agents: the site, a creative work (a concept, made by
- * AlxPro), and its field guide; and the studio, under the same `@id` and with the
+ * AlxPro), and the page about it; and the studio, under the same `@id` and with the
  * same details as on alxpro.com. Data, not a script: a CSP doesn't apply to it.
  */
 const STUDIO_ID = `${AUTHOR.url}/#business`;
@@ -77,13 +77,12 @@ const jsonLd = {
       keywords: SITE_KEYWORDS,
       creator: { "@id": STUDIO_ID },
       isAccessibleForFree: true,
-      hasPart: { "@type": "WebPage", name: "Field guide — the DeepFocus ocean", url: `${SITE_URL}/guide` },
     },
     {
       "@type": "AboutPage",
       "@id": `${SITE_URL}/about`,
       url: `${SITE_URL}/about`,
-      name: `About ${SITE_NAME}`,
+      name: `About ${SITE_NAME}: a field guide to its ocean`,
       isPartOf: { "@id": `${SITE_URL}/#website` },
       about: { "@id": `${SITE_URL}/#concept` },
     },

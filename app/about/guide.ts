@@ -4,20 +4,30 @@ import type { Condition } from "@/components/scene/weather";
 import aurora from "./photos/aurora.webp";
 import bioluminescence from "./photos/bioluminescence.webp";
 import blossoms from "./photos/blossoms.webp";
+import calm from "./photos/calm.webp";
 import floes from "./photos/floes.webp";
 import frozenBay from "./photos/frozen-bay.webp";
+import gale from "./photos/gale.webp";
 import leaves from "./photos/leaves.webp";
+import lightAutumn from "./photos/light-autumn.webp";
+import lightSpring from "./photos/light-spring.webp";
+import lightSummer from "./photos/light-summer.webp";
+import lightWinter from "./photos/light-winter.webp";
 import rainbow from "./photos/rainbow.webp";
 import seaweed from "./photos/seaweed.webp";
+import water from "./photos/water.webp";
+import { AUTHOR, REPOSITORY } from "../site";
+import type { Inline } from "../words";
 
-// The field guide (/guide, and /guide/llms.txt for agents): what the ocean
-// behind DeepFocus shows, and when and where to see it. Kept in step with the
-// scene's own rules: landscape.tsx (where each landmark stands), skyLights.ts
-// (rainbow, aurora, heat shimmer, bioluminescence), season.ts (each season's
-// drift and weathers), sceneFrame.ts (life is out by day in calm weather). The
-// pictures are taken in the scene itself (photo mode: `?camera=`, `?drift=`);
-// the setting, the dolphins, the gulls, the night sky and the heat shimmer are
-// drawn instead. Distances are in metres: one scene unit is about a metre.
+// The About page (/about, and /about/llms.txt for agents): what DeepFocus is, then a
+// field guide to the ocean behind it: what it shows, and when and where to see it.
+// Kept in step with the scene's own rules: landscape.tsx (where each landmark stands),
+// sea/ (the waves, the surf), skyLights.ts (rainbow, aurora, heat shimmer,
+// bioluminescence), season.ts (each season's color, drift and weathers), sceneFrame.ts
+// (life is out by day in calm weather). The pictures are taken in the scene itself
+// (photo mode: `?camera=`, `?drift=`); the setting, the waves, the dolphins, the gulls,
+// the night sky and the heat shimmer are drawn instead. Distances are in metres: one
+// scene unit is about a metre.
 
 export interface GuidePhoto {
   src: StaticImageData;
@@ -63,7 +73,7 @@ export const SETTING: GuideChapter = {
       id: "sea-stacks",
       name: "The sea stacks",
       story:
-        "Three rocks stand close behind you, 170 to 230 m away: a tall pointed stack, a shorter one next to it, and a low cluster of basalt columns. The gulls like their flat tops.",
+        "Three rocks stand close behind you, 170 to 230 m away: a tall pointed stack, a shorter one next to it, and a low cluster of basalt columns. The swell breaks on them, and the gulls rest on all three.",
       look: "Behind you, between six and seven o'clock. Drag, or press an arrow key, to turn.",
     },
     {
@@ -85,6 +95,57 @@ export const SETTING: GuideChapter = {
 
 export const SETTING_CAPTION =
   "The bay from above: you at the centre, the starting view facing up. The rings are 200 m, 1 km, 5 km and 20 km out, each five times the last.";
+
+/** The water: how it's made, its color, its foam and the wind. */
+export const WATER: GuideChapter = {
+  id: "water",
+  title: "The water",
+  intro:
+    "There is no film and no photograph of water here. Your graphics card adds up thousands of waves, many times a second, sized by the wind the way oceanographers describe them. Whatever floats rides them.",
+  entries: [
+    {
+      id: "waves",
+      name: "The waves",
+      story:
+        "A long swell comes from far away. On it run the waves of today's wind, and on those the ripples. Long waves travel faster than short ones, here as at sea, so their sum never repeats.",
+      look: "Follow one long crest: it overtakes the small ones on its way.",
+      figure: "Three kinds of waves, each at its own pace, and their sum: the sea, with a gull riding it.",
+    },
+    {
+      id: "color",
+      name: "The color",
+      story:
+        "Most of it is the sky, mirrored: pale far out, where you look along the water, and darker near you, where you look down into it. What comes back from inside is the sea's own blue-green. With a low sun behind a wave, the thin top of its crest lights up turquoise.",
+      look: "Compare the water below you with the water at the horizon.",
+    },
+    {
+      id: "foam",
+      name: "The foam",
+      story:
+        "Where a crest folds over itself, it breaks. The foam it leaves wears into lace and fades, and the water around it turns paler, full of bubbles. At the rocks the swell climbs the stone and runs back, leaving it wet; at the beach it comes in as breakers.",
+      look: "At the sea stacks and the beach, best in a strong wind.",
+    },
+    {
+      id: "wind",
+      name: "The wind",
+      story:
+        "One wind moves everything: the waves, the clouds, the rain, the leaves, the palms, the volcano's plume and the gulls. It's the wind where you are, until you choose another, from calm to a gale. It stays as you set it, whatever the weather.",
+      look: "The wind slider is in the time panel.",
+    },
+  ],
+};
+
+export const WATER_PHOTO: GuidePhoto = {
+  src: water,
+  alt: "Spray climbing the foot of a tall sea stack in a rough turquoise sea, under white clouds",
+  caption: "A gale breaks on the sea stacks.",
+};
+
+/** The same place in two winds, side by side. */
+export const WINDS: GuidePhoto[] = [
+  { src: calm, alt: "The sea stacks on a nearly flat sea, with their reflections in it", caption: "Calm, 4 km/h" },
+  { src: gale, alt: "The same sea stacks in steep waves streaked with foam", caption: "Gale, 72 km/h" },
+];
 
 export const LIFE: GuideChapter = {
   id: "life",
@@ -114,17 +175,19 @@ export const LIFE: GuideChapter = {
 export interface GuideWeather {
   condition: Condition;
   line: string;
+  /** What its picture shows, after "The sea stacks ". */
+  seen: string;
 }
 
 export const WEATHERS: GuideWeather[] = [
-  { condition: "clear", line: "Open sky, the far islands sharp." },
-  { condition: "partly-cloudy", line: "Clouds drifting across; at night they hide some of the stars." },
-  { condition: "cloudy", line: "A grey deck, the horizon softened." },
-  { condition: "fog", line: "It closes in fast: the rocks turn to ghosts, the horizon goes." },
-  { condition: "rain", line: "Steady and straight, rings on the water near you." },
-  { condition: "hail", line: "White stones hopping off the sea, distant thunder." },
-  { condition: "storm", line: "A downpour in gusts, curtains of rain, lightning far off." },
-  { condition: "snow", line: "Flakes driven sideways, settling on rocks, palms, and the promontory." },
+  { condition: "clear", line: "Open sky, the far islands sharp.", seen: "under a clear blue sky" },
+  { condition: "partly-cloudy", line: "Clouds drifting across; at night they hide some of the stars.", seen: "under scattered white clouds" },
+  { condition: "cloudy", line: "A grey deck, the sun a pale disc behind it.", seen: "under a grey deck of cloud" },
+  { condition: "fog", line: "It closes in fast: the rocks turn to ghosts, the horizon goes.", seen: "fading into fog" },
+  { condition: "rain", line: "Steady and straight, rings on the water near you.", seen: "in steady rain" },
+  { condition: "hail", line: "White stones hopping off the sea, distant thunder.", seen: "in hail, under a dark sky" },
+  { condition: "storm", line: "A downpour in gusts, curtains of rain, lightning in the clouds.", seen: "in a storm, under heavy green-grey clouds" },
+  { condition: "snow", line: "Flakes driven sideways, settling on rocks, palms, and the promontory.", seen: "in snow, the bay frozen around them" },
 ];
 
 export const SKY: GuideChapter = {
@@ -137,7 +200,7 @@ export const SKY: GuideChapter = {
       id: "weather",
       name: "Weather",
       story:
-        "Eight weathers, from clear to snow. The light, the sea and the air change with each, and the dolphins and gulls keep to the calm ones. Most come in any season; a few belong to one.",
+        "Eight weathers, from clear to snow. The light and the air change with each, the waves keep to the wind, and the dolphins and gulls keep to the fair ones. Most come in any season; a few belong to one.",
       look: "Your own weather is live; any other is a click away in the time panel.",
     },
     {
@@ -156,7 +219,7 @@ export const SKY: GuideChapter = {
       id: "night-sky",
       name: "Stars and shooting stars",
       story:
-        "On clear nights the stars come all the way down to the horizon, with constellations drawn among them, and every half minute or so a shooting star crosses part of the sky. Clouds hide both: on a partly cloudy night some constellations show between them.",
+        "On clear nights the stars come all the way down to the horizon, with constellations drawn among them, and every few minutes a shooting star crosses part of the sky. Clouds hide both: on a partly cloudy night some constellations show between them.",
       look: "On clear nights, once the last light has gone. Look up.",
       figure:
         "The night sky all the way round, as the scene draws it, and a shooting star.",
@@ -174,16 +237,38 @@ export interface GuideSeason {
 }
 
 export const SEASONS_INTRO =
-  "The season follows your date and your hemisphere: spring comes in March up north and in September down south. Each sets something of its own on the water, and a few weathers belong to one.";
+  "The season follows your date and your hemisphere: spring comes in March up north and in September down south. Each has its own light, and sets something of its own on the water.";
+
+/** What every season changes, before the seasons one by one. */
+export const SEASON_LIGHT: GuideEntry = {
+  id: "season-light",
+  name: "The light of each season",
+  story:
+    "Low over the sea, the sun turns rose gold in spring, amber in summer, copper in fall and pale silver in winter, and so do the sky around it and its path on the water. The sea changes too: turquoise in summer, dark blue in fall, steel grey in winter. By noon the light has nearly lost its color; the water keeps it.",
+  look: "The first hour after sunrise and the last before sunset.",
+};
+export const SEASON_SUNS: GuidePhoto[] = [
+  { src: lightSpring, alt: "A low sun in a rose sky, its path pink on a violet sea", caption: "Spring: rose gold" },
+  { src: lightSummer, alt: "A low sun in an amber sky, its path golden on the sea", caption: "Summer: amber" },
+  { src: lightAutumn, alt: "A low sun in a copper sky, its path orange on a dark red sea", caption: "Fall: copper" },
+  { src: lightWinter, alt: "A low sun in a cold blue sky, its path silver on a grey sea", caption: "Winter: pale silver" },
+];
+
+export const SEASON_AFLOAT: GuideEntry = {
+  id: "afloat",
+  name: "What floats by",
+  story: "Each season sets something adrift, on the water in front of you. It rides the waves, leans with them and goes where the current takes it.",
+  look: "All day, in any weather.",
+};
 
 export const SEASONS_CHAPTER = { id: "seasons", title: "The seasons" } as const;
 
-/** What each season sets adrift, side by side at the top of the chapter. */
+/** What each season sets adrift, side by side. */
 export const SEASON_DRIFT: GuidePhoto[] = [
   { src: blossoms, alt: "Cherry and plum blossoms and a red hibiscus floating on blue water", caption: "Spring: blossoms" },
   { src: seaweed, alt: "Kelp and golden clumps of sargassum drifting on blue water", caption: "Summer: seaweed" },
-  { src: leaves, alt: "Maple, birch and ginkgo leaves floating on the ocean, the promontory beyond", caption: "Fall: leaves" },
-  { src: floes, alt: "Clear pancakes of ice floating on dark blue water", caption: "Winter: pancake ice" },
+  { src: leaves, alt: "Maple, birch and ginkgo leaves on dark blue water, a few still falling", caption: "Fall: leaves" },
+  { src: floes, alt: "Round pancakes of ice with raised white rims on dark blue water", caption: "Winter: pancake ice" },
 ];
 
 export const GUIDE_SEASONS: GuideSeason[] = [
@@ -209,7 +294,7 @@ export const GUIDE_SEASONS: GuideSeason[] = [
       {
         id: "bioluminescence",
         name: "Bioluminescence",
-        story: "On dark nights the plankton lights up blue wherever the water moves: sparks on the crests, glowing surf around the rocks.",
+        story: "On dark nights plankton gathers in wide shoals and lights up blue wherever a wave passes: a glow that comes and goes across the sea, brightest in the surf around the rocks.",
         look: "Summer nights, brightest without a moon.",
       },
       {
@@ -236,8 +321,8 @@ export const GUIDE_SEASONS: GuideSeason[] = [
     photos: [
       {
         src: bioluminescence,
-        alt: "Blue glowing surf around the three sea stacks at night, sparks of light on the sea",
-        caption: "Bioluminescence in the surf around the sea stacks, on a summer night.",
+        alt: "The three sea stacks at night, ringed by glowing blue surf, and shoals of blue light on the black sea",
+        caption: "Plankton lit by the waves around the sea stacks, on a summer night.",
       },
     ],
   },
@@ -255,7 +340,7 @@ export const GUIDE_SEASONS: GuideSeason[] = [
       {
         id: "fog",
         name: "Fog",
-        story: "The light goes low and golden, and fog comes back after the summer.",
+        story: "The light turns copper, and fog comes back after the summer.",
         look: "Any season but summer.",
       },
     ],
@@ -269,7 +354,7 @@ export const GUIDE_SEASONS: GuideSeason[] = [
       {
         id: "frozen-bay",
         name: "The frozen bay",
-        story: "The bay behind you freezes into a sheet of clear ice the color of the sea, cracked into plates and breaking into floes toward its ragged edge, the water showing through; nearer, pancakes of the same ice drift on open water.",
+        story: "The bay behind you freezes: plates of ice under snow, cracked apart, turquoise where their edges are wet, breaking into floes toward the open sea. Out on the water, pancakes of ice drift side by side.",
         look: "In any weather, behind you.",
       },
       {
@@ -288,7 +373,7 @@ export const GUIDE_SEASONS: GuideSeason[] = [
     photos: [
       {
         src: frozenBay,
-        alt: "The bay around the sea stacks frozen into plates of clear, pale blue-green ice, the sea showing through them",
+        alt: "The bay around the sea stacks frozen into snowy plates of ice, turquoise water in the cracks between them",
         caption: "The frozen bay around the sea stacks, on a winter afternoon.",
       },
       {
@@ -303,13 +388,24 @@ export const GUIDE_SEASONS: GuideSeason[] = [
 /** The table of contents: every chapter and what's in it, in page order. */
 export const CONTENTS = [
   { id: SETTING.id, title: SETTING.title, entries: SETTING.entries.map(({ id, name }) => ({ id, name })) },
+  { id: WATER.id, title: WATER.title, entries: WATER.entries.map(({ id, name }) => ({ id, name })) },
   { id: LIFE.id, title: LIFE.title, entries: LIFE.entries.map(({ id, name }) => ({ id, name })) },
   { id: SKY.id, title: SKY.title, entries: SKY.entries.map(({ id, name }) => ({ id, name })) },
-  { id: SEASONS_CHAPTER.id, title: SEASONS_CHAPTER.title, entries: GUIDE_SEASONS.map(({ id, title }) => ({ id, name: title })) },
+  { id: SEASONS_CHAPTER.id, title: SEASONS_CHAPTER.title, entries: [...[SEASON_LIGHT, SEASON_AFLOAT].map(({ id, name }) => ({ id, name })), ...GUIDE_SEASONS.map(({ id, title }) => ({ id, name: title }))] },
 ];
 
-export const GUIDE_TITLE = "The DeepFocus ocean";
 export const GUIDE_LEAD = "A field guide to what happens on the water, and when to see it.";
-export const GUIDE_COVER_CAPTION = "The basalt columns and the promontory as the sun meets the sea, at the autumn equinox.";
+export const GUIDE_DESCRIPTION = "What DeepFocus is, what in it is invented, and a field guide to the ocean behind it: the water, the sky, the life and the seasons.";
+/** Before anything else: the product is fictional, and who made it. */
+export const GUIDE_CONCEPT: Inline[] = [
+  "DeepFocus is a fictional product. There is no app to install or pay for, and the waiting list sends nothing to anyone. The ocean behind it is real code, designed and built by ",
+  { text: `${AUTHOR.owner} (${AUTHOR.name})`, href: AUTHOR.url },
+  ". The ",
+  { text: "case study", href: AUTHOR.caseStudy },
+  " tells how it was made, and the ",
+  { text: "source code", href: REPOSITORY },
+  " is open to read.",
+];
+export const GUIDE_COVER_CAPTION = "The tall stack and the promontory as the sun meets the sea, at the spring equinox.";
 export const GUIDE_VISIT =
   "This ocean keeps your hours: its sun, moon and weather are yours, for where you are. To visit another hour, season or weather, open the clock on the ocean page; Live brings back your own sky. Drag, or press the arrow keys, to look around.";
