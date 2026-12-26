@@ -1,11 +1,21 @@
-# DeepFocus | Concept landing page
+<p align="center">
+  <a href="https://alxpro.com"><img src=".github/assets/alxpro.png" alt="AlxPro" width="96" height="96"></a>
+</p>
 
-[![CI](https://github.com/al-xpro/deepfocus/actions/workflows/ci.yml/badge.svg)](https://github.com/al-xpro/deepfocus/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/al-xpro/deepfocus?color=0BC6B4)](https://github.com/al-xpro/deepfocus/releases)
-[![License: all rights reserved](https://img.shields.io/badge/license-all%20rights%20reserved-lightgrey)](LICENSE)
-[![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs)](https://nextjs.org)
-[![three.js r187](https://img.shields.io/badge/three.js-r187-000000?logo=threedotjs)](https://threejs.org)
-[![React Three Fiber 9](https://img.shields.io/badge/React%20Three%20Fiber-9-000000)](https://r3f.docs.pmnd.rs)
+<h1 align="center">DeepFocus | Concept landing page</h1>
+
+<p align="center">
+  A fictional focus app over a real-time 3D ocean, under the visitor's own sky.
+</p>
+
+<p align="center">
+  <a href="https://github.com/al-xpro/deepfocus/actions/workflows/ci.yml"><img src="https://github.com/al-xpro/deepfocus/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/al-xpro/deepfocus/releases"><img src="https://img.shields.io/github/v/release/al-xpro/deepfocus?color=0BC6B4" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-all%20rights%20reserved-lightgrey" alt="License: all rights reserved"></a>
+  <a href="https://nextjs.org"><img src="https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs" alt="Next.js 16"></a>
+  <a href="https://threejs.org"><img src="https://img.shields.io/badge/three.js-r187-000000?logo=threedotjs" alt="three.js r187"></a>
+  <a href="https://r3f.docs.pmnd.rs"><img src="https://img.shields.io/badge/React%20Three%20Fiber-9-000000" alt="React Three Fiber 9"></a>
+</p>
 
 > `v1.0` is the baseline built by hand in March 2026. `v2.0` moves the whole scene to
 > WebGPU, with a simulated ocean. What changed is in the [changelog](CHANGELOG.md).
