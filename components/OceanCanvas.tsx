@@ -7,6 +7,7 @@ import { useReducedMotion } from "framer-motion";
 import * as THREE from "three/webgpu";
 import OceanScene from "./scene/OceanScene";
 import { setSceneSeason, setSceneTimeOverride } from "./scene/sceneParams";
+import { markCode, markLoad } from "./loadMarks";
 import { useSeasonPreference } from "./seasonPreference";
 import { motionPrefs } from "./scene/motionPrefs";
 import { markFirstViewReady, useFirstViewReady } from "./scene/loadStage";
@@ -15,7 +16,7 @@ import { hazeMeasure } from "./scene/atmosphere";
 import { chooseWeather, startSky, useSky } from "./skyStore";
 import { conditionAllowed, fallbackCondition, sceneSeasonName } from "./scene/season";
 import { CLEAR, conditionOf } from "./scene/weather";
-import { FramePacer, isSoftwareRenderer, SOFTWARE_DPR } from "./scene/softwareGpu";
+import { CANVAS_SETTLES, FramePacer, isSoftwareRenderer, SOFTWARE_DPR } from "./scene/softwareGpu";
 import { useWorld, World, WorldContext } from "./scene/world";
 import { LONGEST_TRIAL, Pace, STEPS } from "./scene/quality";
 
@@ -38,13 +39,11 @@ const GIVE_UP_AFTER = 20_000;
  * the first winter and the first rain.
  */
 function SceneStart({
-  onProgressChange,
   onReadyChange,
   pacerRef,
   pace,
   onStep,
 }: {
-  onProgressChange?: (progress: number) => void;
   onReadyChange?: (ready: boolean) => void;
   /** Set on a software renderer: the frame's end is marked for it (SoftwarePacing). */
   pacerRef: RefObject<FramePacer | null>;
@@ -65,16 +64,13 @@ function SceneStart({
   const assetsInRef = useRef(false);
   useEffect(() => {
     assetsInRef.current = assetsIn;
+    if (assetsIn) markLoad("models");
   }, [assetsIn]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setGaveUp(true), GIVE_UP_AFTER);
     return () => window.clearTimeout(timer);
   }, []);
-
-  useEffect(() => {
-    onProgressChange?.(progress);
-  }, [onProgressChange, progress]);
 
   /** True while the trial goes on. */
   const trying = (delta: number) => {
@@ -88,7 +84,7 @@ function SceneStart({
 
   const frame = (scene: THREE.Scene, camera: THREE.PerspectiveCamera, { width, height }: HTMLCanvasElement, delta: number) => {
     if (phase.current === "drawing") {
-      world.render(renderer, scene, camera, width, height);
+      world.render(renderer, scene, camera, width, height, !pacerRef.current);
       if (shown.current || ++drawn.current <= 2 || trying(delta)) return;
       shown.current = true;
       pace?.shown();
@@ -102,18 +98,20 @@ function SceneStart({
     settled.current = assetsInRef.current && hazeMeasure.settled ? settled.current + 1 : 0;
     if (settled.current < 3) return;
     phase.current = "compiling";
+    markLoad("shaders");
     void world
-      .compile(renderer, scene, camera, [scene])
+      .compile(renderer, scene, camera, [scene], (share) => markLoad("shadersDone", share))
       .catch((error) => console.warn("The scene's shaders couldn't be compiled ahead", error))
       .then(() => {
         phase.current = "drawing";
+        markLoad("compiled");
       });
   };
 
   // Priority 1: this callback draws the frame (React Three Fiber stops drawing on its own).
   useFrame((state, delta) => {
     frame(state.scene as unknown as THREE.Scene, state.camera as THREE.PerspectiveCamera, renderer.domElement, delta);
-    pacerRef.current?.drawn();
+    pacerRef.current?.drawn(phase.current === "drawing" ? () => world.present(renderer) : null);
   }, 1);
 
   return null;
@@ -204,17 +202,16 @@ async function createRenderer({ canvas }: { canvas: HTMLCanvasElement }) {
 /**
  * The 3D scene, filling the page behind it: at least the viewport, and taller
  * when the page is (a phone held sideways), so the landscape never squashes.
- * `onProgressChange` and `onReadyChange` drive the loading panel.
+ * `onReadyChange` lifts the loading panel; loadMarks.ts tells it how far the start is.
  */
 export interface OceanCanvasProps {
   timeOverrideHour?: number | null;
   /** False for the open sea: the sky, the water and the weather, with no land and no life (the 404 page). */
   showModels?: boolean;
-  onProgressChange?: (progress: number) => void;
   onReadyChange?: (ready: boolean) => void;
 }
 
-export default function OceanCanvas({ timeOverrideHour = null, showModels = true, onProgressChange, onReadyChange }: OceanCanvasProps) {
+export default function OceanCanvas({ timeOverrideHour = null, showModels = true, onReadyChange }: OceanCanvasProps) {
   const reduceMotion = useReducedMotion();
   const season = useSeasonPreference();
 
@@ -246,6 +243,7 @@ export default function OceanCanvas({ timeOverrideHour = null, showModels = true
   // The visitor's real sun, moon and weather (from our own route; no prompt).
   useEffect(() => {
     startSky();
+    markCode();
   }, []);
 
   // The resolution: up to 1.5× the CSS pixels, less on a device that can't keep up
@@ -293,6 +291,7 @@ export default function OceanCanvas({ timeOverrideHour = null, showModels = true
         const context = contextOf(gl as unknown as THREE.WebGPURenderer);
         if (context && isSoftwareRenderer(context)) {
           world.sea.coarser();
+          world.wait(CANVAS_SETTLES);
           setSoftware(true);
         }
       }}
@@ -300,7 +299,7 @@ export default function OceanCanvas({ timeOverrideHour = null, showModels = true
     >
       <WorldContext value={world}>
         {software ? <SoftwarePacing pacerRef={pacer} /> : <KeepPace pace={pace} onStep={onStep} />}
-        <SceneStart onProgressChange={onProgressChange} onReadyChange={onReadyChange} pacerRef={pacer} pace={software ? null : pace} onStep={onStep} />
+        <SceneStart onReadyChange={onReadyChange} pacerRef={pacer} pace={software ? null : pace} onStep={onStep} />
         <OceanScene showModels={showModels} />
       </WorldContext>
     </Canvas>

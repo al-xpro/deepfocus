@@ -2,7 +2,7 @@ import * as THREE from "three/webgpu";
 import { asin, atan, Break, clamp, cos, dot, exp, float, floor, Fn, fract, If, length, Loop, max, min, mix, mod, normalize, pow, sin, smoothstep, sqrt, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 import { hash2, noise, type Node } from "./nodes";
 import { quality } from "./quality";
-import { pass } from "./sea/waves";
+import { pass, type Pass } from "./pass";
 
 // The clouds, with their volume: a layer of air over the sea filled with billows, and a
 // ray marched through it in every direction. Too much to do for each pixel in each frame,
@@ -266,6 +266,11 @@ export class Clouds {
   private next = 2;
   private rows = 0;
   private made = false;
+
+  /** Its passes, to compile ahead. */
+  passes(): Pass[] {
+    return [[this.makeSheet, sheet], [this.draw, this.maps[0].target]];
+  }
 
   /** `cloud`, the weather's, 0 … 1; `light`, toward the sun or the moon; `carried`, how far the wind has taken them, meters. */
   update(renderer: THREE.WebGPURenderer, dt: number, cloud: number, light: THREE.Vector3, windX: number, windZ: number) {

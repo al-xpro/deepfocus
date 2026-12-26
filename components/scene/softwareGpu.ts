@@ -15,6 +15,8 @@
 
 /** Pixels drawn for each CSS pixel without a GPU. */
 export const SOFTWARE_DPR = 0.5;
+/** Frames in which a new canvas gets on the page, empty, before anything heavy is asked of the renderer. */
+export const CANVAS_SETTLES = 6;
 /** The longest rest between two frames, in milliseconds. */
 const LONGEST_REST = 500;
 
@@ -40,6 +42,8 @@ export class FramePacer {
   private fence: WebGLSync | null = null;
   /** When the frame on its way was asked for (0: none). */
   private asked = 0;
+  /** Puts the picture that's being drawn on the canvas, once it's done. */
+  private present: (() => void) | null = null;
   /** When the last frame was asked for, and when the next may be. */
   private began = 0;
   private restUntil = 0;
@@ -54,6 +58,8 @@ export class FramePacer {
       if (this.gl.getSyncParameter(this.fence, this.gl.SYNC_STATUS) !== this.gl.SIGNALED) return false;
       this.gl.deleteSync(this.fence);
       this.fence = null;
+      this.present?.();
+      this.present = null;
       const now = performance.now();
       this.restUntil = now + Math.min(now - this.began, LONGEST_REST);
     }
@@ -62,9 +68,10 @@ export class FramePacer {
     return true;
   }
 
-  /** The frame's GPU work is all sent: the next waits for it to finish. */
-  drawn() {
+  /** The frame's GPU work is all sent: the next waits for it to finish, and so does `present`, its picture's way onto the canvas. */
+  drawn(present: (() => void) | null = null) {
     this.asked = 0;
+    this.present = present;
     if (this.fence) this.gl.deleteSync(this.fence);
     this.fence = this.gl.fenceSync(this.gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     this.gl.flush();

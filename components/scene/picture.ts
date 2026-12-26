@@ -2,7 +2,7 @@ import * as THREE from "three/webgpu";
 import { dot, float, Fn, If, log, max, min, mix, pow, saturate, select, sin, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 import { atmosphere } from "./atmosphere";
 import { live, type Node } from "./nodes";
-import { pass } from "./sea/waves";
+import { pass, type Pass } from "./pass";
 import { isSoftwareRenderer } from "./softwareGpu";
 
 // The picture: the scene drawn in its full range of light, the sun's glare spread
@@ -122,6 +122,18 @@ export class Picture {
   }
 
   render(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, width: number, height: number) {
+    this.draw(renderer, scene, camera, width, height);
+    this.present(renderer);
+  }
+
+  /** The finished picture, onto the canvas (or the target set before). */
+  present(renderer: THREE.WebGPURenderer) {
+    renderer.setRenderTarget(null);
+    this.develop.render();
+  }
+
+  /** Everything but the canvas: the scene and the sun's glare, into targets of their own. */
+  draw(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, width: number, height: number) {
     if (width !== this.width || height !== this.height) {
       this.width = width;
       this.height = height;
@@ -148,14 +160,18 @@ export class Picture {
       quad.render(renderer);
     }
     renderer.setRenderTarget(null);
-    this.develop.render();
+  }
+
+  /** Its passes, to compile ahead. */
+  passes(): Pass[] {
+    return this.steps.map(({ quad, to }): Pass => [quad, to]);
   }
 
   /** Compiles what's under `roots` for this picture, hidden or not; nothing of it is seen. `mirror`: the sea's, which draws the land too. */
-  compile(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, roots: THREE.Object3D[], mirror: View) {
+  compile(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, roots: THREE.Object3D[], mirror: View, onProgress?: (share: number) => void) {
     // One at a time: the renderer keeps one compilation's state.
     return this.inTurn(async () => {
-      const land = await this.compileNow(renderer, scene, camera, roots);
+      const land = await this.compileNow(renderer, scene, camera, roots, onProgress);
       if (finishesOnDraw(renderer)) await this.drawOnce(renderer, scene, land, [{ camera, target: this.scene }, mirror]);
     });
   }
@@ -219,7 +235,7 @@ export class Picture {
   }
 
   /** Returns an object for each material that the view may not have drawn yet. */
-  private async compileNow(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, roots: THREE.Object3D[]) {
+  private async compileNow(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, roots: THREE.Object3D[], onProgress?: (share: number) => void) {
     const unseen = new Map<THREE.Material, THREE.Object3D>();
     for (const root of roots) {
       const hidden: THREE.Object3D[] = [];
@@ -244,7 +260,7 @@ export class Picture {
       const before = renderer.getRenderTarget();
       renderer.setRenderTarget(this.scene);
       // What's to compile is gathered at once; only the waiting comes after.
-      const ready = renderer.compileAsync(root, camera, scene);
+      const ready = renderer.compileAsync(root, camera, scene, onProgress && (({ loaded, total }: ProgressEvent) => onProgress(loaded / total)));
       renderer.setRenderTarget(before);
       for (const object of hidden) object.visible = false;
       for (const object of culled) object.frustumCulled = true;

@@ -1,7 +1,7 @@
 import * as THREE from "three/webgpu";
 import { abs, acos, clamp, cos, dot, exp, float, Fn, length, Loop, max, min, normalize, saturate, select, sin, sqrt, step, texture, uniform, uv, vec2, vec3, vec4 } from "three/tsl";
 import type { Node } from "./nodes";
-import { pass } from "./sea/waves";
+import { pass, type Pass } from "./pass";
 
 // The air: how sunlight scatters through a real atmosphere, from S. Hillaire, "A
 // Scalable and Production Ready Sky and Atmosphere Rendering Technique" (EGSR 2020).
@@ -236,6 +236,11 @@ export class Air {
     renderer.setRenderTarget(this.view);
     this.drawView.render(renderer);
     renderer.setRenderTarget(target);
+  }
+
+  /** Its passes, to compile ahead. */
+  passes(): Pass[] {
+    return [[this.drawSurvives, this.survives], [this.drawBounced, this.bounced], [this.drawView, this.view]];
   }
 
   dispose() {

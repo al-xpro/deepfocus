@@ -69,6 +69,15 @@ test("the loading panel shows until the scene has drawn, then fades away", async
   const errors = watchErrors(page);
   await page.goto("/");
   await expect(page.getByText("Loading the ocean")).toBeVisible();
+  // Its bar moves on all the while, never back and never waiting full (loadPlan.test.ts has its pace).
+  const bar = page.getByRole("progressbar", { name: "Loading the ocean" });
+  const seen: number[] = [];
+  for (let i = 0; i < 6; i++) {
+    seen.push(Number(await bar.getAttribute("aria-valuenow", { timeout: 5_000 }).catch(() => 100)));
+    await page.waitForTimeout(250);
+  }
+  expect([...seen].sort((a, b) => a - b)).toEqual(seen);
+  expect(seen.at(-1)).toBeGreaterThan(seen[0]);
   // Compiling every shader in software rendering takes a while.
   await expect(page.locator("html")).toHaveAttribute("data-scene", "live", { timeout: 45_000 });
   await expect(page.locator("[data-scene-loader]")).toHaveCSS("opacity", "0");

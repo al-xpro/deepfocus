@@ -51,6 +51,8 @@ public/sw.js            the service worker that keeps each album track after its
 components/             interface: page, panels, the album (album.ts), the focus bell (bell.ts),
                         loader; timeTrack.ts colors the time scrubber by the day's light
   Scene.tsx             the scene, or a still backdrop where the browser has no WebGPU or WebGL 2
+  SceneLoader.tsx       the loading panel; its bar fills at an even pace, by the time that's left
+                        (loadPlan.ts, tested), from the stages the scene reports (loadMarks.ts)
   WindControl.tsx       the wind slider, calm to choppy, whatever the weather (windPreference.ts)
   skyStore.ts           the live sky: place, weather, the condition chosen to preview
   GlassPanel.tsx        the panels: a popover on desktop, a sheet on phones; the popover's glass
@@ -81,8 +83,8 @@ components/scene/       the 3D scene (React Three Fiber, on three's WebGPURender
                         heat shimmer; compiles shaders ahead
   quality.ts            what's drawn on each device, and what gives way, one way, on one that can't
                         hold 60 frames a second: tried behind the loading panel, then watched (tested)
-  softwareGpu.ts        no GPU (software WebGL): a lighter picture, each frame asked for once the last one
-                        is done and the page has had a rest
+  softwareGpu.ts        no GPU (software WebGL): a lighter picture, drawn off the canvas and put on it once
+                        it's done, each frame asked for after the page has had a rest
   constellations.ts     the constellations the night sky draws (the About page draws them too)
   skyLights.ts          when the rainbow, the aurora, the heat shimmer and the bioluminescence
                         show (tested)
@@ -104,6 +106,8 @@ components/scene/       the 3D scene (React Three Fiber, on three's WebGPURender
                         floes (SeasonDrift.tsx, seasonShapes.ts)
   sceneFrame.ts         the snapshot for this frame, where the view looks, the haze color
   loadStage.ts          two loading stages: the first view's models, then the rest
+  pass.ts               the full-target passes the waves, the air, the clouds and the picture are made of,
+                        compiled ahead before anything moves
   precompile.ts         shaders compiled ahead: the whole scene before its first frame
                         (SceneStart in OceanCanvas.tsx), later models before they show (useWarmed)
   placements.ts         where each model sits (landscape.tsx adds its look)

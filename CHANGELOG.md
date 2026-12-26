@@ -47,6 +47,12 @@ none), and everything in it takes its light and its motion from one sky and one 
 - Touch devices start with lighter settings, and any device that can't hold 60 frames a second
   steps down once, to a softer picture: tried behind the loading panel, so it's settled when the
   ocean appears.
+- The loading bar fills at an even pace and is full as the ocean opens. It counted files: it stood
+  still, jumped, and then waited full.
+- Without a GPU the page no longer stands still while the ocean is drawn, and everywhere the scene's
+  passes are compiled ahead, one after the other. In a PageSpeed-like Lighthouse run the score goes
+  from 70 to between 85 and 89 on a phone (blocked time from 3.5 s to about 0.5 s) and from 74 to 100
+  on a desktop.
 - The sun behind clouds: a pale disc when it's cloudy, a brighter place in the clouds in rain,
   storms, snow and hail. It was a hard white ball in every weather.
 - Without a GPU (as on PageSpeed's servers) the sea is drawn softer and with fewer points, and

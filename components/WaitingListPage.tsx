@@ -14,7 +14,6 @@ import { setTimePreference, useTimePreference } from "./timePreference";
 export default function WaitlistPage() {
   const timeOverride = useTimePreference();
   const [focusMode, setFocusMode] = useState(false);
-  const [progress, setProgress] = useState(0);
   const [ready, setReady] = useState(false);
   // If a model never arrives, the page still opens.
   const [gaveUpWaiting, setGaveUpWaiting] = useState(false);
@@ -65,10 +64,9 @@ export default function WaitlistPage() {
     // The scene fills this page: at least the viewport and 34rem, so a phone
     // held sideways scrolls a whole landscape instead of squashing it.
     <div className="relative min-h-[max(100dvh,34rem)]">
-      <SceneLoader visible={!ready && !gaveUpWaiting && !noScene} progress={progress} />
+      <SceneLoader visible={!ready && !gaveUpWaiting && !noScene} />
       <Scene
         timeOverrideHour={timeOverride}
-        onProgressChange={setProgress}
         onReadyChange={setReady}
         onUnavailable={markNoScene}
       />
