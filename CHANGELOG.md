@@ -47,6 +47,8 @@ none), and everything in it takes its light and its motion from one sky and one 
 - Touch devices start with lighter settings, and any device that can't hold 60 frames a second
   steps down once, to a softer picture: tried behind the loading panel, so it's settled when the
   ocean appears.
+- The palms on the beach stand as palms grow: a close group, tall and short, leaning their own ways,
+  and one alone. They stood in an even row.
 - The loading bar fills at an even pace and is full as the ocean opens. It counted files: it stood
   still, jumped, and then waited full.
 - Without a GPU the page no longer stands still while the ocean is drawn, and everywhere the scene's

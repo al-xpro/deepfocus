@@ -1,4 +1,5 @@
 import { CONSTELLATION_SETS } from "@/components/scene/constellations";
+import { PALMS as STANDING } from "@/components/scene/palms";
 import { Label } from "./drawing";
 
 // The night sky all the way round, as the scene draws it: the constellations
@@ -49,8 +50,8 @@ const STACK_SMALL = outline(210, [[-4, 0], [-3, 4], [-1.5, 7], [0.5, 8], [2, 6],
 const COLUMNS = outline(180, [[-3.6, 0], [-3.4, 3.6], [-1, 4.2], [1.2, 4], [3.2, 3.4], [3.6, 0]]);
 const BEACH = outline(150, [[-5.6, 0], [-4.8, 0.3], [-2, 0.45], [1.5, 0.4], [4.8, 0.25], [5.6, 0]]);
 const VOLCANO = outline(275, [[-3.4, 0], [-0.7, 2.6], [0.5, 2.6], [3.4, 0]]);
-/** The palms on the beach: bearings a little apart, about 1.6° tall. */
-const PALMS = [-3.7, -1.3, 1.1, 3.6].map((dx) => fromBearing(150) + dx * 2 * WIDEN);
+/** The palms on the beach, as they stand on it (scene/palms.ts): a group and one alone. How far across, and how tall. */
+const PALMS = STANDING.map(({ across, tree, size }) => ({ x: fromBearing(150) + (across / 15.7) * 2 * WIDEN, tall: size * (tree ? 16 : 10.5) })).sort((a, b) => a.x - b.x);
 const TOP = HORIZON - 0.4 * UP;
 
 const DIRECTIONS = [
@@ -126,8 +127,8 @@ export default function NightSky({ titleId }: { titleId: string }) {
         </g>
         {/* The palms: a trunk and a crown of fronds. */}
         <g stroke="currentColor" strokeOpacity={0.55} strokeWidth={0.8} fill="none" strokeLinecap="round">
-          {PALMS.map((x, i) => {
-            const top = TOP - 13 - (i % 2) * 2;
+          {PALMS.map(({ x, tall }) => {
+            const top = TOP - tall;
             return (
               <g key={x}>
                 <path d={`M${x} ${TOP} Q${x + 1.2} ${(TOP + top) / 2} ${x + 0.6} ${top}`} vectorEffect="non-scaling-stroke" />

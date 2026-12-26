@@ -93,6 +93,8 @@ components/scene/       the 3D scene (React Three Fiber, on three's WebGPURender
   landMaterial.ts       the land's look: haze, night, snow and rain on it, wind in the palms
   landShadows.ts        the land's shadows, on itself and on the sea: drawn from the sun when it has moved
   landscape.tsx         placed models: promontory, beach and its palms, rocks, the volcano
+  palms.ts              where each palm stands on the beach, by hand; the sand under them is measured
+                        by palms.test.ts into palmGround.json (`npx vitest run -u` again)
   beachShape.ts         the beach's sand, shaped into a shore as it arrives
   dolphins/             the pod: brain.ts (pure behavior, tested) and Dolphins.tsx
   life/Gulls.tsx        seagulls: fly-bys, feeding on the water, perching on the rocks

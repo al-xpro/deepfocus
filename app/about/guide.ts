@@ -80,7 +80,7 @@ export const SETTING: GuideChapter = {
       id: "beach",
       name: "The beach and its palms",
       story:
-        "About 900 m out, a low island of sand some 170 m across, running down into the sea at its edges, with four palms moving in the wind. Seen against the morning sun, light comes through the fronds; in snow they turn white.",
+        "About 900 m out, a low island of sand some 170 m across, running down into the sea at its edges, with a few palms moving in the wind, most of them close together and one alone. Seen against the morning sun, light comes through the fronds; in snow they turn white.",
       look: "Behind you, at five o'clock.",
     },
     {

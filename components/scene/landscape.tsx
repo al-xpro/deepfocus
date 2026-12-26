@@ -5,7 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import * as THREE from "three/webgpu";
 import { createSoftTexture, preloadModel, useClonedModel, useFadeIn, type MaterialTuning } from "./models";
-import { frontArcPosition, createSeededRandom } from "./random";
+import { frontArcPosition } from "./random";
 import { daylightOf, getFrameSnapshot, getWeather } from "./sceneFrame";
 import { hazeToward, watchSkyBehind } from "./atmosphere";
 import { breeze } from "./breeze";
@@ -15,6 +15,7 @@ import { whenFirstViewReady } from "./loadStage";
 import { useRenderer, useWarmed } from "./precompile";
 import { useWorld } from "./world";
 import type { Obstacle } from "./dolphins/brain";
+import { PALMS, plant } from "./palms";
 import { SPOTS, type Placement } from "./placements";
 
 // The landscape around the camera: where each model sits, the footprints the
@@ -406,7 +407,6 @@ function Plume({ origin, sky }: { origin: THREE.Vector3; sky: THREE.Color }) {
 // ── Palms on the beach ──────────────────────────────────────────────────────
 
 const PALM_URL = "/models/palm_trees.glb";
-const PALMS = 4;
 /** The model is in centimetres, about 24.5 m tall. */
 const PALM_SCALE = 0.0105;
 
@@ -435,7 +435,7 @@ function palmLift(name: string) {
 
 /**
  * A few palms on the beach (ElectroNick's "Palm Trees", CC BY), standing on its
- * real surface (rays cast down onto it) and moving in the wind. They take the
+ * real surface (palms.ts, measured ahead) and moving in the wind. They take the
  * beach's own haze (the sky behind it) and darken when wet: with
  * the average haze they stood out as white ghosts in fog and storms.
  */
@@ -502,30 +502,11 @@ export function BeachPalms({ beach, fadeIn = false }: { beach: THREE.Object3D | 
   useEffect(() => {
     const holder = group.current;
     if (!beach || !holder || trees.length === 0) return;
-    beach.updateWorldMatrix(true, true);
-    const center = placementPosition(PLACEMENTS.beach);
-    const raycaster = new THREE.Raycaster();
-    const down = new THREE.Vector3(0, -1, 0);
-    const random = createSeededRandom(7);
-    const spots: THREE.Vector3[] = [];
-    for (let attempt = 0; attempt < 500 && spots.length < PALMS; attempt++) {
-      const angle = random() * Math.PI * 2;
-      const distance = (0.12 + random() * 0.6) * PLACEMENTS.beach.halfExtent * PLACEMENTS.beach.scale;
-      raycaster.set(new THREE.Vector3(center.x + Math.cos(angle) * distance, 400, center.z + Math.sin(angle) * distance), down);
-      const hit = raycaster.intersectObject(beach, true)[0];
-      // On land, above the waterline, and not crowded.
-      if (!hit || hit.point.y < 1.2) continue;
-      if (spots.some((spot) => spot.distanceTo(hit.point) < 20)) continue;
-      spots.push(hit.point.clone());
-    }
-    const placed = spots.map((spot, i) => {
-      // The tree node carries the model's own rotation (its z up); a parent turns it
-      // around its trunk and gives it a palm's slight lean.
+    const placed = PALMS.map(({ tree }, i) => {
+      // The tree node carries the model's own rotation (its z up); a parent stands it in its place.
       const palm = new THREE.Group();
-      palm.add(trees[i % trees.length].clone(true));
-      palm.position.copy(spot);
-      palm.rotation.set((random() - 0.5) * 0.16, random() * Math.PI * 2, (random() - 0.5) * 0.16, "YXZ");
-      palm.scale.setScalar(PALM_SCALE * (0.85 + random() * 0.35));
+      palm.add(trees[tree % trees.length].clone(true));
+      plant(palm, i, PALM_SCALE);
       holder.add(palm);
       return palm;
     });
