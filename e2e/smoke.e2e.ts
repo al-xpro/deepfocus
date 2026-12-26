@@ -153,13 +153,48 @@ test("a panel and its arrow are one outline, pointing at the trigger", async ({ 
       const box = (await trigger.boundingBox())!;
       const panel = (await surface.boundingBox())!;
       // The outline's curves: the arrow's foot, its tip, its other foot.
-      const outline = await surface.evaluate((element) => element.querySelector("path")?.getAttribute("d") ?? "");
-      const tip = [...outline.matchAll(/Q([\d.]+)/g)][1]?.[1];
+      const outline = await surface.evaluate((element) => element.style.clipPath);
+      const tip = [...outline.matchAll(/Q\s*([\d.]+)/g)][1]?.[1];
       expect(Math.abs(panel.x + Number(tip) - (box.x + box.width / 2))).toBeLessThan(1.5);
     }).toPass();
     await page.keyboard.press("Escape");
     await expect(surface).toHaveCount(0);
   }
+});
+
+test("one dock panel takes the place of another in one step, and the focus with it", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phones open panels as a sheet");
+  await page.goto("/");
+  await page.getByRole("button", { name: /Scene time/ }).click();
+  await expect(page.getByRole("dialog", { name: "Scene time" })).toBeVisible();
+  // The most panels on the page at once, looked at after every change to it.
+  await page.evaluate(() => {
+    const count = () => {
+      const now = document.querySelectorAll(".popover").length;
+      document.body.dataset.most = String(Math.max(now, Number(document.body.dataset.most ?? 0)));
+      requestAnimationFrame(count);
+    };
+    count();
+  });
+  await page.getByRole("button", { name: /Music/ }).click();
+  const album = page.getByRole("dialog", { name: /Album/ });
+  await expect(album).toBeVisible();
+  await expect.poll(() => album.evaluate((panel) => panel.contains(document.activeElement))).toBe(true);
+  await expect(page.locator("body")).toHaveAttribute("data-most", "1");
+  await page.keyboard.press("Escape");
+  await expect(album).toBeHidden();
+  await expect(page.getByRole("button", { name: /Music/ })).toBeFocused();
+});
+
+test("the Join button keeps its color while a panel is open", async ({ page }) => {
+  await page.goto("/");
+  const join = page.getByRole("button", { name: "Join", includeHidden: true });
+  const look = () => join.evaluate((button) => [getComputedStyle(button).opacity, getComputedStyle(button).backgroundColor].join());
+  const before = await look();
+  await page.getByRole("button", { name: /Scene time/ }).click();
+  await expect(page.getByRole("dialog", { name: "Scene time" })).toBeVisible();
+  await page.waitForTimeout(400);
+  expect(await look()).toBe(before);
 });
 
 test("every control in the dock has a name", async ({ page }) => {

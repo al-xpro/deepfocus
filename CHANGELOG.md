@@ -3,7 +3,7 @@
 All notable changes to this project, newest first. Versions follow
 [semver](https://semver.org).
 
-## v2.0 · unreleased
+## v2.0 · 2026-12-26
 
 A real ocean. The whole scene moved to WebGPU (and by itself to WebGL 2 where there's
 none), and everything in it takes its light and its motion from one sky and one wind.
@@ -78,6 +78,11 @@ none), and everything in it takes its light and its motion from one sky and one 
   edge, a slightly different color, its edges not meeting the panel's, and in Safari the
   gap never opened, so a line crossed its foot. Panel and arrow are now cut from one piece,
   to one outline.
+- A panel's edges as it opens: for a moment the top one was twice as thick and the bottom one
+  missing, on screens at one pixel to the point. The rim is a line of its own now, and the glass
+  fades in where it stands. Going from one panel of the dock to another no longer shows both.
+- The Join button keeps its color while a panel is open. Dark glass shades itself a little where it
+  lies over the button, so the words there keep 4.5:1.
 - What IBM's Equal Access checker found: content outside landmarks, names that didn't
   match their visible labels, an unnamed complementary region, redundant table roles,
   definition lists, links that opened a new tab without saying so, and a canvas without a
