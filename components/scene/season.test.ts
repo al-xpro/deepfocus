@@ -103,7 +103,7 @@ describe("each season's colors", () => {
   it("are all there with the sun low, and mostly gone at noon", () => {
     expect(seasonStrength(2)).toBe(1);
     expect(seasonStrength(9)).toBeGreaterThan(0.8);
-    expect(seasonStrength(60)).toBeCloseTo(0.2);
+    expect(seasonStrength(60)).toBeCloseTo(0.25);
   });
 });
 

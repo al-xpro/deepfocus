@@ -129,19 +129,19 @@ export function applySeason(snapshot: SceneSnapshot, season: Season) {
  */
 export const SEASON_COLORS: Record<SeasonName, { sun: Tint; water: Tint }> = {
   /** Rose gold, over a sea a little green. */
-  spring: { sun: [1.06, 0.9, 1.9], water: [0.95, 1.06, 0.98] },
+  spring: { sun: [1.1, 0.86, 2.3], water: [0.85, 1.16, 1] },
   /** Amber, over turquoise. */
-  summer: { sun: [1.24, 0.91, 0.74], water: [0.8, 1.32, 1.12] },
+  summer: { sun: [1.32, 0.89, 0.64], water: [0.7, 1.58, 1.24] },
   /** Copper, over a deep, dark blue. */
-  autumn: { sun: [1.52, 0.72, 0.78], water: [1.15, 0.84, 0.9] },
+  autumn: { sun: [1.6, 0.7, 0.72], water: [1.3, 0.72, 0.86] },
   /** Pale silver, over steel grey. */
-  winter: { sun: [0.82, 1.02, 2.1], water: [2.1, 0.92, 0.78] },
+  winter: { sun: [0.76, 1.03, 2.7], water: [2.7, 0.92, 0.7] },
 };
 export type Tint = [red: number, green: number, blue: number];
 
-/** How much of the season's color the sun's light takes, 0 … 1: all of it low over the sea, a fifth at noon. */
+/** How much of the season's color the sun's light takes, 0 … 1: all of it low over the sea, a quarter at noon. */
 export function seasonStrength(sunElev: number) {
-  return 1 - 0.8 * smoothstep(4, 26, sunElev);
+  return 1 - 0.75 * smoothstep(5, 30, sunElev);
 }
 
 /** The season the scene shows: the one chosen to preview, or today's at the place. */
