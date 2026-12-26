@@ -137,8 +137,8 @@ export const WATER: GuideChapter = {
 
 export const WATER_PHOTO: GuidePhoto = {
   src: water,
-  alt: "Spray climbing the foot of a tall sea stack in a rough turquoise sea, under white clouds",
-  caption: "A gale breaks on the sea stacks.",
+  alt: "A steep blue-green wave breaking white along its crest, in a rough open sea under small white clouds",
+  caption: "A crest breaks in a gale, on a summer afternoon.",
 };
 
 /** The same place in two winds, side by side. */
@@ -248,10 +248,10 @@ export const SEASON_LIGHT: GuideEntry = {
   look: "The first hour after sunrise and the last before sunset.",
 };
 export const SEASON_SUNS: GuidePhoto[] = [
-  { src: lightSpring, alt: "A low sun in a rose sky, its path pink on a violet sea", caption: "Spring: rose gold" },
-  { src: lightSummer, alt: "A low sun in an amber sky, its path golden on the sea", caption: "Summer: amber" },
-  { src: lightAutumn, alt: "A low sun in a copper sky, its path orange on a dark red sea", caption: "Fall: copper" },
-  { src: lightWinter, alt: "A low sun in a cold blue sky, its path silver on a grey sea", caption: "Winter: pale silver" },
+  { src: lightSpring, alt: "The promontory dark against a low sun in a rose sky, its path pink on a violet sea", caption: "Spring: rose gold" },
+  { src: lightSummer, alt: "The promontory dark against a low sun in an amber sky, its path golden on the sea", caption: "Summer: amber" },
+  { src: lightAutumn, alt: "The promontory dark against a low sun in a copper sky, its path orange on a dark red sea", caption: "Fall: copper" },
+  { src: lightWinter, alt: "The promontory dark against a low sun in a cold blue sky, its path silver on a grey sea", caption: "Winter: pale silver" },
 ];
 
 export const SEASON_AFLOAT: GuideEntry = {
@@ -373,8 +373,8 @@ export const GUIDE_SEASONS: GuideSeason[] = [
     photos: [
       {
         src: frozenBay,
-        alt: "The bay around the sea stacks frozen into snowy plates of ice, turquoise water in the cracks between them",
-        caption: "The frozen bay around the sea stacks, on a winter afternoon.",
+        alt: "From above, the bay around the sea stacks frozen into snowy plates of ice, turquoise water in the cracks, the promontory far off on open water",
+        caption: "The frozen bay around the sea stacks, from above, at noon in winter.",
       },
       {
         src: aurora,
