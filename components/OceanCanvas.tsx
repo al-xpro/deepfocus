@@ -17,8 +17,10 @@ import { conditionAllowed, fallbackCondition, sceneSeasonName } from "./scene/se
 import { CLEAR, conditionOf } from "./scene/weather";
 import { FramePacer, isSoftwareRenderer, SOFTWARE_DPR } from "./scene/softwareGpu";
 import { useWorld, World, WorldContext } from "./scene/world";
-import { Pace, STEPS, type Step } from "./scene/quality";
+import { LONGEST_TRIAL, Pace, STEPS } from "./scene/quality";
 
+/** Seconds the rest of the scene takes to join, more or less: not the frame rate it will have. */
+const REST_JOINS = 2.5;
 /** If a first-view model never arrives, the scene opens without it after this long. */
 const GIVE_UP_AFTER = 20_000;
 
@@ -28,9 +30,10 @@ const GIVE_UP_AFTER = 20_000;
  * is compiled at once, side by side and off the page's thread (precompile.ts):
  * the sky, the sea, the first view's models, and everything that shows later
  * on its own (rain, snow, hail and lightning, each season's drift, the
- * rainbow, the aurora). Only once they're all ready is the first frame drawn;
- * two frames later the scene is ready, and the second loading stage starts
- * (loadStage.ts). Drawing first and compiling each shader on its first use
+ * rainbow, the aurora). Only once they're all ready is the first frame drawn.
+ * Still behind the panel, a short trial finds the picture this device keeps up
+ * with (quality.ts, Pace); then the scene is ready, and the second loading stage
+ * starts (loadStage.ts). Drawing first and compiling each shader on its first use
  * froze the page for seconds on a slow device, and again at the first drag,
  * the first winter and the first rain.
  */
@@ -38,11 +41,16 @@ function SceneStart({
   onProgressChange,
   onReadyChange,
   pacerRef,
+  pace,
+  onStep,
 }: {
   onProgressChange?: (progress: number) => void;
   onReadyChange?: (ready: boolean) => void;
   /** Set on a software renderer: the frame's end is marked for it (SoftwarePacing). */
   pacerRef: RefObject<FramePacer | null>;
+  /** The trial (none on a software renderer), and what to do with its steps. */
+  pace: Pace | null;
+  onStep: (step: number) => void;
 }) {
   const { active, progress, loaded, total } = useProgress();
   const world = useWorld();
@@ -51,6 +59,8 @@ function SceneStart({
   const phase = useRef<"loading" | "compiling" | "drawing">("loading");
   const settled = useRef(0);
   const drawn = useRef(0);
+  const triedFrom = useRef(0);
+  const shown = useRef(false);
   const assetsIn = gaveUp || (total > 0 && loaded >= total && progress >= 99.9 && !active);
   const assetsInRef = useRef(false);
   useEffect(() => {
@@ -66,14 +76,25 @@ function SceneStart({
     onProgressChange?.(progress);
   }, [onProgressChange, progress]);
 
-  const frame = (scene: THREE.Scene, camera: THREE.PerspectiveCamera, { width, height }: HTMLCanvasElement) => {
+  /** True while the trial goes on. */
+  const trying = (delta: number) => {
+    const now = performance.now();
+    triedFrom.current ||= now;
+    if (!pace || pace.done || now - triedFrom.current > LONGEST_TRIAL) return false;
+    const step = pace.frame(delta * 1000, true);
+    if (step !== null) onStep(step);
+    return !pace.done;
+  };
+
+  const frame = (scene: THREE.Scene, camera: THREE.PerspectiveCamera, { width, height }: HTMLCanvasElement, delta: number) => {
     if (phase.current === "drawing") {
       world.render(renderer, scene, camera, width, height);
-      if (++drawn.current === 2) {
-        onReadyChange?.(true);
-        // The first view is in: the rest of the scene may load (loadStage.ts).
-        markFirstViewReady();
-      }
+      if (shown.current || ++drawn.current <= 2 || trying(delta)) return;
+      shown.current = true;
+      pace?.shown();
+      onReadyChange?.(true);
+      // The first view is in: the rest of the scene may load (loadStage.ts).
+      markFirstViewReady();
       return;
     }
     if (phase.current !== "loading") return;
@@ -90,8 +111,8 @@ function SceneStart({
   };
 
   // Priority 1: this callback draws the frame (React Three Fiber stops drawing on its own).
-  useFrame((state) => {
-    frame(state.scene as unknown as THREE.Scene, state.camera as THREE.PerspectiveCamera, renderer.domElement);
+  useFrame((state, delta) => {
+    frame(state.scene as unknown as THREE.Scene, state.camera as THREE.PerspectiveCamera, renderer.domElement, delta);
     pacerRef.current?.drawn();
   }, 1);
 
@@ -129,14 +150,12 @@ function SoftwarePacing({ pacerRef }: { pacerRef: RefObject<FramePacer | null> }
 }
 
 /**
- * Holds the frame rate: a second after the scene appears, and from then on, a device that
+ * Holds the frame rate: once the rest of the scene has joined, and from then on, a device that
  * can't show about 60 frames a second gets a softer picture, then calmer work (quality.ts,
  * Pace). One way, and never while the visitor turns the view.
  */
-function KeepPace({ onStep }: { onStep: (step: Step) => void }) {
+function KeepPace({ pace, onStep }: { pace: Pace; onStep: (step: number) => void }) {
   const ready = useFirstViewReady();
-  const world = useWorld();
-  const pace = useRef<Pace | null>(null);
   const from = useRef(-1);
   const turning = useRef(false);
 
@@ -155,13 +174,10 @@ function KeepPace({ onStep }: { onStep: (step: Step) => void }) {
 
   useFrame((state, delta) => {
     if (!ready) return;
-    if (from.current < 0) from.current = state.clock.elapsedTime + 1;
+    if (from.current < 0) from.current = state.clock.elapsedTime + REST_JOINS;
     if (state.clock.elapsedTime < from.current) return;
-    pace.current ??= new Pace();
-    const step = pace.current.frame(delta * 1000, !turning.current);
-    if (step === null) return;
-    world.moveWaves(STEPS[step].halfWaves);
-    onStep(STEPS[step]);
+    const step = pace.frame(delta * 1000, !turning.current);
+    if (step !== null) onStep(step);
   });
 
   return null;
@@ -239,6 +255,11 @@ export default function OceanCanvas({ timeOverrideHour = null, showModels = true
   const [software, setSoftware] = useState(false);
   const pacer = useRef<FramePacer | null>(null);
   const world = useMemo(() => new World(), []);
+  const pace = useMemo(() => new Pace(), []);
+  const onStep = (step: number) => {
+    world.moveWaves(STEPS[step].halfWaves);
+    setMaxDpr(STEPS[step].dpr);
+  };
 
   return (
     <Canvas
@@ -278,8 +299,8 @@ export default function OceanCanvas({ timeOverrideHour = null, showModels = true
       gl={createRenderer as unknown as GLProps}
     >
       <WorldContext value={world}>
-        {software ? <SoftwarePacing pacerRef={pacer} /> : <KeepPace onStep={({ dpr }) => setMaxDpr(dpr)} />}
-        <SceneStart onProgressChange={onProgressChange} onReadyChange={onReadyChange} pacerRef={pacer} />
+        {software ? <SoftwarePacing pacerRef={pacer} /> : <KeepPace pace={pace} onStep={onStep} />}
+        <SceneStart onProgressChange={onProgressChange} onReadyChange={onReadyChange} pacerRef={pacer} pace={software ? null : pace} onStep={onStep} />
         <OceanScene showModels={showModels} />
       </WorldContext>
     </Canvas>

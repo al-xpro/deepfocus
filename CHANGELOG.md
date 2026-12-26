@@ -19,6 +19,8 @@ none), and everything in it takes its light and its motion from one sky and one 
 - Clouds with volume, their soft shadows on the sea, and the land's own shadows.
 - Storms with lightning that lights the clouds from inside and glints on the waves, bolts that
   branch, curtains of rain far off. Never more than three flashes a second.
+- A color for each season, in the sun's light, its path on the water and the sea: rose gold in
+  spring, amber over turquoise in summer, copper in fall, pale silver over steel grey in winter.
 - About and Contact pages, and a drawing of what leaves the browser on the Privacy page.
 
 - A Privacy page: what the site knows about a visit (a rough place for the sky, a
@@ -39,7 +41,10 @@ none), and everything in it takes its light and its motion from one sky and one 
 - The frozen bay and the ice adrift: floes, snow and wet edges. None where the view can go.
 - Bioluminescence lives in wide shoals that light up as waves pass, thickest at the rocks.
 - Touch devices start with lighter settings, and any device that can't hold 60 frames a second
-  steps down once, to a softer picture.
+  steps down once, to a softer picture: tried behind the loading panel, so it's settled when the
+  ocean appears.
+- The sun behind clouds: a pale disc when it's cloudy, a brighter place in the clouds in rain,
+  storms, snow and hail. It was a hard white ball in every weather.
 - Without a GPU (as on PageSpeed's servers) the sea is drawn softer and with fewer points, and
   the page gets a rest between frames: about 230 ms a frame instead of 740.
 - The glass turns dark with white text under a dim sky by day too (overcast, fog, rain,
@@ -53,6 +58,8 @@ none), and everything in it takes its light and its motion from one sky and one 
 
 ### Fixed
 
+- The first turn toward the sea stacks, the beach or the volcano no longer freezes: what stands
+  behind the viewer is made ready ahead too (it froze for 1.3 s on a processor slowed four times).
 - The arrow of each panel: it was a second piece of glass laid over a gap in the panel's
   edge, a slightly different color, its edges not meeting the panel's, and in Safari the
   gap never opened, so a line crossed its foot. Panel and arrow are now cut from one piece,

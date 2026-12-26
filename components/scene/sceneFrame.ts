@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { getSceneDate, sceneParams } from "./sceneParams";
 import { applyWeather, blendWeather, CLEAR, isCalm, type Weather } from "./weather";
-import { applySeason, frozenFor, seasonalFeatures, seasonOf, type Season } from "./season";
+import { applySeason, frozenFor, SEASON_COLORS, seasonalFeatures, seasonOf, seasonStrength, type Season } from "./season";
 import { getSceneSnapshot, type SceneSnapshot } from "./timeUtils";
 import { bioluminescence, heatShimmer } from "./skyLights";
 
@@ -41,6 +41,10 @@ export const frozen = { ice: 0, snowCover: 0, initialized: false };
 /** The season's own features on the water, 0 … 1, eased like the ice (season.ts). */
 export const seasonal = { blossoms: 0, seaweed: 0, leaves: 0, floes: 0 };
 
+/** The season's own colors (season.ts, SEASON_COLORS), eased from one to the next; and how much of the sun's it takes at this height. */
+export const seasonColors = { sun: new THREE.Vector3(1, 1, 1), water: new THREE.Vector3(1, 1, 1), strength: 0 };
+const wanted = new THREE.Vector3();
+
 /**
  * Summer's lights this frame, 0 … 1 (skyLights.ts): the heat shimmer at the
  * horizon by day, read by the sea, the far land and the haze; the
@@ -66,6 +70,10 @@ export function updateFrameSnapshot(delta = 0) {
   seasonal.seaweed += (features.seaweed - seasonal.seaweed) * k;
   seasonal.leaves += (features.leaves - seasonal.leaves) * k;
   seasonal.floes += (features.floes - seasonal.floes) * k;
+  const turn = frozen.initialized ? 1 - Math.exp(-step * 2.5) : 1;
+  seasonColors.sun.lerp(wanted.set(...SEASON_COLORS[season.name].sun), turn);
+  seasonColors.water.lerp(wanted.set(...SEASON_COLORS[season.name].water), turn);
+  seasonColors.strength = seasonStrength(current.sunElev);
   frozen.initialized = true;
   // The summer feature's easing carries summer's lights in and out with the season.
   summerLights.heat = heatShimmer({ summer: seasonal.seaweed, warmth: season.warmth, sunElev: current.sunElev, ...weatherNow });

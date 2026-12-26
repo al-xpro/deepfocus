@@ -40,9 +40,15 @@ const FIRST = 800;
 const LATER = 5_000;
 /** After a step the picture is made anew: these milliseconds don't count. */
 const SETTLES = 500;
+/** Behind the loading panel the same is settled in less: nothing else is going on, and nobody sees it. */
+const TRIAL = { window: 160, frames: 8, settles: 100 };
+/** The longest that may hold the scene back, in milliseconds; the rest is settled in view. */
+export const LONGEST_TRIAL = 1_600;
 
 /**
- * Watches the frames and says when to step down. One way only: following the frame rate
+ * Watches the frames and says when to step down: first in a short trial behind the loading
+ * panel, so a phone doesn't open on a picture it can't keep up with and lag until it has
+ * stepped down; then in view. One way only: following the frame rate
  * both ways changed the picture's sharpness back and forth as the view turned. If even the
  * least is no faster than everything was, the rate isn't the scene's to change (a phone
  * saving its battery holds every page to 30): it goes back to everything, and stays.
@@ -55,8 +61,25 @@ export class Pace {
   private settled = false;
   private slowWindows = 0;
   private capped = false;
+  private trial = true;
+  /** Shown, and the rest of the scene has joined: is what the trial settled on still smooth? */
+  private review = false;
   /** The median with everything on. */
   private first = 0;
+
+  /** The trial is over: it keeps up, or nothing it can give up would help. */
+  get done() {
+    return this.settled || this.capped;
+  }
+
+  /** The scene is shown: from here on it's watched in view. */
+  shown() {
+    this.trial = false;
+    this.review = this.settled;
+    this.times = [];
+    this.spent = 0;
+    this.skip = 0;
+  }
 
   /** One frame, this many milliseconds after the last; `still`: the visitor isn't turning the view. Returns the new step, or null. */
   frame(ms: number, still: boolean): number | null {
@@ -68,7 +91,8 @@ export class Pace {
     }
     this.times.push(ms);
     this.spent += ms;
-    if (this.spent < (this.settled ? LATER : FIRST) || this.times.length < 12 || !still) {
+    const [window, frames] = this.trial ? [TRIAL.window, TRIAL.frames] : [this.settled && !this.review ? LATER : FIRST, 12];
+    if (this.spent < window || this.times.length < frames || !still) {
       // Turned for long: keep the latest frames only.
       if (this.times.length > 1_200) this.spent -= this.times.shift()!;
       return null;
@@ -80,6 +104,10 @@ export class Pace {
   }
 
   private decide(median: number) {
+    if (this.review) {
+      this.review = median > SMOOTH && this.step < STEPS.length - 1;
+      return this.review ? this.to(this.step + 1) : null;
+    }
     if (this.settled) {
       this.slowWindows = median > TOO_SLOW ? this.slowWindows + 1 : 0;
       return this.slowWindows >= 2 && this.step < STEPS.length - 1 ? this.to(this.step + 1) : null;
@@ -101,7 +129,7 @@ export class Pace {
 
   private to(step: number) {
     this.step = step;
-    this.skip = SETTLES;
+    this.skip = this.trial ? TRIAL.settles : SETTLES;
     this.slowWindows = 0;
     return step;
   }

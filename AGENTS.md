@@ -77,8 +77,8 @@ components/scene/       the 3D scene (React Three Fiber, on three's WebGPURender
                         haze all read it
   picture.ts            the finished picture: full-range light, the sun's glare, the grade, the
                         heat shimmer; compiles shaders ahead
-  quality.ts            what's drawn on each device, decided before the first frame, and what
-                        gives way, one way, on one that can't hold 60 frames a second (tested)
+  quality.ts            what's drawn on each device, and what gives way, one way, on one that can't
+                        hold 60 frames a second: tried behind the loading panel, then watched (tested)
   softwareGpu.ts        no GPU (software WebGL): a lighter picture, each frame asked for once the last one
                         is done and the page has had a rest
   constellations.ts     the constellations the night sky draws (the field guide draws them too)
@@ -109,7 +109,8 @@ components/scene/       the 3D scene (React Three Fiber, on three's WebGPURender
   timeUtils.ts          sun position and the scene snapshot for a moment
   sceneParams.ts        the time override, the place, the weather the scene fades toward
   weather.ts            the weather model: observations and presets to intensities (tested)
-  season.ts             the seasons; which weathers each allows; ice and snow (tested)
+  season.ts             the seasons; the color each gives the sun and the water; which weathers
+                        each allows; ice and snow (tested)
   ice.ts                winter: the frozen bay's place
 components/wallpaper.ts "Save this sky": captures a frame (scene/WallpaperCapture.tsx)
 public/models/          glTF models (third-party, see CREDITS.md)
@@ -140,7 +141,8 @@ public/models/          glTF models (third-party, see CREDITS.md)
   scene's own units, the sky's.
 - **No stalls:** nothing may compile a shader on its first draw. Anything mounted from the
   start is compiled with the scene; a model that arrives later is hidden until its shaders
-  are ready (`useWarmed`); new variants of a material (`transparent`) are
+  are ready (`useWarmed`), also what stands behind the viewer (three leaves it out of a
+  compilation: picture.ts), and on WebGL it's drawn once, unseen; new variants of a material (`transparent`) are
   compiled ahead too. No synchronous reads from the GPU (`readPixels` into a buffer with
   a fence instead), and no geometry work in the page that can be measured ahead
   (rockMap.ts). Nothing is read back from the GPU every frame (Waves.askHeights): on WebGL it

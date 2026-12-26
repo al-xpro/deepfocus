@@ -11,6 +11,7 @@ import type { Condition, Weather } from "./weather";
 //   in January in the north and in July in the south.
 // - cold: winter where winters are cold: nothing in the tropics, all of it at
 //   high latitudes. A tropical sea stays tropical all year (in its light).
+// - Every season has its own sun and water (SEASON_COLORS), wherever the place is.
 // - Winter freezes part of the sea (a frozen bay, small floes) wherever it is:
 //   the scene's own winter. Snow lies on the land while it snows.
 
@@ -119,6 +120,28 @@ export function applySeason(snapshot: SceneSnapshot, season: Season) {
   scratch.lerp(tint.copy(COLD_LIGHT), 0.35 * cold).lerp(tint.copy(WARM_LIGHT), 0.18 * warm * (1 - snapshot.twilightFactor));
   snapshot.lightColorHex = scratch.getHex();
   return snapshot;
+}
+
+/**
+ * Each season's own colors, times what the air and the sea give by themselves (linear light;
+ * the brightness stays: tinted). `sun`: its light, its path on the water and the sky around it,
+ * most of all when it's low. `water`: the light that comes back from inside the sea.
+ */
+export const SEASON_COLORS: Record<SeasonName, { sun: Tint; water: Tint }> = {
+  /** Rose gold, over a sea a little green. */
+  spring: { sun: [1.06, 0.9, 1.9], water: [0.95, 1.06, 0.98] },
+  /** Amber, over turquoise. */
+  summer: { sun: [1.24, 0.91, 0.74], water: [0.8, 1.32, 1.12] },
+  /** Copper, over a deep, dark blue. */
+  autumn: { sun: [1.52, 0.72, 0.78], water: [1.15, 0.84, 0.9] },
+  /** Pale silver, over steel grey. */
+  winter: { sun: [0.82, 1.02, 2.1], water: [2.1, 0.92, 0.78] },
+};
+export type Tint = [red: number, green: number, blue: number];
+
+/** How much of the season's color the sun's light takes, 0 … 1: all of it low over the sea, a fifth at noon. */
+export function seasonStrength(sunElev: number) {
+  return 1 - 0.8 * smoothstep(4, 26, sunElev);
 }
 
 /** The season the scene shows: the one chosen to preview, or today's at the place. */

@@ -10,7 +10,7 @@ import { castShadows, landShade, updateShadows, type LandRegion } from "./landSh
 import { motionPrefs } from "./motionPrefs";
 import { live, type Node } from "./nodes";
 import { Picture } from "./picture";
-import { frozen, getFrameSnapshot, getSeason, getWeather, lightning, seasonal, summerLights, view } from "./sceneFrame";
+import { frozen, getFrameSnapshot, getSeason, getWeather, lightning, seasonal, seasonColors, summerLights, view } from "./sceneFrame";
 import { sceneParams } from "./sceneParams";
 import { publishSceneTone } from "./sceneTone";
 import { SeaSurface } from "./sea/sea";
@@ -119,7 +119,7 @@ export class World {
     stepBreeze(dt, now, this.wind, motionPrefs.reduced);
     const { cloud, rain, snow, storm, hail } = weather;
     const grey = THREE.MathUtils.smoothstep(cloud, 0.5, 1);
-    this.sky.update(renderer, scene, this.toSun, this.toMoon, dt, now, cloud, storm, 1 - 0.28 * grey - 0.1 * rain - 0.14 * snow - 0.2 * storm - 0.12 * hail);
+    this.sky.update(renderer, scene, this.toSun, this.toMoon, dt, now, weather, 1 - 0.28 * grey - 0.1 * rain - 0.14 * snow - 0.2 * storm - 0.12 * hail);
     // The sun as the land's lights have it, never quite level (SceneEncounters.tsx).
     this.shadowWay.copy(this.toSun);
     this.shadowWay.y = Math.max(this.shadowWay.y, LOWEST);
@@ -151,6 +151,7 @@ export class World {
       sea.light.value.set(r, g, b);
     }
     land.sunLight.value.copy(sky.sunlight.value);
+    sea.season.value.copy(seasonColors.water);
     sea.seaFog.value = haze.seaFog;
     sea.mist.value = haze.mist;
     sea.lens.value = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
@@ -238,7 +239,7 @@ export class World {
 
   /** Compiles what's under `roots` ahead, shown or not, for the picture they'll be drawn into. */
   compile(renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, roots: THREE.Object3D[]) {
-    return this.pictureOf(renderer).compile(renderer, scene, camera, roots);
+    return this.pictureOf(renderer).compile(renderer, scene, camera, roots, this.sea.mirrorView(camera));
   }
 
   /** Its shadows, once it stands in its place (landShadows.ts). */
