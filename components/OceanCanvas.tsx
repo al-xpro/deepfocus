@@ -208,7 +208,7 @@ async function createRenderer({ canvas }: { canvas: HTMLCanvasElement }) {
  */
 export interface OceanCanvasProps {
   timeOverrideHour?: number | null;
-  /** False for a lighter scene: sky, sea and stars, no models (the 404 page). */
+  /** False for the open sea: the sky, the water and the weather, with no land and no life (the 404 page). */
   showModels?: boolean;
   onProgressChange?: (progress: number) => void;
   onReadyChange?: (ready: boolean) => void;
@@ -254,7 +254,7 @@ export default function OceanCanvas({ timeOverrideHour = null, showModels = true
   // No GPU (softwareGpu.ts): frames paced to the renderer, and less in each.
   const [software, setSoftware] = useState(false);
   const pacer = useRef<FramePacer | null>(null);
-  const world = useMemo(() => new World(), []);
+  const world = useMemo(() => new World(showModels), [showModels]);
   const pace = useMemo(() => new Pace(), []);
   const onStep = (step: number) => {
     world.moveWaves(STEPS[step].halfWaves);

@@ -13,6 +13,7 @@ import { motionPrefs } from "./motionPrefs";
 import { points, type Node } from "./nodes";
 import { useRenderer } from "./precompile";
 import { randomSeed } from "./random";
+import Precipitation from "./fx/Precipitation";
 import SceneEncounters from "./SceneEncounters";
 import { getFrameSnapshot, updateFrameSnapshot, view } from "./sceneFrame";
 import { cloudCover } from "./skyLight";
@@ -508,7 +509,7 @@ export default function OceanScene({ showModels = true }: { showModels?: boolean
         <Stars />
         <CometField />
       </CelestialLayer>
-      {showModels ? <SceneEncounters /> : null}
+      {showModels ? <SceneEncounters /> : <Precipitation />}
       {photoCamera ? <PhotoCamera shot={photoCamera} /> : <LookControls />}
     </>
   );

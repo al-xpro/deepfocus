@@ -198,12 +198,13 @@ test("a row of the weather table changes the picture above it, by keyboard too",
   await expect(page.getByRole("img", { name: /^The sea stacks in snow/ })).toBeVisible();
 });
 
-test("the field guide's old address leads to about, for people and for agents", async ({ page, request }) => {
-  await page.goto("/guide");
-  await expect(page).toHaveURL(/\/about$/);
-  const old = await request.get("/guide/llms.txt", { maxRedirects: 0 });
-  expect(old.status()).toBe(308);
-  expect(old.headers().location).toBe("/about/llms.txt");
+test("a missing page is the open sea, with a way back", async ({ page }) => {
+  const response = await page.goto("/nowhere");
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading", { level: 1, name: "Lost at sea." })).toBeVisible();
+  await expect(page.locator("canvas")).toBeVisible();
+  await page.getByRole("link", { name: "Back to shore" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("sets sail");
 });
 
 test("contact gives the address, the time for both of us, and where else to go", async ({ page }) => {

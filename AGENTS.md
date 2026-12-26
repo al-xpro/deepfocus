@@ -37,7 +37,7 @@ app/about/              the About page: first what DeepFocus is (fictional) and 
                         the night sky and the heat shimmer are drawn; Weathers.tsx, the table whose
                         rows change its picture (still ones), from the scene's own rules; pictures
                         (photos/) taken in photo mode (?camera=, ?drift=); the Open Graph image is the
-                        hero (opengraph-image.jpg). It was at /guide: next.config.ts redirects
+                        hero (opengraph-image.jpg)
 app/contact/            the Contact page: the address, one day drawn as a line of water with the
                         visitor's time and Alex's on it (OneDay.tsx; hours.ts, tested), and where else
                         to go. app/privacy/ the Privacy page. Their words are data (contact.ts,

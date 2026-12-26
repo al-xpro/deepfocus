@@ -22,7 +22,7 @@ none), and everything in it takes its light and its motion from one sky and one 
 - A color for each season, in the sun's light, its path on the water and the sea: rose gold in
   spring, amber over turquoise in summer, copper in fall, pale silver over steel grey in winter.
 - An About page that says first what's invented and who made it, then guides through the ocean. It
-  takes the place of the field guide (`/guide` leads there), with a new chapter on the water, the
+  takes the place of the field guide (`/guide`), with a new chapter on the water, the
   color of each season, a table of the weathers whose rows change the picture above it, and every
   picture taken again in the new scene.
 - A Contact page: the address, and the day as a line of water, with your time and mine on it.
@@ -62,6 +62,8 @@ none), and everything in it takes its light and its motion from one sky and one 
 
 ### Fixed
 
+- The 404 page is open sea in the visitor's own weather, rain and snow included. It kept the frozen
+  bay and the calm water of rocks that weren't there.
 - The first turn toward the sea stacks, the beach or the volcano no longer freezes: what stands
   behind the viewer is made ready ahead too (it froze for 1.3 s on a processor slowed four times).
 - The arrow of each panel: it was a second piece of glass laid over a gap in the panel's

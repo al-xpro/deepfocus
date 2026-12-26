@@ -208,11 +208,11 @@ export const SKY: GuideChapter = {
       name: "Rainbow",
       story:
         "When the rain clears and the sun breaks through low, a single bow stands opposite it, the sky a shade brighter inside, and lingers for a minute or two before it fades.",
-      look: "Morning or late afternoon, as rain gives way to sun. Keep your back to the sun.",
+      look: "Morning or late afternoon, in winter even at noon, as rain gives way to sun. Keep your back to the sun.",
       photo: {
         src: rainbow,
-        alt: "A rainbow arching over the three sea stacks after rain, palms on a low beach to the left",
-        caption: "A bow over the sea stacks as a shower clears in the late afternoon, the beach's palms on the left.",
+        alt: "A rainbow arching over the volcano on the horizon, small white clouds behind it, pancakes of ice on the water",
+        caption: "A bow over the volcano as a shower clears, at noon in winter.",
       },
     },
     {

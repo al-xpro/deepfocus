@@ -14,6 +14,7 @@ import { frozen, getFrameSnapshot, getSeason, getWeather, lightning, seasonal, s
 import { sceneParams } from "./sceneParams";
 import { publishSceneTone } from "./sceneTone";
 import { SeaSurface } from "./sea/sea";
+import { land as landNear } from "./sea/shelter";
 import { SWELL_WAY } from "./sea/shore";
 import { surf } from "./sea/shoreNodes";
 import { Waves } from "./sea/waves";
@@ -61,7 +62,8 @@ export class World {
   private readonly moonlight = new THREE.Color();
   private readonly haze: HazeParams = { density: 0, mist: 0, seaFog: 0, skyFog: 0, skyFogTop: 0 };
 
-  constructor() {
+  /** `land`: false on the open sea of the 404 page: no rocks and no beach, so no surf, no calm water around them and no frozen bay. */
+  constructor(private readonly land = true) {
     // Out of the sea's mirror: in it, the sun's disc is a few pixels wide and thousands of times
     // brighter than the rest, and the sun's path flickered as the view turned.
     this.sky.dome.layers.set(SKY_LAYER);
@@ -129,7 +131,8 @@ export class World {
     this.wind += (getWind() - this.wind) * (1 - Math.exp(-dt * 1.6));
     surf.clock.value += dt * (motionPrefs.reduced ? 0.5 : 1);
     surf.grey.value = grey;
-    surf.power.value = (0.16 + 0.84 * Math.pow(this.wind, 1.2)) * (1 - 0.9 * frozen.ice);
+    surf.power.value = (0.16 + 0.84 * Math.pow(this.wind, 1.2)) * (1 - 0.9 * frozen.ice) * (this.land ? 1 : 0);
+    landNear.value = this.land ? 1 : 0;
     this.waves.eye.value.set(camera.position.x, camera.position.z);
     // On a device that can't keep up (quality.ts), the waves move every other frame, twice as far.
     this.held += Math.min(delta, 1 / 20);
@@ -213,7 +216,7 @@ export class World {
     extras.ringing.value = ringing;
     extras.rain.value = Math.min(1, weather.rain + weather.snow * 0.35 + weather.hail * 0.9);
     extras.clock.value = now;
-    extras.frozen.value = frozen.ice;
+    extras.frozen.value = this.land ? frozen.ice : 0;
     extras.foam.value = seasonal.seaweed;
     extras.drift.value.set(seaCurrent.offsetX, seaCurrent.offsetZ);
     const flow = Math.hypot(seaCurrent.x, seaCurrent.z);

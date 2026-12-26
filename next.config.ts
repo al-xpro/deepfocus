@@ -55,13 +55,6 @@ const nextConfig: NextConfig = {
     if (process.env.NODE_ENV !== "production") return [];
     return [{ source: "/:path*", headers: securityHeaders }];
   },
-  /** The field guide was at /guide until it became the About page. */
-  async redirects() {
-    return [
-      { source: "/guide", destination: "/about", permanent: true },
-      { source: "/guide/llms.txt", destination: "/about/llms.txt", permanent: true },
-    ];
-  },
   /**
    * Markdown for whoever asks for it: a request with `Accept: text/markdown` (an
    * agent's; browsers never send it) gets the page at that address as Markdown,
